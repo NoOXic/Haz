@@ -1,3 +1,4 @@
+var SHEET_ID = "1L-0TA37rHHJSLrFMSxVVIKNAqDwjs_Rn0FywIJL0jUg";
 /**
  * HAZ Event Sign-up — backend (Google Apps Script)
  * Paste this whole file into Extensions > Apps Script of the
@@ -51,7 +52,7 @@ function doPost(e) {
 /* ---------- sheet helpers ---------- */
 
 function sheet_(name) {
-  var sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(name);
+  var sh = (SpreadsheetApp.getActiveSpreadsheet() || SpreadsheetApp.openById(SHEET_ID)).getSheetByName(name);
   if (!sh) throw new Error('Missing sheet: ' + name);
   return sh;
 }
