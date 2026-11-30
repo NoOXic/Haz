@@ -109,7 +109,7 @@
     <div class="crest">HAZ</div>
     <div>
       <h1>Tri-Alliance Clash</h1>
-      <p>HAZ · Server 745 · battle plan v2.0</p>
+      <p>HAZ · Server 745 · battle plan v3 · crossings</p>
     </div>
   </header>
 
@@ -146,8 +146,8 @@
     <div class="card">
       <h2>3 squads: 1 whale + 2 utility</h2>
       <ul class="clean small">
-        <li><b>Squad 1 (whale):</b> your 3 strongest heroes, one per troop type. Breaks keypoints, holds the Garrison and the Temple.</li>
-        <li><b>Squads 2 and 3 (utility):</b> your next 6 heroes. Take small buildings, make the 5+ squad skip, fill the Temple cushion.</li>
+        <li><b>Squad 1 (whale):</b> your 3 strongest heroes, one per troop type. Breaks the enemy crossing and goes into the Temple.</li>
+        <li><b>Squads 2 and 3 (utility):</b> your next 6 heroes. One of them stays on our crossing all game. The other attacks with the whale.</li>
         <li><b>Never use Diana or blue heroes.</b> They make your copied squads weaker.</li>
         <li>No garrison heroes in this event. Do not build a defence preset.</li>
         <li>Do not leave the alliance after you enter. Leaving costs you the alliance rewards.</li>
@@ -163,12 +163,14 @@
     <div class="card">
       <h2>Key rules</h2>
       <ul class="clean small">
-        <li><b>17:00 STOP PUSH.</b> No deep pushes into enemy land, it costs extra energy. Save energy for 20:00.</li>
-        <li><b>20:00 Garrisons open.</b> Take our 24 (+1,800/min) at once.</li>
-        <li><b>38:00 FULL RESET.</b> Stop pointless fights, Conscript on a safe building, check 29 is ours.</li>
-        <li><b>29 is our lifeline.</b> It is the only road from our side to the Temple pads 30 and 31. Never lose it.</li>
+        <li><b>Main goal until 40:00: the enemy crossings.</b> Our crossings are 18, 19, 27, 28, 30, 31. Opposite them are the enemy crossings L19, U18, L28, U27, L30, U31.</li>
+        <li><b>1 march home, 2 marches out.</b> Every player keeps 1 march on our crossing and attacks the enemy crossing opposite with the other 2.</li>
+        <li><b>Do not go deeper</b> than the enemy crossing. Do not fight for buildings inside, including Garrison 24.</li>
+        <li><b>20:00:</b> Lane 4 goes through 24 to our 28 (the only road to 28), then attacks U27.</li>
+        <li><b>38:00 FULL RESET.</b> Conscript on our crossing. Lanes 3, 5 and 6 start walking to the Temple.</li>
+        <li><b>40:00 Temple.</b> Lanes 1 and 2 keep U31 and L30 (the enemy roads into the Temple). Everyone else goes in.</li>
         <li><b>Skip rule:</b> with more than 5 squads on a building you can pass it without taking it.</li>
-        <li><b>11+ cushion:</b> when our Mains enter the Temple, Supporters and Reaction teams stack 11+ marches there. A weak Main can step out to 30 or 31, Conscript and come back without the 2-minute walk from HQ.</li>
+        <li><b>11+ cushion:</b> keep 11+ of our marches in the Temple. A weak march can step out to 30, 31, U31 or L30, Conscript and come back without the 2-minute walk from HQ.</li>
         <li><b>Low on energy?</b> Type <b>energy</b> in alliance chat when you drop below 40%.</li>
       </ul>
     </div>
@@ -176,10 +178,10 @@
       <h2>Commanders (CMD) playbook</h2>
       <ul class="clean small">
         <li>Captain slots: Orange first, then Purple, then Blue. One slot per player.</li>
-        <li>Crown the 6 Main Players and the Special Force first. Enemy land costs them extra energy.</li>
+        <li>Crown Lanes 1 and 2 and the Special Force first. Enemy crossings cost them extra energy.</li>
         <li>Move a crown at once when someone types <b>energy</b> or <b>fuel</b>.</li>
-        <li>Call "17:00 STOP PUSH" and "38:00 FULL RESET" in chat.</li>
-        <li>The Temple has no Captain slots. Keep crowns on 24, 29 and 30 in the last 20 minutes.</li>
+        <li>Check all 12 crossings every few minutes. Send SF, RT1 or RT2 to the one we lose. Call "38:00 FULL RESET" in chat.</li>
+        <li>The Temple has no Captain slots. Keep crowns on the U31 and L30 holders in the last 20 minutes.</li>
       </ul>
     </div>
   </section>
@@ -295,98 +297,100 @@ function mapResolve(code, home){
   return (p === 'H' ? home : p === 'U' ? SECTOR_U[home] : SECTOR_L[home]) + n;
 }
 
-/* HAZ plan v2.0 (Andrei), routes corrected to real roads. H = our sector, U = upper rival, L = lower rival. */
+/* HAZ plan v3 (Andrei): CROSSINGS. H = our sector, U = upper rival, L = lower rival.
+   Our crossings 18/27/31 face L19/L28/L30, our 19/28/30 face U18/U27/U31.
+   Each player keeps 1 march on our crossing, 2 marches attack the enemy crossing opposite. Until the Temple opens. */
 var TA_GROUPS = {
   CMD: {name:'Commanders', short:'CMD', tier:'cmd', color:'#e2b45a',
-    job:'Buffs and Captain energy only. Online all 60 minutes. Not in lane fights.',
+    job:'Buffs and Captain energy only. Online all 60 minutes. Watch all 12 crossings.',
     routes:{2:['H1'],3:['H1'],4:['H1']}, target:{2:'H1',3:'H1',4:'H1'}, anchor:{2:'H1',3:'H1',4:'H1'},
     orders:{
-      2:'Put the 6 Main Players and the Special Force on Orange, then Purple Captain slots. At 17:00 call "STOP PUSH" in chat.',
-      3:'When anyone types "energy" or "fuel", move a Captain slot to them. At 38:00 call "FULL RESET" and check that 29 is ours.',
-      4:'The Temple has no Captain slots. Keep Main Players and Special Force crowned on 24, 29 and 30. Use the strongest buffs now.'}},
-  L1: {name:'Lane 1 · Garrison', short:'L1', tier:'strike', color:'#f5b83d',
-    job:'Strike lane. Takes 21, then our Garrison 24 at 20:00.',
-    routes:{2:['H1','H2','H5','H9','H14','H21'], 3:['H21','H24','H28','U27'], 4:['H24','H21','H25','H29','H30','T0']},
-    target:{2:'H21',3:'H24',4:'T0'}, anchor:{2:'H14',3:'H21',4:'H30'},
+      2:'Captain slots: Lanes 1 and 2 first (crossings next to the Temple), then the Special Force. Check in chat that all 6 of our crossings are taken.',
+      3:'Every few minutes check the 6 enemy crossings. Send SF, RT1 or RT2 where one is lost. 20:00: remind Lane 4 to go 24 → 28. At 38:00 call "FULL RESET".',
+      4:'The Temple has no Captain slots. Keep crowns on the U31 and L30 holders. Use the strongest buffs now.'}},
+  L1: {name:'Lane 1 · Crossing 30 → U31', short:'L1', tier:'strike', color:'#f5b83d',
+    job:'Takes our 30 and the enemy U31 next to the Temple. Holds U31 to 60:00.',
+    routes:{2:['H1','H3','H6','H10','H15','H22','H25','H29','H30','U31'], 3:['H30','U31'], 4:['H30','U31']},
+    target:{2:'U31',3:'U31',4:'U31'}, anchor:{2:'H30',3:'H30',4:'H30'},
     orders:{
-      2:'Take 21 (+600). Supporters sit on 14. At 17:00 stop and save energy next to 24.',
-      3:'20:00: take our Garrison 24 (+1,800/min) at once and hold it. Supporters sit on 21. Cross 28 → U27 only if it is empty. 38:00: Conscript on 21.',
-      4:'40:00: 24 → 21 → 25 → 29 → 30 → Temple. RT1 keeps 24. Supporters stack the 11+ march cushion in the Temple.'}},
-  L2: {name:'Lane 2 · Cutoff 29', short:'L2', tier:'strike', color:'#f08a3c',
-    job:'Strike lane. Holds 29, our only road to the Temple pads 30 and 31.',
-    routes:{2:['H1','H3','H6','H10','H15','H22','H25','H29'], 3:['H29','H30'], 4:['H29','H30','T0']},
-    target:{2:'H29',3:'H30',4:'T0'}, anchor:{2:'H25',3:'H29',4:'H29'},
+      2:'Take our 30. Every player leaves 1 march on 30. The other 2 marches attack U31 at once.',
+      3:'Hold U31. It is the upper rival\'s pad next to the Temple. Never leave 30 empty. 38:00: Conscript on 30.',
+      4:'Keep U31 and 30 until 60:00. U31 is our second road into the Temple.'}},
+  L2: {name:'Lane 2 · Crossing 31 → L30', short:'L2', tier:'strike', color:'#f08a3c',
+    job:'Takes our 31 and the enemy L30 next to the Temple. Holds L30 to 60:00.',
+    routes:{2:['H1','H3','H7','H11','H16','H22','H26','H29','H31','L30'], 3:['H31','L30'], 4:['H31','L30']},
+    target:{2:'L30',3:'L30',4:'L30'}, anchor:{2:'H31',3:'H31',4:'H31'},
     orders:{
-      2:'Take 29 (+600). Every road from our side to the Temple goes through 29. Supporters sit on 25.',
-      3:'Hold 29 and 30 against enemy dives. Never leave 29 empty. 38:00: Conscript on 29.',
-      4:'40:00: 30 → Temple together with L1 and L3. One Supporter stays on 29 until 60:00.'}},
-  L3: {name:'Lane 3 · South wedge', short:'L3', tier:'strike', color:'#e86a5b',
-    job:'Strike lane. Takes 22, then holds pad 31 next to the Temple.',
-    routes:{2:['H1','H3','H7','H11','H16','H22'], 3:['H22','H26','H29','H31','L30'], 4:['H31','T0']},
-    target:{2:'H22',3:'H31',4:'T0'}, anchor:{2:'H16',3:'H29',4:'H31'},
+      2:'Take our 31. Every player leaves 1 march on 31. The other 2 marches attack L30 at once.',
+      3:'Hold L30. It is the lower rival\'s pad next to the Temple. Never leave 31 empty. 38:00: Conscript on 31.',
+      4:'Keep L30 and 31 until 60:00. L30 is our second road into the Temple.'}},
+  L3: {name:'Lane 3 · Crossing 27 → L28', short:'L3', tier:'strike', color:'#e86a5b',
+    job:'Takes our 27 and the enemy L28. Holds it until the Temple opens.',
+    routes:{2:['H1','H4','H8','H12','H17','H23','H27','L28'], 3:['H27','L28'], 4:['L28','H27','H23','H26','H29','H31','T0']},
+    target:{2:'L28',3:'L28',4:'T0'}, anchor:{2:'H27',3:'H27',4:'H27'},
     orders:{
-      2:'Take 22. Supporters sit on 16.',
-      3:'Move 22 → 26 → 29 → 31 and hold 31. Watch the L30 crossing. 38:00: Conscript on 29.',
-      4:'40:00: 31 → Temple together with L1 and L2. Supporters keep the 11+ march cushion.'}},
-  L4: {name:'Lane 4 · Upper flank', short:'L4', tier:'hold', color:'#4fc4c9',
-    job:'Holding lane. Takes 13 and guards border pad 19. Stays on our side until 20:00.',
-    routes:{2:['H1','H2','H5','H9','H13'], 3:['H13','H19','U18'], 4:['H13','H20','H24']},
-    target:{2:'H13',3:'H19',4:'H24'}, anchor:{2:'H9',3:'H13',4:'H20'},
+      2:'Take our 27. Every player leaves 1 march on 27. The other 2 marches attack L28 at once.',
+      3:'Hold L28. Do not go deeper into enemy land. 38:00: Conscript on 27, then start walking to the Temple.',
+      4:'40:00: the 2 attack marches go 27 → 23 → 26 → 29 → 31 → Temple. 1 march stays on 27.'}},
+  L4: {name:'Lane 4 · Crossing 28 → U27', short:'L4', tier:'hold', color:'#4fc4c9',
+    job:'Our 28 can only be reached through Garrison 24, which opens at 20:00. Waits on 21 until then.',
+    routes:{2:['H1','H2','H5','H9','H14','H21'], 3:['H21','H24','H28','U27'], 4:['U27','H28','H24','H21','H25','H29','H30','T0']},
+    target:{2:'H21',3:'U27',4:'T0'}, anchor:{2:'H14',3:'H28',4:'H28'},
     orders:{
-      2:'Take 13 (+600). Supporters sit on 9. Do not cross the border before 20:00.',
-      3:'Hold 13 and border pad 19. Cross to U18 only if it is empty. 38:00: Conscript on 13.',
-      4:'One Supporter stays on 13. Main + Supporter go 13 → 20 → 24 and help hold the Garrison (the Temple is 8 steps from 19).'}},
-  L5: {name:'Lane 5 · Lower pass', short:'L5', tier:'hold', color:'#5b9cf0',
-    job:'Holding lane. Takes 23 and guards border pad 27. Stays on our side until 20:00.',
-    routes:{2:['H1','H4','H8','H12','H17','H23'], 3:['H23','H27','L28'], 4:['H23','H26','H29','H31','T0']},
-    target:{2:'H23',3:'H27',4:'T0'}, anchor:{2:'H17',3:'H23',4:'H29'},
+      2:'Take 21 and wait next to 24. Our 28 opens only through Garrison 24 at 20:00. Help Lane 1 at 30 if they call.',
+      3:'20:00: go 24 → 28 at once. Every player leaves 1 march on 28. The other 2 marches attack U27. Do not stay to fight for 24.',
+      4:'40:00: the 2 attack marches go 28 → 24 → 21 → 25 → 29 → 30 → Temple. 1 march stays on 28.'}},
+  L5: {name:'Lane 5 · Crossing 18 → L19', short:'L5', tier:'hold', color:'#5b9cf0',
+    job:'Takes our bridge 18 and the enemy L19. Holds it until the Temple opens.',
+    routes:{2:['H1','H4','H8','H12','H18','L19'], 3:['H18','L19'], 4:['L19','H18','H12','H17','H23','H26','H29','H31','T0']},
+    target:{2:'L19',3:'L19',4:'T0'}, anchor:{2:'H18',3:'H18',4:'H18'},
     orders:{
-      2:'Take 23. Supporters sit on 17. Do not cross the border before 20:00.',
-      3:'Hold 23 and border pad 27. Cross to L28 only if it is empty. 38:00: Conscript on 23.',
-      4:'One Supporter stays on 23. Main + Supporter go 26 → 29 → 31 → Temple and join the fight.'}},
-  L6: {name:'Lane 6 · South bridge', short:'L6', tier:'hold', color:'#8aa3ff',
-    job:'Holding lane. Takes 12 and guards bridge pad 18 against raids.',
-    routes:{2:['H1','H4','H8','H12','H18'], 3:['H12','H18','L19'], 4:['H12','H17','H23']},
-    target:{2:'H12',3:'H18',4:'H23'}, anchor:{2:'H8',3:'H12',4:'H17'},
+      2:'Take our 18. Every player leaves 1 march on 18. The other 2 marches attack L19 at once.',
+      3:'Hold L19. Do not go deeper. 38:00: Conscript on 18, then start walking: the Temple is 8 steps away.',
+      4:'40:00: the 2 attack marches go 18 → 12 → 17 → 23 → 26 → 29 → 31 → Temple. 1 march stays on 18.'}},
+  L6: {name:'Lane 6 · Crossing 19 → U18', short:'L6', tier:'hold', color:'#8aa3ff',
+    job:'Takes our 19 and the enemy U18. Holds it until the Temple opens.',
+    routes:{2:['H1','H2','H5','H9','H13','H19','U18'], 3:['H19','U18'], 4:['U18','H19','H13','H20','H24','H21','H25','H29','H30','T0']},
+    target:{2:'U18',3:'U18',4:'T0'}, anchor:{2:'H19',3:'H19',4:'H19'},
     orders:{
-      2:'Take 12 (+180) and bridge pad 18. Supporters sit on 8. Do not cross before 20:00.',
-      3:'Hold 18 against raids from L19. Cross only if it is empty. 38:00: Conscript on 12.',
-      4:'One Supporter stays on 12. Main + Supporter go 12 → 17 → 23 and back up Lane 5.'}},
+      2:'Take our 19. Every player leaves 1 march on 19. The other 2 marches attack U18 at once.',
+      3:'Hold U18. Do not go deeper. 38:00: Conscript on 19, then start walking: the Temple is far from 19.',
+      4:'40:00: the 2 attack marches go 19 → 13 → 20 → 24 → 21 → 25 → 29 → 30 → Temple. 1 march stays on 19.'}},
   SF: {name:'Special Force', short:'SF', tier:'sf', color:'#c77ddc',
-    job:'6 players, 18 squads, always together. Dives into the enemy side and cuts their road to the Temple.',
-    routes:{2:['H1','H3','H6','H10','H15','H21','H25'], 3:['H25','H29','H30','U31','U29','U25','U21','U24'], 4:['U24','U21','U25','U29']},
-    target:{2:'H25',3:'U24',4:'U29'}, anchor:{2:'H21',3:'H30',4:'U31'},
+    job:'6 players, 18 squads, always together. Hammer for the hardest enemy crossing, first wave into the Temple.',
+    routes:{2:['H1','H3','H6','H10','H15','H22','H25','H29'], 3:['H29','H30','U31'], 4:['U31','T0']},
+    target:{2:'H29',3:'U31',4:'T0'}, anchor:{2:'H25',3:'H29',4:'U31'},
     orders:{
-      2:'Take 25 in the centre and bank energy. Ask CMD for Orange or Purple Captain slots. Find out which rival is weaker.',
-      3:'20:00: one group, 18 squads: 29 → 30 → U31 → U29 → U25 → U21 → enemy Garrison U24. With more than 5 squads on a building you can skip it.',
-      4:'40:00: go back to U29 and hold it. It is their only road to the Temple. If the lower rival leads, use 31 → L30 → L29 instead.'}},
+      2:'Go to 29, the hub for both Temple crossings. Help Lane 1 (U31) or Lane 2 (L30) break their enemy crossing, whichever is harder.',
+      3:'Stay with 18 squads where the fight is. Retake any enemy crossing we lose, Temple side first (U31, L30). With more than 5 squads on a building you can skip it.',
+      4:'40:00: first wave into the Temple from U31 or L30.'}},
   RT1: {name:'Reaction Team 1', short:'RT1', tier:'rt', color:'#3fb27f',
-    job:'Upper inside, then guards Garrison 24 and Cutoff 29.',
-    routes:{2:['H1','H2','H5','H9','H14'], 3:['H14','H21','H24'], 4:['H24','H21','H25','H29']},
-    target:{2:'H14',3:'H24',4:'H29'}, anchor:{2:'H9',3:'H21',4:'H24'},
+    job:'Upper side: backs up Lanes 1, 4 and 6 (U31, U27, U18).',
+    routes:{2:['H1','H2','H5','H9','H13'], 3:['H13','H20','H24'], 4:['H24','H21','H25','H29','H30','T0']},
+    target:{2:'H13',3:'H24',4:'T0'}, anchor:{2:'H9',3:'H20',4:'H30'},
     orders:{
-      2:'Clear the upper inside: 2, 5, 9, 14. Retake anything the enemy snipes.',
-      3:'Guard Garrison 24 (+1,800/min) with Lane 1. Help the upper lanes when they call.',
-      4:'Hold 24 and 29 until 60:00. Never let anyone cut our road to the Temple.'}},
+      2:'Stand on 13 next to our 19. Retake 19 or 30 if the enemy snipes them. Help Lane 6 break U18.',
+      3:'From 20:00 stand on 24 next to our 28. Help Lane 4 break U27. Plug any upper crossing we lose.',
+      4:'40:00: 24 → 21 → 25 → 29 → 30 → Temple. Keep the Temple queue at 11+ marches.'}},
   RT2: {name:'Reaction Team 2', short:'RT2', tier:'rt', color:'#7bd88f',
-    job:'Lower inside, plugs breakthroughs, then feeds the Temple cushion.',
-    routes:{2:['H1','H3','H7','H11','H16'], 3:['H16','H22','H26'], 4:['H26','H29','H31','T0']},
-    target:{2:'H16',3:'H26',4:'T0'}, anchor:{2:'H11',3:'H22',4:'H31'},
+    job:'Lower side: backs up Lanes 2, 3 and 5 (L30, L28, L19).',
+    routes:{2:['H1','H4','H8','H12'], 3:['H12','H17','H23'], 4:['H23','H26','H29','H31','T0']},
+    target:{2:'H12',3:'H23',4:'T0'}, anchor:{2:'H8',3:'H17',4:'H31'},
     orders:{
-      2:'Clear the lower inside: 3, 6, 7, 10, 11, 15, 16. Retake anything the enemy snipes.',
-      3:'Plug breakthroughs on 22, 23 and 26. 38:00: Conscript on all 3 squads.',
-      4:'40:00: send all your squads into the Temple to keep the queue at 11+ marches.'}}
+      2:'Stand on 12 next to our 18. Retake 18 or 27 if the enemy snipes them. Help Lane 5 break L19.',
+      3:'Stand on 23 next to our 27. Help Lane 3 hold L28. Plug any lower crossing we lose.',
+      4:'40:00: 23 → 26 → 29 → 31 → Temple. Keep the Temple queue at 11+ marches.'}}
 };
 var TA_PHASE_LABEL = {2:'03–20 min', 3:'20–40 min', 4:'40–60 min'};
-var TA_PHASE_NAME = {2:'Seize', 3:'Garrison', 4:'Temple'};
+var TA_PHASE_NAME = {2:'Seize', 3:'Crossings', 4:'Temple'};
 var TA_TIMELINE = [
-  ['00:00','Prep','R4/R5 mark keypoints, 24 and 29'],
-  ['03:00','Seize','Mains take keypoints, Supporters move behind'],
-  ['17:00','STOP PUSH','No deep pushes, save energy'],
-  ['20:00','Garrisons open','Take 24 (+1,800/min)'],
-  ['38:00','FULL RESET','Conscript, check 29'],
-  ['40:00','Temple','All in, 11+ marches'],
-  ['60:00','End','Hold 24, 29 and the Temple']
+  ['00:00','Prep','R4/R5 mark our 6 crossings'],
+  ['03:00','Seize','Take our 6 crossings, 1 march stays on each'],
+  ['03:00+','Cross','2 marches attack the enemy crossing opposite'],
+  ['20:00','Garrisons open','Lane 4: 24 → 28 → U27. No fight for 24'],
+  ['38:00','FULL RESET','Conscript, far lanes start to the Temple'],
+  ['40:00','Temple','Keep U31 + L30, everyone else in'],
+  ['60:00','End','Hold the Temple, U31 and L30']
 ];
 if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MAP_VAL, MAP_EDGES:MAP_EDGES, MAP_ADJ:MAP_ADJ, TA_GROUPS:TA_GROUPS, mapResolve:mapResolve, SECTOR_U:SECTOR_U, SECTOR_L:SECTOR_L};
 
@@ -643,7 +647,7 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
     var keys = state.group === 'ALL' ? ['L1','L2','L3','L4','L5','L6','SF','RT1','RT2'] : [state.group];
     var mb = el('div',{cls:'mapbox'});
     mb.innerHTML = mapSvg(ev, keys, state.phase);
-    var info = el('div',{cls:'mapinfo',text: state.selNode ? nodeInfo(state.selNode) : (state.group === 'ALL' ? 'Tap a line or a tag to see one group. Tap any building for details.' : 'Follow the arrows from the dot. White dashed ring = Supporters wait here. Tap a building for details.')});
+    var info = el('div',{cls:'mapinfo',text: state.selNode ? nodeInfo(state.selNode) : (state.group === 'ALL' ? 'Tap a line or a tag to see one group. Tap any building for details.' : 'Follow the arrows from the dot. White dashed ring = our crossing, 1 march stays here. Tap a building for details.')});
     mb.appendChild(info);
     mb.addEventListener('click', function(e){
       var g = e.target.closest && e.target.closest('.node'); if (!g) return;
@@ -708,7 +712,7 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
   function lanesCard(tier, p, ev, home, adm){
     var strike = tier === 'strike';
     var c = el('div',{cls:'card grp',style:'--c:'+(strike?'#f5b83d':'#4fc4c9')},[
-      el('h3',null,[ strike ? 'Strike lanes 1–3' : 'Holding lanes 4–6', el('span',{cls:'muted small',text: strike ? 'Garrison, 29, Temple' : 'Our borders until 20:00'}) ])
+      el('h3',null,[ strike ? 'Lanes 1–3' : 'Lanes 4–6', el('span',{cls:'muted small',text: strike ? 'Crossings 30, 31, 27' : 'Crossings 28, 18, 19'}) ])
     ]);
     var ls = p.lanes.filter(function(l){ return strike ? l.lane <= 3 : l.lane >= 4; });
     if (!ls.length) c.appendChild(el('div',{cls:'empty small',text:'Nobody yet'}));
@@ -751,14 +755,14 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
   function fullOrder(ev){
     var p = taPlan(ev), home = sectorOf(ev), U = SECTOR_U[home], L = SECTOR_L[home];
     var names = function(a){ return a.length ? a.map(function(m){ return m.name; }).join(', ') : '—'; };
-    var lines = ['[HAZ] TRI-ALLIANCE CLASH — ' + evLabel(ev), 'Our sector ' + home + ' | Garrison ' + home + '24 | Cutoff ' + home + '29 | Upper rival ' + U + ' | Lower rival ' + L,
+    var lines = ['[HAZ] TRI-ALLIANCE CLASH — ' + evLabel(ev), 'Our sector ' + home + ' | Upper rival ' + U + ' | Lower rival ' + L + ' | 1 march on our crossing, 2 on the enemy crossing',
                  'CMD: ' + names(p.cmd)];
     p.lanes.forEach(function(l){ lines.push(l.key + ' ' + TA_GROUPS[l.key].name.split(' · ')[1] + ': ' + l.main.name + ' | Sup: ' + names(l.sup) + ' | start ' + routeText(l.key, 2, home)); });
-    lines.push('SF: ' + names(p.force) + ' | 20:00 dive to ' + U + '24, 40:00 hold ' + U + '29');
-    lines.push('RT1: ' + names(p.rt1) + ' | guard ' + home + '24 + ' + home + '29');
-    lines.push('RT2: ' + names(p.rt2) + ' | lower inside, then Temple cushion');
+    lines.push('SF: ' + names(p.force) + ' | hammer for ' + U + '31 / ' + L + '30, first wave into the Temple');
+    lines.push('RT1: ' + names(p.rt1) + ' | upper side: ' + U + '31, ' + U + '27, ' + U + '18');
+    lines.push('RT2: ' + names(p.rt2) + ' | lower side: ' + L + '30, ' + L + '28, ' + L + '19');
     if (p.subs.length) lines.push('SUB: ' + names(p.subs));
-    lines.push('17:00 STOP PUSH | 20:00 take ' + home + '24 | 38:00 FULL RESET | 40:00 Temple, 11+ marches');
+    lines.push('20:00 L4: ' + home + '24 → ' + home + '28 → ' + U + '27 | 38:00 FULL RESET | 40:00 Temple, keep ' + U + '31 + ' + L + '30');
     return lines.join('\n');
   }
 
@@ -807,7 +811,7 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
 
   /* ---------- PREP ---------- */
   var PREP = ['3 squads set: 1 whale + 2 utility, no Diana or blue heroes', 'Working buffs on: pet, position, territory, outpost, city combat',
-    'Did not waste deployment capacity or march speed buffs', 'I know my role, my route and where my Supporters wait', 'I know the 17:00 and 38:00 calls and the 11+ Temple cushion'];
+    'Did not waste deployment capacity or march speed buffs', 'I know my role, my crossing and the enemy crossing I attack', 'I know: 1 march stays home, 2 attack, 38:00 FULL RESET'];
   function renderPrep(){
     var box = $('checklist'); clear(box); var st = {};
     try { st = JSON.parse(load('haz_prep') || '{}'); } catch(e){}
