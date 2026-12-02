@@ -8,6 +8,8 @@ var SHEET_ID = "1L-0TA37rHHJSLrFMSxVVIKNAqDwjs_Rn0FywIJL0jUg";
 
 var ROSTER = 'Roster';
 var SETTINGS = 'Settings';
+var REVIEWS = 'Reviews';
+var REVIEW_COLS = ['Date', 'Event', 'Sector', 'Place', 'Temple', 'Enemy crossings taken', 'Our crossings lost', 'Note', 'Saved'];
 var EVENTS = ['sl14', 'sl19', 'ta14', 'ta19'];
 var COLS = {
   name: 'Governor', rank: 'Rank', power: 'Power', tc: 'TC', mt: 'Mystic Trial', gid: 'Governor ID',
@@ -17,6 +19,7 @@ var COLS = {
   g_sl14: 'Group SL 14:00', g_sl19: 'Group SL 19:00', g_ta14: 'Group TA 14:00', g_ta19: 'Group TA 19:00',
   updated: 'Updated'
 };
+var TA_PINS = ['CMD', 'L1M', 'L2M', 'L3M', 'L4M', 'L5M', 'L6M', 'L1S', 'L2S', 'L3S', 'L4S', 'L5S', 'L6S', 'SF', 'RT1', 'RT2', 'SUB'];
 var MAX_PIN_FAILS = 5;      // per player, then locked
 var MAX_ADMIN_FAILS = 10;   // whole site, then locked
 var LOCK_SECONDS = 15 * 60;
@@ -139,6 +142,7 @@ function publicData_() {
       power: Number(String(row[t.idx.power]).replace(/[^0-9.]/g, '')) || 0,
       tc: Number(row[t.idx.tc]) || 0,
       mt: Number(String(row[t.idx.mt]).replace(/[^0-9.]/g, '')) || 0,
+      gid: String(row[t.idx.gid] || '').trim(),
       hasPin: String(row[t.idx.pin]) !== '',
       s: {}, g: {},
       updated: row[t.idx.updated] ? String(row[t.idx.updated]) : ''
@@ -151,7 +155,140 @@ function publicData_() {
     m.s.vtroops = String(row[t.idx.vtroops]);
     members.push(m);
   }
-  return { ok: true, members: members, settings: { slGroups: s.slGroups, taGroups: s.taGroups, sector: s.sector, open: !s.password } };
+  return { ok: true, members: members, reviews: reviews_(), settings: { slGroups: s.slGroups, taGroups: s.taGroups, sector: s.sector, open: !s.password } };
+}
+
+/* ---------- MightPulse (key lives in Script Properties: MIGHTPULSE_KEY) ---------- */
+
+function mpGet_(path) {
+  var key = PropertiesService.getScriptProperties().getProperty('MIGHTPULSE_KEY');
+  if (!key) throw new Error('No MightPulse key. Apps Script > Project Settings > Script Properties > MIGHTPULSE_KEY');
+  var res = UrlFetchApp.fetch('https://api.mightpulse.com/v1' + path, { headers: { 'X-Api-Key': key }, muteHttpExceptions: true });
+  var code = res.getResponseCode();
+  if (code === 429) throw new Error('MightPulse limit reached, try again in a minute');
+  if (code === 401 || code === 403) throw new Error('MightPulse key is not accepted');
+  if (code === 404) throw new Error('MightPulse: alliance not found (check kingdom and tag)');
+  if (code !== 200) throw new Error('MightPulse error ' + code);
+  return JSON.parse(res.getContentText());
+}
+
+function firstArray_(o, names) {
+  if (!o) return [];
+  if (Array.isArray(o)) return o;
+  for (var i = 0; i < names.length; i++) if (Array.isArray(o[names[i]])) return o[names[i]];
+  if (o.data) return firstArray_(o.data, names);
+  for (var k in o) if (Array.isArray(o[k])) return o[k];
+  return [];
+}
+
+function mpRank_(m) {
+  var l = String(m.alliance_rank_label || '').toUpperCase().trim();
+  if (/^R[1-5]$/.test(l)) return l;
+  var n = Number(m.alliance_rank);
+  return n >= 1 && n <= 5 ? 'R' + n : '';
+}
+
+// whole alliance + Mystic Trial (top 100 of the kingdom board)
+function mpRoster_() {
+  var s = settingsMap_();
+  var kid = String(s['MightPulse kingdom'] || '745').trim(), tag = String(s['MightPulse tag'] || 'HAZ').trim();
+  var a = mpGet_('/alliances/' + encodeURIComponent(kid) + '/' + encodeURIComponent(tag) + '?include=info,roster');
+  var members = firstArray_(a, ['members', 'roster']);
+  if (!members.length) throw new Error('MightPulse returned no members for ' + tag + ' in ' + kid);
+  var mt = {};
+  try {
+    var rb = mpGet_('/kingdoms/' + encodeURIComponent(kid) + '/ranks?board=mystic_trial&limit=100');
+    var rows = (rb.board && rb.board.rows) || (rb.boards && rb.boards[0] && rb.boards[0].rows) || firstArray_(rb, ['rows', 'ranks', 'entries']);
+    rows.forEach(function (e) { var id = String(e.governor_id || e.fid || e.uid || ''); if (id) mt[id] = Number(e.score) || 0; });
+  } catch (x) {}
+  return members.map(function (m) {
+    var gid = String(m.governor_id || m.fid || m.uid || '');
+    return { gid: gid, name: String(m.nick_name || m.name || '').trim(), power: Number(m.power) || 0,
+      tc: Number(m.town_center_level) || 0, rank: mpRank_(m), mt: mt[gid] || 0 };
+  }).filter(function (m) { return m.name; });
+}
+
+function settingsMap_() {
+  var map = {};
+  sheet_(SETTINGS).getDataRange().getValues().forEach(function (r) { map[String(r[0]).trim()] = r[1]; });
+  return map;
+}
+
+// optional: Triggers > Add trigger > mpDailyUpdate > Time-driven > Day timer.
+// Updates power / TC / rank / MT / name of players already in the sheet. Never adds or removes anyone.
+function mpDailyUpdate() {
+  var list = mpRoster_();
+  syncList_(table_(), list, false);
+}
+
+// Bulk update: changes are made in memory, then written with a few setValues calls (one per changed column)
+function syncList_(t, list, addNew) {
+  var added = 0, updated = 0, newRows = [], dirty = {};
+  var width = t.values[0].length;
+  var set = function (r, key, v) { t.values[r][t.idx[key]] = v; dirty[key] = true; };
+  var byGid = {};
+  for (var r0 = 1; r0 < t.values.length; r0++) { var g0 = String(t.values[r0][t.idx.gid]).trim(); if (g0) byGid[g0] = r0; }
+  list.forEach(function (p) {
+    var nm = String(p.name || '').trim();
+    if (!nm || nm.length > 40) return;
+    var gid = String(p.gid || '').trim();
+    var rr = gid && byGid[gid] ? byGid[gid] : findRow_(t, nm);
+    if (rr < 0) {
+      if (!addNew) return;
+      for (var k = 0; k < newRows.length; k++) if (norm_(newRows[k][t.idx.name]) === norm_(nm)) return;
+      var row = []; for (var c = 0; c < width; c++) row.push('');
+      row[t.idx.name] = nm; row[t.idx.rank] = String(p.rank || 'R1'); row[t.idx.gid] = gid;
+      row[t.idx.power] = num_(p.power); row[t.idx.mt] = num_(p.mt); row[t.idx.tc] = num_(p.tc);
+      newRows.push(row); added++;
+      return;
+    }
+    var ch = false;
+    if (gid && String(t.values[rr][t.idx.gid]).trim() !== gid) { set(rr, 'gid', gid); ch = true; }
+    if (norm_(t.values[rr][t.idx.name]) !== norm_(nm) && findRow_(t, nm) < 0) { set(rr, 'name', nm); ch = true; }
+    if (p.rank && String(t.values[rr][t.idx.rank]) !== String(p.rank)) { set(rr, 'rank', String(p.rank)); ch = true; }
+    ['power', 'mt', 'tc'].forEach(function (k2) {
+      if (p[k2] === undefined || p[k2] === '' || num_(p[k2]) === 0) return;
+      if (num_(t.values[rr][t.idx[k2]]) !== num_(p[k2])) { set(rr, k2, num_(p[k2])); ch = true; }
+    });
+    if (ch) updated++;
+  });
+  var n = t.values.length - 1;
+  if (n > 0) Object.keys(dirty).forEach(function (key) {
+    var col = t.idx[key], out = [];
+    for (var r1 = 1; r1 <= n; r1++) out.push([t.values[r1][col]]);
+    t.sh.getRange(2, col + 1, n, 1).setValues(out);
+  });
+  if (newRows.length) {
+    t.sh.getRange(t.values.length + 1, 1, newRows.length, width).setValues(newRows);
+    newRows.forEach(function (row) { t.values.push(row); });
+  }
+  return { added: added, updated: updated };
+}
+
+/* ---------- post-battle reviews ---------- */
+
+function reviewSheet_(create) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet() || SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName(REVIEWS);
+  if (!sh && create) { sh = ss.insertSheet(REVIEWS); sh.appendRow(REVIEW_COLS); }
+  return sh;
+}
+
+function reviews_() {
+  var sh = reviewSheet_(false);
+  if (!sh) return [];
+  var v = sh.getDataRange().getValues(), out = [];
+  for (var r = v.length - 1; r >= 1 && out.length < 30; r--) {
+    if (!v[r][0]) continue;
+    out.push({ date: String(v[r][0]), ev: String(v[r][1]), sector: String(v[r][2]), place: Number(v[r][3]) || 0,
+      temple: String(v[r][4]), taken: String(v[r][5]), lost: String(v[r][6]), note: String(v[r][7]) });
+  }
+  return out;
+}
+
+function codes_(v) {
+  return String(v || '').split(',').map(function (x) { return x.trim(); })
+    .filter(function (x) { return /^[UL]?\d{1,2}$/.test(x); }).join(', ');
 }
 
 /* ---------- player sign-up ---------- */
@@ -241,7 +378,7 @@ function admin_(req) {
     var r = mustRow_(t, req.name);
     var g = String(req.group || '');
     var isTA = ev.indexOf('ta') === 0;
-    if (g && isTA && g !== 'CMD') throw new Error('Bad group');
+    if (g && isTA && TA_PINS.indexOf(g) < 0) throw new Error('Bad role');
     if (g && !isTA && groupLetters_(ev, s).indexOf(g) < 0) throw new Error('Bad group');
     if (g && String(t.values[r][t.idx[ev]]) !== 'Yes') throw new Error('Player is not signed up for this event');
     if (g === 'CMD') {
@@ -251,6 +388,14 @@ function admin_(req) {
         if (c !== r && String(t.values[c][t.idx['g_' + ev]]) === 'CMD') cmds++;
       }
       if (cmds >= 2) throw new Error('Max 2 Commanders. Remove one first.');
+    }
+    if (isTA && /^L\dM$/.test(g)) {
+      // one Main per lane
+      for (var c2 = 1; c2 < t.values.length; c2++) {
+        if (c2 !== r && String(t.values[c2][t.idx['g_' + ev]]) === g && String(t.values[c2][t.idx[ev]]) === 'Yes') {
+          throw new Error(g.slice(0, 2) + ' already has a pinned Main: ' + t.values[c2][t.idx.name] + '. Unpin first.');
+        }
+      }
     }
     setCell_(t, r, 'g_' + ev, g);
     return { ok: true };
@@ -277,9 +422,7 @@ function admin_(req) {
 
   if (op === 'clearGroups') {
     var ev3 = oneOf_(req.ev, EVENTS);
-    for (var j = 1; j < t.values.length; j++) {
-      if (String(t.values[j][t.idx['g_' + ev3]]) !== '') setCell_(t, j, 'g_' + ev3, '');
-    }
+    if (t.values.length > 1) t.sh.getRange(2, t.idx['g_' + ev3] + 1, t.values.length - 1, 1).clearContent();
     return { ok: true };
   }
 
@@ -320,6 +463,42 @@ function admin_(req) {
     row[t.idx.tc] = num_(req.tc);
     row[t.idx.mt] = num_(req.mt);
     t.sh.appendRow(row);
+    return { ok: true };
+  }
+
+  if (op === 'updatePlayer') {
+    var r5 = mustRow_(t, req.name);
+    if (req.rank) setCell_(t, r5, 'rank', String(req.rank));
+    ['power', 'mt', 'tc'].forEach(function (k) { if (req[k] !== undefined && req[k] !== '') setCell_(t, r5, k, num_(req[k])); });
+    var nn = String(req.newName || '').trim();
+    if (nn && norm_(nn) !== norm_(req.name)) {
+      if (nn.length > 40) throw new Error('Name too long');
+      if (findRow_(t, nn) >= 0) throw new Error('Player already exists');
+      setCell_(t, r5, 'name', nn);
+    }
+    return { ok: true };
+  }
+
+  if (op === 'mpFetch') return { ok: true, list: mpRoster_() };
+
+  if (op === 'syncRoster') {
+    // list: [{name, power, mt, rank, tc, gid}] -> add new, update; remove only names in req.remove
+    var list = req.list || [];
+    if (list.length > 150) throw new Error('Too many lines (max 150)');
+    var res = syncList_(t, list, true), removed = 0;
+    (req.remove || []).forEach(function (nm3) {
+      var t2 = table_(), r6 = findRow_(t2, nm3);
+      if (r6 >= 1) { t2.sh.deleteRow(r6 + 1); removed++; }
+    });
+    return { ok: true, added: res.added, updated: res.updated, removed: removed };
+  }
+
+  if (op === 'saveReview') {
+    var ev2 = String(req.ev || '');
+    if (['ta14', 'ta19'].indexOf(ev2) < 0) throw new Error('Pick the battle');
+    var place = clampInt_(req.place, 0);
+    reviewSheet_(true).appendRow([String(req.date || stamp_()).slice(0, 16), ev2, sector_(req.sector), place > 3 ? 0 : place,
+      req.temple ? 'Yes' : 'No', codes_(req.taken), codes_(req.lost), String(req.note || '').slice(0, 300), stamp_()]);
     return { ok: true };
   }
 

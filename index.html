@@ -48,7 +48,8 @@
   .rn{flex:1;display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13.5px;align-items:center}
   .rp i{font-style:normal;color:var(--muted);font-size:12px}
   .rp.lead{color:var(--gold2);font-weight:700}
-    .refresh{margin-left:auto;width:42px;height:42px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:20px;cursor:pointer;flex:none}
+    .synced{margin-left:auto;font-size:11px;color:var(--muted);white-space:nowrap}
+  .refresh{margin-left:6px;width:42px;height:42px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:20px;cursor:pointer;flex:none}
   .refresh:disabled{opacity:.5}
   .rk .badge{align-self:flex-start}
   input[type=date]{color-scheme:dark;background:#0f1522;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:6px 8px}
@@ -61,6 +62,7 @@
   .ck.warn{background:#2a2414;border-color:#5a4a22;color:#f1dcae}
   .ck.ok{background:#12261d;border-color:#245a40;color:#a9e3c6}
   .offline{background:#2a2414;color:#f1dcae;border:1px solid #5a4a22;border-radius:11px;padding:8px 12px;font-size:13px;margin:8px 0}
+  select.pin{width:auto;flex:none;margin-left:6px;padding:4px 6px;font-size:12px;border-radius:8px;background:#0f1522;color:var(--text);border:1px solid var(--line)}
   .btn{display:block;width:100%;padding:13px;border-radius:12px;border:0;background:var(--gold);color:#1a1306;font-weight:700;font-size:15px;cursor:pointer;margin-top:12px}
   .btn.ghost{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
   .btn.danger{background:transparent;color:var(--no);border:1px solid var(--no)}
@@ -110,6 +112,8 @@
   .node{cursor:pointer}
   .mapinfo{font-size:13px;color:var(--muted);padding:8px 10px;border-top:1px solid var(--line);min-height:36px}
   .legend{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--muted);padding:6px 10px 10px}
+  .mkey{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
+  .mkey span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
   .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
   .order{background:var(--panel2);border-radius:11px;padding:10px 12px;margin-top:8px}
   .order .ph{font-size:12.5px;color:var(--gold);font-weight:700}
@@ -130,6 +134,7 @@
       <h1>Tri-Alliance Clash</h1>
       <p>HAZ · Server 745 · battle plan v3 · crossings</p>
     </div>
+    <span id="syncedAt" class="synced"></span>
     <button id="refreshBtn" class="refresh" title="Refresh" aria-label="Refresh">↻</button>
   </header>
   <div id="offlineBar" class="offline hide"></div>
@@ -224,6 +229,7 @@
         <summary id="admWhoSum" style="cursor:pointer;font-weight:700"></summary>
         <p class="muted small" style="margin:8px 0">Tap a player to add or remove them. Sorted by Mystic Trial.</p>
         <input id="admWhoSearch" type="search" placeholder="Filter by name…" autocomplete="off">
+        <div id="admWhoFilter" style="margin:8px 0"></div>
         <div id="admWhoList" class="list" style="max-height:420px"></div>
       </details>
       <div id="admPlan"></div>
@@ -490,15 +496,24 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
     if (!d || !d.ok) return;
     state.members = d.members || [];
     state.reviews = d.reviews || state.reviews || [];
+    estimateMt(state.members);
     if (!d.cached){ try { localStorage.setItem('haz_cache', JSON.stringify({at: Date.now(), d: d})); } catch(e){} state.offlineAt = 0; showOffline(); }
+    var sa = $('syncedAt'); if (sa){ var t = d.cached ? new Date(state.offlineAt || Date.now()) : new Date(); sa.textContent = (d.cached ? 'Saved ' : 'Synced ') + ('0'+t.getHours()).slice(-2) + ':' + ('0'+t.getMinutes()).slice(-2); }
     state.settings = d.settings || state.settings;
     if (!state.settings.sector) state.settings.sector = {ta14:'B', ta19:'B'};
   }
+  // players without Mystic Trial (e.g. new recruits) get an estimate from power, using our own alliance's MT/power ratio
+  function estimateMt(ms){
+    var r = ms.filter(function(m){ return m.mt > 0 && m.power > 0; }).map(function(m){ return m.mt / m.power; }).sort(function(a,b){ return a-b; });
+    var ratio = r.length ? r[r.length >> 1] : 0;
+    ms.forEach(function(m){ m.mtEst = !m.mt && m.power > 0 && ratio > 0; m.mtSort = m.mt || (m.mtEst ? Math.round(m.power * ratio) : 0); });
+  }
+  function mtTxt(m){ return m.mt ? String(m.mt) : (m.mtEst ? '~' + m.mtSort : '–'); }
   function byName(n){ for (var i=0;i<state.members.length;i++) if (state.members[i].name === n) return state.members[i]; return null; }
   function refresh(){ return apiGet().then(function(d){ if (!d.ok) throw new Error(d.error||'Error'); setData(d); renderAll(); }, function(e){
     var c = cached(); if (c){ useCache(c); throw new Error('No connection — showing saved data'); } throw e; }); }
   function cached(){ try { var c = JSON.parse(localStorage.getItem('haz_cache')||'null'); return c && c.d && c.d.ok ? c : null; } catch(e){ return null; } }
-  function useCache(c){ var d = JSON.parse(JSON.stringify(c.d)); d.cached = true; setData(d); state.offlineAt = c.at; showOffline(); renderAll(); }
+  function useCache(c){ var d = JSON.parse(JSON.stringify(c.d)); d.cached = true; state.offlineAt = c.at; setData(d); state.offlineAt = c.at; showOffline(); renderAll(); }
   function showOffline(){
     var b = $('offlineBar'); if (!b) return;
     if (!state.offlineAt){ b.classList.add('hide'); return; }
@@ -522,24 +537,62 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
   function showTab(){ ['plan','prep','admin'].forEach(function(t){ $('tab-'+t).classList.toggle('hide', t!==tab); }); }
 
   /* ---------- TA PLAN (automatic, max 30 incl. 2 Commanders) ---------- */
+  // manual pins (Group column): CMD, L1M..L6M (Main), L1S..L6S (Supporter), SF, RT1, RT2, SUB. Empty = automatic.
+  var PIN_CODES = ['CMD','L1M','L2M','L3M','L4M','L5M','L6M','L1S','L2S','L3S','L4S','L5S','L6S','SF','RT1','RT2','SUB'];
+  function pinOf(m, ev){ var g = m.g[ev] || ''; return PIN_CODES.indexOf(g) >= 0 ? g : ''; }
   function taPlan(ev){
-    var yes = state.members.filter(function(m){ return m.s[ev]==='Yes'; }).sort(function(a,b){ return (b.mt-a.mt) || (b.power-a.power); });
-    var cmd = yes.filter(function(m){ return m.g[ev]==='CMD'; }).slice(0, TA_CMD);
-    var rest = yes.filter(function(m){ return cmd.indexOf(m) < 0; });
-    var seats = TA_MAX - cmd.length;
-    var fighters = rest.slice(0, seats), subs = rest.slice(seats, seats+TA_SUBS), reserve = rest.slice(seats+TA_SUBS);
+    var yes = state.members.filter(function(m){ return m.s[ev]==='Yes'; }).sort(function(a,b){ return (b.mtSort-a.mtSort) || (b.power-a.power); });
+    var cmd = yes.filter(function(m){ return pinOf(m, ev)==='CMD'; }).slice(0, TA_CMD);
+    var budget = TA_MAX - cmd.length;
+    var pinnedF = yes.filter(function(m){ var g = pinOf(m, ev); return g && g !== 'CMD' && g !== 'SUB'; });
+    var overflow = pinnedF.slice(budget); pinnedF = pinnedF.slice(0, budget);
+    var pinnedSub = yes.filter(function(m){ return pinOf(m, ev) === 'SUB' || (pinOf(m, ev) === 'CMD' && cmd.indexOf(m) < 0); }).concat(overflow);
+    var auto = yes.filter(function(m){ return cmd.indexOf(m) < 0 && pinnedF.indexOf(m) < 0 && pinnedSub.indexOf(m) < 0; });
+    var nF = Math.min(budget, pinnedF.length + auto.length), autoN = nF - pinnedF.length;
     var cnt = {M:0,S1:0,S2:0,R:0,F:0};
-    TA_SEATS.slice(0, fighters.length).forEach(function(s){ cnt[s]++; });
-    var i = 0, take = function(k){ var r = fighters.slice(i, i+k); i += k; return r; };
-    var mains = take(cnt.M), force = take(cnt.F), sups = take(cnt.S1 + cnt.S2), react = take(cnt.R);
-    var lanes = mains.map(function(m, idx){ return {lane: idx+1, key:'L'+(idx+1), main: m, sup: []}; });
-    // supporters snake-draft: 1→6, then 6→1 (v2.0)
-    var order = [];
-    for (var a=0; a<cnt.S1; a++) order.push(a);
-    for (var b=0; b<cnt.S2; b++) order.push(5-b);
-    sups.forEach(function(p, k){ var li = order[k]; if (lanes[li]) lanes[li].sup.push(p); });
-    var rt1 = react.filter(function(_, k){ return k % 2 === 0; }), rt2 = react.filter(function(_, k){ return k % 2 === 1; });
-    return {total: yes.length, fighting: cmd.length + fighters.length, cmd: cmd, lanes: lanes, force: force, rt1: rt1, rt2: rt2, subs: subs, reserve: reserve};
+    TA_SEATS.slice(0, nF).forEach(function(x){ cnt[x]++; });
+    // lanes and pinned players
+    var lanes = [], laneOf = {}, force = [], rt1 = [], rt2 = [], extraSup = [];
+    var pinLane = function(code){ return Number(code.charAt(1)); };
+    var maxPinned = 0;
+    pinnedF.forEach(function(m){ var g = pinOf(m, ev); if (/^L\d[MS]$/.test(g)) maxPinned = Math.max(maxPinned, pinLane(g)); });
+    var laneCount = Math.min(6, Math.max(cnt.M, maxPinned));
+    for (var li = 1; li <= laneCount; li++){ laneOf[li] = {lane: li, key:'L'+li, main: null, sup: []}; }
+    var pS = 0, pR = 0, pFc = 0;
+    pinnedF.forEach(function(m){
+      var g = pinOf(m, ev);
+      if (/^L\dM$/.test(g)){ var L = laneOf[pinLane(g)]; if (!L.main) L.main = m; else { L.sup.push(m); pS++; } }
+      else if (/^L\dS$/.test(g)){ laneOf[pinLane(g)].sup.push(m); pS++; }
+      else if (g === 'SF'){ force.push(m); pFc++; }
+      else if (g === 'RT1'){ rt1.push(m); pR++; }
+      else if (g === 'RT2'){ rt2.push(m); pR++; }
+    });
+    // how many automatic players each role still needs (Mains first, then SF, Supporters, Reaction)
+    var needM = 0; for (li = 1; li <= laneCount; li++) if (!laneOf[li].main) needM++;
+    var need = {M: needM, F: Math.max(0, cnt.F - pFc), S: Math.max(0, cnt.S1 + cnt.S2 - pS), R: Math.max(0, cnt.R - pR)};
+    var total = need.M + need.F + need.S + need.R, left = autoN;
+    ['M','F','S','R'].forEach(function(k){ var t = Math.min(need[k], left); need[k] = t; left -= t; });
+    need.S += left; // anything left (when pins over-filled a role) becomes Supporters
+    var i = 0, take = function(k){ var r = auto.slice(i, i+k); i += k; return r; };
+    var mains = take(need.M), fAuto = take(need.F), sAuto = take(need.S), rAuto = take(need.R);
+    for (li = 1; li <= laneCount; li++){ var L2 = laneOf[li]; if (!L2.main && mains.length) L2.main = mains.shift(); }
+    // a lane with Supporters but no Main: strongest Supporter leads
+    for (li = 1; li <= laneCount; li++){ var L3 = laneOf[li]; if (!L3.main && L3.sup.length){ L3.sup.sort(function(a,b){ return b.mtSort-a.mtSort; }); L3.main = L3.sup.shift(); } }
+    for (li = 1; li <= laneCount; li++) if (laneOf[li].main) lanes.push(laneOf[li]);
+    force = force.concat(fAuto);
+    // supporters: fill the lane with the fewest first (snake order: 1→6, then 6→1)
+    sAuto.forEach(function(m, k){
+      if (!lanes.length){ force.push(m); return; }
+      var round = Math.floor(k / lanes.length), best = null;
+      var order = lanes.slice(); if (round % 2 === 1) order.reverse();
+      order.forEach(function(L){ if (!best || L.sup.length < best.sup.length) best = L; });
+      best.sup.push(m);
+    });
+    rAuto.forEach(function(m){ (rt1.length <= rt2.length ? rt1 : rt2).push(m); });
+    var rest = auto.slice(i);
+    var benchAll = pinnedSub.concat(rest), subs = benchAll.slice(0, TA_SUBS), reserve = benchAll.slice(TA_SUBS);
+    var fighting = cmd.length + lanes.reduce(function(a,L){ return a + 1 + L.sup.length; }, 0) + force.length + rt1.length + rt2.length;
+    return {total: yes.length, fighting: fighting, cmd: cmd, lanes: lanes, force: force, rt1: rt1, rt2: rt2, subs: subs, reserve: reserve, overflow: overflow};
   }
   function roleOf(ev, name){
     var p = taPlan(ev), r = null;
@@ -656,7 +709,7 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
 
   /* ---------- PLAN VIEW ---------- */
   function pline(m, right){
-    return el('div',{cls:'p'},[ el('span',{cls:'nm',text:m.name}), el('span',{cls:'stat',text: right != null ? right : (m.rank+' · MT '+(m.mt||'–'))}) ]);
+    return el('div',{cls:'p'},[ el('span',{cls:'nm',text:m.name}), el('span',{cls:'stat',text: right != null ? right : (m.rank+' · MT '+mtTxt(m))}) ]);
   }
   function renderChips(node, current, onPick, withViking){
     clear(node);
@@ -674,6 +727,7 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
   function renderPlan(){
     renderChips($('evChips'), state.ev, function(k){ state.ev = k; state.group = 'ALL'; state.selNode = null; renderPlan(); }, true);
     var body = $('planBody'); clear(body);
+    writeUrl();
     if (state.ev === 'viking'){ renderVikings(body); return; }
     var ev = state.ev, p = taPlan(ev), home = sectorOf(ev);
 
@@ -709,6 +763,11 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
     });
     var lg = el('div',{cls:'legend'});
     if (state.group !== 'ALL') lg.appendChild(el('button',{cls:'link small',text:'← All groups',onclick:function(){ state.group = 'ALL'; state.selNode = null; renderPlan(); }}));
+    var key = el('span',{cls:'mkey'});
+    key.innerHTML = '<span><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="3 2"/></svg>Our crossing (1 march stays)</span>' +
+      '<span><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5" fill="none" stroke="#f5b83d" stroke-width="2.5"><animate attributeName="r" values="4;7;4" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;.35;1" dur="1.6s" repeatCount="indefinite"/></circle></svg>Attack target</span>' +
+      '<span><svg width="22" height="12" viewBox="0 0 22 12"><defs><marker id="lgA" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="#e9edf5"/></marker></defs><line x1="2" y1="6" x2="17" y2="6" stroke="#e9edf5" stroke-width="2" marker-end="url(#lgA)"/></svg>March route</span>';
+    lg.appendChild(key);
     lg.appendChild(el('button',{cls:'link small',style:'margin-left:auto',text: state.whole ? 'Zoom in' : 'Whole map', onclick:function(){ state.whole = !state.whole; renderPlan(); }}));
     mb.appendChild(lg);
     mc.appendChild(mb);
@@ -776,9 +835,9 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
       var box = el('div',{cls:'lane'},[
         el('div',{cls:'lanehead'},[ el('b',{cls:'nm'},[el('span',{cls:'badge',style:'background:'+g.color,text:l.key}), resolveText(g.name.split(' · ')[1], home)]),
           adm ? null : el('button',{cls:'link small',text:'Map',onclick:function(){ selectGroup(l.key); }}) ]),
-        adm ? admLine(l.main, ev, false, 'Main · MT '+(l.main.mt||'–')) : pline(l.main, 'Main · MT '+(l.main.mt||'–'))
+        adm ? admLine(l.main, ev, false, 'Main · MT '+mtTxt(l.main)) : pline(l.main, 'Main · MT '+mtTxt(l.main))
       ]);
-      l.sup.forEach(function(x){ box.appendChild(adm ? admLine(x, ev, false, 'Supporter · MT '+(x.mt||'–')) : pline(x, 'Supporter · MT '+(x.mt||'–'))); });
+      l.sup.forEach(function(x){ box.appendChild(adm ? admLine(x, ev, false, 'Supporter · MT '+mtTxt(x)) : pline(x, 'Supporter · MT '+mtTxt(x))); });
       if (!l.sup.length) box.appendChild(el('div',{cls:'small muted',text:'No Supporters yet'}));
       c.appendChild(box);
     });
@@ -826,13 +885,13 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
     var U = SECTOR_U[home], L = SECTOR_L[home], rows = [];
     function cross(key){ var g = TA_GROUPS[key]; return mapResolve(g.anchor[3], home) + ' → ' + mapResolve(g.target[3], home); }
     p.lanes.forEach(function(l){
-      var ms = [l.main].concat(l.sup), flex = l.sup.length >= 2 ? l.sup.slice().sort(function(a,b){ return a.mt-b.mt; })[0] : null;
-      rows.push({key:l.key, where: cross(l.key), players: ms.map(function(m){ return {name:m.name, mt:m.mt, lead:m===l.main, flex:m===flex}; })});
+      var ms = [l.main].concat(l.sup), flex = l.sup.length >= 2 ? l.sup.slice().sort(function(a,b){ return a.mtSort-b.mtSort; })[0] : null;
+      rows.push({key:l.key, where: cross(l.key), players: ms.map(function(m){ return {name:m.name, mt:mtTxt(m), lead:m===l.main, flex:m===flex}; })});
     });
     [['SF',p.force,'Hub '+home+'29 · hammer'],['RT1',p.rt1,'Upper side '+U],['RT2',p.rt2,'Lower side '+L],['CMD',p.cmd,'HQ · buffs']].forEach(function(x){
-      rows.push({key:x[0], where:x[2], players:x[1].map(function(m){ return {name:m.name, mt:m.mt, flex: x[0]==='RT1'||x[0]==='RT2'}; })});
+      rows.push({key:x[0], where:x[2], players:x[1].map(function(m){ return {name:m.name, mt:mtTxt(m), flex: x[0]==='RT1'||x[0]==='RT2'}; })});
     });
-    if (p.subs.length) rows.push({key:'SUB', where:'Fill empty places', players:p.subs.map(function(m){ return {name:m.name, mt:m.mt, flex:true}; })});
+    if (p.subs.length) rows.push({key:'SUB', where:'Fill empty places', players:p.subs.map(function(m){ return {name:m.name, mt:mtTxt(m), flex:true}; })});
     return rows;
   }
   function rosterCard(p, ev, home){
@@ -843,7 +902,7 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
       var col = r.key === 'SUB' ? '#8e9ab0' : TA_GROUPS[r.key].color;
       var names = el('div',{cls:'rn'});
       if (!r.players.length) names.appendChild(el('span',{cls:'muted',text:'—'}));
-      r.players.forEach(function(m){ names.appendChild(el('span',{cls:'rp'+(m.lead?' lead':'')},[ (m.lead?'★ ':'') + m.name + (m.flex?' ↔':''), el('i',{text:' '+(m.mt||'–')}) ])); });
+      r.players.forEach(function(m){ names.appendChild(el('span',{cls:'rp'+(m.lead?' lead':'')},[ (m.lead?'★ ':'') + m.name + (m.flex?' ↔':''), el('i',{text:' '+mtTxt(m)}) ])); });
       t.appendChild(el('div',{cls:'rr',style:'--c:'+col},[ el('div',{cls:'rk'},[ el('span',{cls:'badge',style:'background:'+col,text:r.key}), el('span',{cls:'small muted',text:r.where}) ]), names ]));
     });
     c.appendChild(t);
@@ -946,7 +1005,7 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
         var nm = (m.lead?'★ ':'') + m.name + (m.flex?'  ↔':'');
         while (c.measureText(nm).width > cw - 120 && nm.length > 4) nm = nm.slice(0, -2);
         c.fillText(nm, x+22, ly);
-        c.fillStyle = '#8e9ab0'; c.font = '500 17px '+F; c.textAlign = 'right'; c.fillText('MT ' + (m.mt||'–'), x+cw-18, ly); c.textAlign = 'left';
+        c.fillStyle = '#8e9ab0'; c.font = '500 17px '+F; c.textAlign = 'right'; c.fillText('MT ' + mtTxt(m), x+cw-18, ly); c.textAlign = 'left';
       });
     });
     y += rosterH + 30;
@@ -1068,12 +1127,18 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
   });
   $('logoutBtn').addEventListener('click', function(){ state.admPass = null; sstore('haz_adm', null); $('admPass').value=''; renderAdmin(); });
 
+  var PIN_LABEL = {'':'Auto', CMD:'Commander', SF:'Strike Force', RT1:'Reaction 1', RT2:'Reaction 2', SUB:'Substitute'};
+  [1,2,3,4,5,6].forEach(function(n){ PIN_LABEL['L'+n+'M'] = 'L'+n+' Main'; PIN_LABEL['L'+n+'S'] = 'L'+n+' Supporter'; });
   function admLine(m, ev, isCmd, right){
-    var line = pline(m, right);
-    var p = taPlan(ev), full = p.cmd.length >= TA_CMD;
-    if (!isCmd && full) return line;
-    line.appendChild(el('button',{cls:'link small',style:'flex:none',text: isCmd ? 'Remove' : '+ Cmd',
-      onclick:function(){ run(admin('setGroup',{ev:ev, name:m.name, group: isCmd ? '' : 'CMD'}), isCmd ? 'Commander removed' : m.name+' is now Commander ✓'); }}));
+    var cur = pinOf(m, ev);
+    var line = pline(m, (cur ? '📌 ' : '') + (right != null ? right : m.rank + ' · MT ' + mtTxt(m)));
+    var sel = el('select',{cls:'pin', title:'Pin a role', onchange:function(){
+      var v = this.value, b = this; b.disabled = true;
+      run(admin('setGroup',{ev:ev, name:m.name, group:v}).then(function(){}, function(e){ b.value = cur; b.disabled = false; throw e; }),
+        v ? m.name + ' pinned: ' + PIN_LABEL[v] : m.name + ' back to auto');
+    }});
+    [''].concat(PIN_CODES).forEach(function(c){ var o = el('option',{value:c, text: c ? PIN_LABEL[c] : 'Auto'}); if (c === cur) o.selected = true; sel.appendChild(o); });
+    line.appendChild(sel);
     return line;
   }
 
@@ -1087,9 +1152,9 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
     // sector
     var sb = $('admSector'); clear(sb);
     if (ev !== 'viking'){
-      var cur = sectorOf(ev), seg = el('div',{cls:'seg'});
-      ['A','B','C'].forEach(function(s){ seg.appendChild(el('button',{cls: s===cur?'on':null, text:s, onclick:function(){ run(admin('setSector',{ev:ev, sector:s}), 'Start sector '+s+' saved'); }})); });
-      sb.appendChild(el('div',{cls:'card'},[ el('div',{cls:'row',style:'padding:0;border:0'},[ el('div',null,[el('div',{cls:'lbl',text:'Our start sector'}), el('div',{cls:'small muted',text:'Letter of our HQ on the map. All routes follow it.'})]), seg ]) ]));
+      var cur = sectorOf(ev), secSeg = el('div',{cls:'seg'});
+      ['A','B','C'].forEach(function(s){ secSeg.appendChild(el('button',{cls: s===cur?'on':null, text:s, onclick:function(){ run(admin('setSector',{ev:ev, sector:s}), 'Start sector '+s+' saved'); }})); });
+      sb.appendChild(el('div',{cls:'card'},[ el('div',{cls:'row',style:'padding:0;border:0'},[ el('div',null,[el('div',{cls:'lbl',text:'Our start sector'}), el('div',{cls:'small muted',text:'Letter of our HQ on the map. All routes follow it.'})]), secSeg ]) ]));
     }
     // who plays
     $('admWhoBox').classList.toggle('hide', ev === 'viking');
@@ -1097,16 +1162,20 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
       var p = taPlan(ev);
       $('admWhoSum').textContent = 'Who plays ' + EVENTS.filter(function(e){return e.k===ev;})[0].short + ' — ' + p.total + ' selected';
       var list = $('admWhoList'), keepTop = list.scrollTop; clear(list);
-      var q = norm($('admWhoSearch').value).trim();
-      state.members.slice().sort(function(a,b){ return (b.mt-a.mt) || (b.power-a.power); })
+      var q = norm($('admWhoSearch').value).trim(), wf = state.whoFilter || 'all';
+      var nSel = state.members.filter(function(m){ return m.s[ev] === 'Yes'; }).length;
+      var fb = $('admWhoFilter'); clear(fb);
+      fb.appendChild(seg([{v:'all',t:'All ('+state.members.length+')',c:''},{v:'sel',t:'Selected ('+nSel+')',c:'yes'},{v:'bench',t:'Bench ('+(state.members.length-nSel)+')',c:'mid'}], wf, function(v){ state.whoFilter = v || 'all'; renderAdmin(); }));
+      state.members.slice().sort(function(a,b){ return (b.mtSort-a.mtSort) || (b.power-a.power); })
         .filter(function(m){ return !q || norm(m.name).indexOf(q) >= 0; })
+        .filter(function(m){ return wf === 'all' || (wf === 'sel') === (m.s[ev] === 'Yes'); })
         .forEach(function(m){
           var yes = m.s[ev] === 'Yes';
           list.appendChild(el('button',{cls:'pick', style: yes ? 'background:#2b2615' : null, onclick:function(){
             var old = m.s[ev], val = yes ? '' : 'Yes', patch = {}; patch[ev] = val;
             m.s[ev] = val; if (!val) m.g[ev] = ''; renderAll();
             admin('setSignup',{name:m.name, s:patch}).catch(function(e){ m.s[ev] = old; renderAll(); toast(e.message, true); });
-          }},[ el('span',{cls:'nm'},[ el('span',{style:'display:inline-block;width:22px;color:'+(yes?'var(--gold)':'var(--muted)'),text: yes ? '✓' : '○'}), m.name ]), el('span',{cls:'tag',text:m.rank+' · MT '+(m.mt||'–')}) ]));
+          }},[ el('span',{cls:'nm'},[ el('span',{style:'display:inline-block;width:22px;color:'+(yes?'var(--gold)':'var(--muted)'),text: yes ? '✓' : '○'}), m.name ]), el('span',{cls:'tag',text:m.rank+' · MT '+mtTxt(m)}) ]));
         });
       list.scrollTop = keepTop;
     }
@@ -1115,7 +1184,7 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
     if (ev !== 'viking'){
       var pl = taPlan(ev);
       ap.appendChild(checkCard(ev, pl));
-      ap.appendChild(el('div',{cls:'note',text:'Pick the 2 Commanders with "+ Cmd". They count inside the 30. Everyone else is placed automatically by Mystic Trial.'}));
+      ap.appendChild(el('div',{cls:'note',text:'Use the menu next to a player to pin a role (📌): 2 Commanders, a lane Main or Supporter, SF, RT or Substitute. "Auto" lets the site decide. Everyone not pinned is placed automatically by Mystic Trial around the pins.'}));
       ap.appendChild(el('button',{cls:'btn ghost',text:'Copy personal links for Discord',onclick:function(){ copyText(linksText(ev), 'Links copied ✓ Paste into Discord'); }}));
       ap.appendChild(groupCard('CMD', pl.cmd, ev, true));
       ap.appendChild(lanesCard('strike', pl, ev, sectorOf(ev), true));
@@ -1189,8 +1258,9 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
     if (noSup.length) out.push(['bad','No Supporter on ' + noSup.join(', ') + ': one march must stay on our crossing, two attack. One player cannot do both well.']);
     if (!p.force.length && p.fighting >= 12) out.push(['warn','Strike Force is empty: no hammer for ' + SECTOR_U[home] + '31 / ' + SECTOR_L[home] + '30.']);
     var all = p.cmd.concat.apply(p.cmd, p.lanes.map(function(l){ return [l.main].concat(l.sup); })).concat(p.force, p.rt1, p.rt2);
-    var noMt = all.filter(function(m){ return !m.mt; }).map(function(m){ return m.name; });
-    if (noMt.length) out.push(['warn','No Mystic Trial for ' + noMt.slice(0,6).join(', ') + (noMt.length > 6 ? ' +' + (noMt.length-6) : '') + ': their place is a guess. Update the roster.']);
+    var noMt = all.concat(p.subs).filter(function(m){ return !m.mt; }).map(function(m){ return m.name + (m.mtEst ? ' (~' + m.mtSort + ')' : ''); });
+    if (noMt.length) out.push(['warn','No Mystic Trial for ' + noMt.slice(0,6).join(', ') + (noMt.length > 6 ? ' +' + (noMt.length-6) : '') + ': placed by an estimate from power (~). Add their real MT in Players.']);
+    if (p.overflow && p.overflow.length) out.push(['bad','Too many pinned players for ' + TA_MAX + ' places: ' + p.overflow.map(function(m){ return m.name; }).join(', ') + ' moved to substitutes. Unpin someone.']);
     if (p.reserve.length) out.push(['warn', p.reserve.length + ' selected beyond 30 + ' + TA_SUBS + ' substitutes. They get no place: ' + p.reserve.map(function(m){ return m.name; }).slice(0,6).join(', ') + (p.reserve.length > 6 ? '…' : '')]);
     var pool = all.concat(p.subs).slice().sort(function(a,b){ return b.power - a.power; }), top = pool.slice(0,20);
     var sum = top.reduce(function(a,m){ return a + (m.power||0); }, 0);
@@ -1244,7 +1314,7 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
       var d = [];
       if (norm(m.name).trim() !== norm(p.name).trim()) d.push('name → ' + p.name);
       if (p.power && Number(p.power) !== m.power) d.push('power ' + fmtPow(m.power) + '→' + fmtPow(Number(p.power)));
-      if (p.mt && Number(p.mt) !== m.mt) d.push('MT ' + (m.mt||'–') + '→' + p.mt);
+      if (p.mt && Number(p.mt) !== m.mt) d.push('MT ' + mtTxt(m) + '→' + p.mt);
       if (p.rank && p.rank !== m.rank) d.push(m.rank + '→' + p.rank);
       if (d.length) changed.push(m.name + ': ' + d.join(', ')); else same++;
     });
@@ -1336,6 +1406,24 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
     return;
   }
   state.admPass = sload('haz_adm');
+  var GROUP_KEYS = ['ALL','CMD','L1','L2','L3','L4','L5','L6','SF','RT1','RT2'];
+  function readUrl(){
+    var q; try { q = new URLSearchParams(location.search); } catch(e){ return false; }
+    var ev = q.get('ev'), g = (q.get('g') || '').toUpperCase();
+    if (ev && ['ta14','ta19','viking'].indexOf(ev) >= 0) state.ev = ev;
+    if (g && GROUP_KEYS.indexOf(g) >= 0 && g !== 'CMD') state.group = g;
+    return !!(g && g !== 'ALL');
+  }
+  function writeUrl(){
+    try {
+      var q = new URLSearchParams(location.search);
+      if (state.ev && state.ev !== 'ta14') q.set('ev', state.ev); else q.delete('ev');
+      if (state.group && state.group !== 'ALL' && state.ev !== 'viking') q.set('g', state.group); else q.delete('g');
+      q.delete('v');
+      var s = q.toString();
+      history.replaceState(null, '', location.pathname + (s ? '?' + s : '') + location.hash);
+    } catch(e){}
+  }
   function openMe(){
     var q = null; try { q = new URLSearchParams(location.search).get('me'); } catch(e){}
     if (!q) return;
@@ -1352,7 +1440,9 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
     $('loading').classList.add('hide'); showTab();
     if (d.settings && d.settings.open){ state.admPass = ''; $('logoutBtn').classList.add('hide'); }
     else if (state.admPass) admin('check').catch(function(){ state.admPass=null; sstore('haz_adm',null); renderAdmin(); });
+    var toMap = readUrl();
     renderAll(); openMe();
+    if (toMap && tab === 'plan') setTimeout(function(){ var mc = $('mapCard'); if (mc && mc.scrollIntoView) mc.scrollIntoView({block:'start'}); }, 300);
   }).catch(function(e){
     var c = cached();
     if (c){ $('loading').classList.add('hide'); showTab(); useCache(c); openMe(); return; }
