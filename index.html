@@ -42,6 +42,25 @@
   .seg button.on.yes{background:var(--yes);color:#06150e}
   .seg button.on.no{background:var(--no);color:#1c0707}
   .seg button.on.mid{background:var(--blue);color:#06101f}
+.roster{display:flex;flex-direction:column;gap:6px}
+  .rr{display:flex;gap:10px;padding:8px 10px;border-radius:10px;background:var(--panel2);border-left:4px solid var(--c)}
+  .rk{flex:0 0 112px;display:flex;flex-direction:column;gap:3px}
+  .rn{flex:1;display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13.5px;align-items:center}
+  .rp i{font-style:normal;color:var(--muted);font-size:12px}
+  .rp.lead{color:var(--gold2);font-weight:700}
+    .refresh{margin-left:auto;width:42px;height:42px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:20px;cursor:pointer;flex:none}
+  .refresh:disabled{opacity:.5}
+  .rk .badge{align-self:flex-start}
+  input[type=date]{color-scheme:dark;background:#0f1522;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:6px 8px}
+  textarea{width:100%;box-sizing:border-box;background:#0f1522;border:1px solid var(--line);border-radius:11px;color:var(--text);padding:10px;font:inherit;font-size:14px;resize:vertical}
+  .chk{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+  .chk label{display:flex;align-items:center;gap:5px;background:#1a2233;border:1px solid var(--line);border-radius:10px;padding:6px 9px;font-size:13px;cursor:pointer}
+  .chk input{width:auto;margin:0}
+  .ck{padding:7px 10px;border-radius:10px;font-size:13.5px;margin:6px 0;border:1px solid var(--line)}
+  .ck.bad{background:#2c1617;border-color:#6b2c2c;color:#f3b9b7}
+  .ck.warn{background:#2a2414;border-color:#5a4a22;color:#f1dcae}
+  .ck.ok{background:#12261d;border-color:#245a40;color:#a9e3c6}
+  .offline{background:#2a2414;color:#f1dcae;border:1px solid #5a4a22;border-radius:11px;padding:8px 12px;font-size:13px;margin:8px 0}
   .btn{display:block;width:100%;padding:13px;border-radius:12px;border:0;background:var(--gold);color:#1a1306;font-weight:700;font-size:15px;cursor:pointer;margin-top:12px}
   .btn.ghost{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
   .btn.danger{background:transparent;color:var(--no);border:1px solid var(--no)}
@@ -111,7 +130,9 @@
       <h1>Tri-Alliance Clash</h1>
       <p>HAZ · Server 745 · battle plan v3 · crossings</p>
     </div>
+    <button id="refreshBtn" class="refresh" title="Refresh" aria-label="Refresh">↻</button>
   </header>
+  <div id="offlineBar" class="offline hide"></div>
 
   <nav class="tabs">
     <button data-tab="plan" class="on">Plan</button>
@@ -165,7 +186,8 @@
       <ul class="clean small">
         <li><b>Main goal until 40:00: the enemy crossings.</b> Our crossings are 18, 19, 27, 28, 30, 31. Opposite them are the enemy crossings L19, U18, L28, U27, L30, U31.</li>
         <li><b>1 march home, 2 marches out.</b> Every player keeps 1 march on our crossing and attacks the enemy crossing opposite with the other 2.</li>
-        <li><b>Do not go deeper</b> than the enemy crossing. Do not fight for buildings inside, including Garrison 24.</li>
+        <li><b>Do not go deeper</b> than the enemy crossing. Do not fight for <b>enemy</b> buildings inside, including the <b>enemy</b> Garrison 24. Our own 24: RT1 holds it after 20:00.</li>
+        <li><b>Save energy on the outer crossings</b> (18, 19, 27, 28). If an enemy whale sits on the crossing opposite, do not burn energy on him: hold our side until 38:00.</li>
         <li><b>20:00:</b> Lane 4 goes through 24 to our 28 (the only road to 28), then attacks U27.</li>
         <li><b>38:00 FULL RESET.</b> Conscript on our crossing. Lanes 3, 5 and 6 start walking to the Temple.</li>
         <li><b>40:00 Temple.</b> Lanes 1 and 2 keep U31 and L30 (the enemy roads into the Temple). Everyone else goes in.</li>
@@ -227,6 +249,23 @@
         </div>
         <button class="btn ghost" id="addBtn">Add player</button>
       </div>
+
+      <details class="card" id="rosterBox">
+        <summary style="cursor:pointer;font-weight:700">Update roster</summary>
+        <button class="btn" id="mpBtn" style="margin-top:10px">Load from MightPulse</button>
+        <p class="muted small" style="margin:6px 0 12px">Takes the whole alliance from MightPulse: names, power, TC, rank, Mystic Trial (if the player is in the kingdom's top 100). You see the changes before anything is saved.</p>
+        <div class="small muted" style="margin:4px 0">Or paste a list by hand:</div>
+        <p class="muted small" style="margin:8px 0">Paste the alliance list, one player per line: <b>Name, Power, MT, Rank</b> (Rank optional). Copying rows from Google Sheets or Excel also works. New players are added, Power/MT/Rank are updated. Nobody is removed unless you tick them.</p>
+        <textarea id="syncText" rows="7" placeholder="Élikkise, 312000000, 1480, R5&#10;Miss Power, 298.5M, 1796, R4&#10;NewGuy, 85M, 1210"></textarea>
+        <button class="btn ghost" id="syncCheck">Check list</button>
+        <div id="syncPreview"></div>
+      </details>
+
+      <details class="card" id="reviewBox">
+        <summary style="cursor:pointer;font-weight:700">After battle</summary>
+        <div id="reviewForm"></div>
+        <div id="reviewStats"></div>
+      </details>
 
       <div class="card">
         <h2>New week</h2>
@@ -313,15 +352,15 @@ var TA_GROUPS = {
     routes:{2:['H1','H3','H6','H10','H15','H22','H25','H29','H30','U31'], 3:['H30','U31'], 4:['H30','U31']},
     target:{2:'U31',3:'U31',4:'U31'}, anchor:{2:'H30',3:'H30',4:'H30'},
     orders:{
-      2:'Take our 30. Every player leaves 1 march on 30. The other 2 marches attack U31 at once.',
+      2:'March as one column with Lane 2 and SF: 1 → 3 → 6 → 10 → 15 → 22 (more than 5 squads = skip buildings). Then 25 → 29 → 30. Take our 30, every player leaves 1 march there, the other 2 attack U31 at once.',
       3:'Hold U31. It is the upper rival\'s pad next to the Temple. Never leave 30 empty. 38:00: Conscript on 30.',
       4:'Keep U31 and 30 until 60:00. U31 is our second road into the Temple.'}},
   L2: {name:'Lane 2 · Crossing 31 → L30', short:'L2', tier:'strike', color:'#f08a3c',
     job:'Takes our 31 and the enemy L30 next to the Temple. Holds L30 to 60:00.',
-    routes:{2:['H1','H3','H7','H11','H16','H22','H26','H29','H31','L30'], 3:['H31','L30'], 4:['H31','L30']},
+    routes:{2:['H1','H3','H6','H10','H15','H22','H26','H29','H31','L30'], 3:['H31','L30'], 4:['H31','L30']},
     target:{2:'L30',3:'L30',4:'L30'}, anchor:{2:'H31',3:'H31',4:'H31'},
     orders:{
-      2:'Take our 31. Every player leaves 1 march on 31. The other 2 marches attack L30 at once.',
+      2:'March as one column with Lane 1 and SF: 1 → 3 → 6 → 10 → 15 → 22. Then 26 → 29 → 31. Take our 31, every player leaves 1 march there, the other 2 attack L30. The 1–2 players marked ↔ go back from 22 and take 16, 11, 7 and 26.',
       3:'Hold L30. It is the lower rival\'s pad next to the Temple. Never leave 31 empty. 38:00: Conscript on 31.',
       4:'Keep L30 and 31 until 60:00. L30 is our second road into the Temple.'}},
   L3: {name:'Lane 3 · Crossing 27 → L28', short:'L3', tier:'strike', color:'#e86a5b',
@@ -361,7 +400,7 @@ var TA_GROUPS = {
     routes:{2:['H1','H3','H6','H10','H15','H22','H25','H29'], 3:['H29','H30','U31'], 4:['U31','T0']},
     target:{2:'H29',3:'U31',4:'T0'}, anchor:{2:'H25',3:'H29',4:'U31'},
     orders:{
-      2:'Go to 29, the hub for both Temple crossings. Help Lane 1 (U31) or Lane 2 (L30) break their enemy crossing, whichever is harder.',
+      2:'March as one column with Lanes 1 and 2: 1 → 3 → 6 → 10 → 15 → 22 → 25 → 29. 29 is the hub for both Temple crossings. Help Lane 1 (U31) or Lane 2 (L30), whichever is harder.',
       3:'Stay with 18 squads where the fight is. Retake any enemy crossing we lose, Temple side first (U31, L30). With more than 5 squads on a building you can skip it.',
       4:'40:00: first wave into the Temple from U31 or L30.'}},
   RT1: {name:'Reaction Team 1', short:'RT1', tier:'rt', color:'#3fb27f',
@@ -450,11 +489,24 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
   function setData(d){
     if (!d || !d.ok) return;
     state.members = d.members || [];
+    state.reviews = d.reviews || state.reviews || [];
+    if (!d.cached){ try { localStorage.setItem('haz_cache', JSON.stringify({at: Date.now(), d: d})); } catch(e){} state.offlineAt = 0; showOffline(); }
     state.settings = d.settings || state.settings;
     if (!state.settings.sector) state.settings.sector = {ta14:'B', ta19:'B'};
   }
   function byName(n){ for (var i=0;i<state.members.length;i++) if (state.members[i].name === n) return state.members[i]; return null; }
-  function refresh(){ return apiGet().then(function(d){ if (!d.ok) throw new Error(d.error||'Error'); setData(d); renderAll(); }); }
+  function refresh(){ return apiGet().then(function(d){ if (!d.ok) throw new Error(d.error||'Error'); setData(d); renderAll(); }, function(e){
+    var c = cached(); if (c){ useCache(c); throw new Error('No connection — showing saved data'); } throw e; }); }
+  function cached(){ try { var c = JSON.parse(localStorage.getItem('haz_cache')||'null'); return c && c.d && c.d.ok ? c : null; } catch(e){ return null; } }
+  function useCache(c){ var d = JSON.parse(JSON.stringify(c.d)); d.cached = true; setData(d); state.offlineAt = c.at; showOffline(); renderAll(); }
+  function showOffline(){
+    var b = $('offlineBar'); if (!b) return;
+    if (!state.offlineAt){ b.classList.add('hide'); return; }
+    var d = new Date(state.offlineAt);
+    b.textContent = 'Offline: showing saved data from ' + d.toLocaleDateString() + ' ' + d.toTimeString().slice(0,5) + '. Changes need internet. Tap ↻ to try again.';
+    b.classList.remove('hide');
+  }
+  function meLink(name){ return location.origin + location.pathname + '?me=' + encodeURIComponent(name); }
   function sectorOf(ev){ return (state.settings.sector && state.settings.sector[ev]) || 'B'; }
   function evLabel(ev){ return ev === 'viking' ? 'Vikings' : EVENTS.filter(function(e){ return e.k===ev; })[0].label; }
 
@@ -514,7 +566,8 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
   }
   function routeText(key, ph, home){ return TA_GROUPS[key].routes[ph].map(function(c){ var n = mapResolve(c, home); return n === 'T0' ? 'Temple' : n; }).join(' → '); }
   // orders say U29 / L30 etc.; show the real sector letter
-  function orderText(key, ph, home){ return TA_GROUPS[key].orders[ph].replace(/\b([UL])(\d{1,2})\b/g, function(_, s, n){ return (s === 'U' ? SECTOR_U[home] : SECTOR_L[home]) + n; }); }
+  function resolveText(str, home){ return String(str).replace(/\b([UL])(\d{1,2})\b/g, function(_, s, n){ return (s === 'U' ? SECTOR_U[home] : SECTOR_L[home]) + n; }); }
+  function orderText(key, ph, home){ return resolveText(TA_GROUPS[key].orders[ph], home); }
 
   /* ---------- MAP (drawn from the in-game map) ---------- */
   var NODE_NOTE = {1:'HQ · revive point', 24:'Garrison · opens at 20:00', 29:'Cutoff · only road to Temple pads 30 / 31',
@@ -630,7 +683,7 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
 
     // timeline
     var tl = el('div',{cls:'tl'});
-    TA_TIMELINE.forEach(function(t){ tl.appendChild(el('div',{cls: /STOP|RESET/.test(t[1]) ? 'hot' : null},[el('span',{cls:'t',text:t[0]}), el('b',{text:t[1]}), el('span',{cls:'x',text:t[2]})])); });
+    TA_TIMELINE.forEach(function(t){ tl.appendChild(el('div',{cls: /STOP|RESET/.test(t[1]) ? 'hot' : null},[el('span',{cls:'t',text:t[0]}), el('b',{text:t[1]}), el('span',{cls:'x',text:t[2].replace(/\bU(\d)/g, SECTOR_U[home]+'$1').replace(/\bL(\d)/g, SECTOR_L[home]+'$1')})])); });
     body.appendChild(tl);
 
     // map card
@@ -666,6 +719,8 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
     body.appendChild(mc);
 
     // roster
+    body.appendChild(rosterCard(p, ev, home));
+    body.appendChild(el('button',{cls:'btn',text:'Export plan as PNG',onclick:function(){ exportPng(ev); }}));
     body.appendChild(groupCard('CMD', p.cmd, ev, false));
     body.appendChild(lanesCard('strike', p, ev, home));
     body.appendChild(lanesCard('hold', p, ev, home));
@@ -682,9 +737,9 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
   function orderCard(ev, key, p, home){
     var g = TA_GROUPS[key], ms = membersOf(p, key);
     var box = el('div',{style:'margin-top:10px'},[
-      el('div',{cls:'lanehead'},[ el('b',null,[el('span',{cls:'badge',style:'background:'+g.color,text:g.short}), g.name]),
+      el('div',{cls:'lanehead'},[ el('b',null,[el('span',{cls:'badge',style:'background:'+g.color,text:g.short}), resolveText(g.name, home)]),
         el('button',{cls:'link small',text:'Copy order',onclick:function(){ copyText(groupOrder(ev, key), key+' order copied'); }}) ]),
-      el('div',{cls:'small muted',text:g.job}),
+      el('div',{cls:'small muted',text:resolveText(g.job, home)}),
       el('div',{cls:'small',style:'margin-top:6px',text: ms.length ? ms.map(function(m){ return m.name; }).join(', ') : 'Nobody yet'})
     ]);
     [2,3,4].forEach(function(n){
@@ -699,10 +754,10 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
   }
 
   function groupCard(key, ms, ev, adm){
-    var g = TA_GROUPS[key];
+    var g = TA_GROUPS[key], home = sectorOf(ev);
     var c = el('div',{cls:'card grp',style:'--c:'+g.color},[
-      el('h3',null,[ el('span',null,[el('span',{cls:'badge',style:'background:'+g.color,text:g.short}), g.name]), el('span',{cls:'muted small',text:ms.length+(ms.length===1?' player':' players')}) ]),
-      el('div',{cls:'small muted',style:'margin:-2px 0 6px',text:g.job})
+      el('h3',null,[ el('span',null,[el('span',{cls:'badge',style:'background:'+g.color,text:g.short}), resolveText(g.name, home)]), el('span',{cls:'muted small',text:ms.length+(ms.length===1?' player':' players')}) ]),
+      el('div',{cls:'small muted',style:'margin:-2px 0 6px',text:resolveText(g.job, home)})
     ]);
     if (!ms.length) c.appendChild(el('div',{cls:'empty small',text: key === 'CMD' ? 'Not picked yet. R4/R5 pick 2 Commanders.' : 'Nobody yet'}));
     ms.forEach(function(m){ c.appendChild(adm ? admLine(m, ev, key === 'CMD') : pline(m)); });
@@ -712,14 +767,14 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
   function lanesCard(tier, p, ev, home, adm){
     var strike = tier === 'strike';
     var c = el('div',{cls:'card grp',style:'--c:'+(strike?'#f5b83d':'#4fc4c9')},[
-      el('h3',null,[ strike ? 'Lanes 1–3' : 'Lanes 4–6', el('span',{cls:'muted small',text: strike ? 'Crossings 30, 31, 27' : 'Crossings 28, 18, 19'}) ])
+      el('h3',null,[ strike ? 'Lanes 1–3' : 'Lanes 4–6', el('span',{cls:'muted small',text: strike ? 'Crossings '+home+'30, '+home+'31, '+home+'27' : 'Crossings '+home+'28, '+home+'18, '+home+'19'}) ])
     ]);
     var ls = p.lanes.filter(function(l){ return strike ? l.lane <= 3 : l.lane >= 4; });
     if (!ls.length) c.appendChild(el('div',{cls:'empty small',text:'Nobody yet'}));
     ls.forEach(function(l){
       var g = TA_GROUPS[l.key];
       var box = el('div',{cls:'lane'},[
-        el('div',{cls:'lanehead'},[ el('b',{cls:'nm'},[el('span',{cls:'badge',style:'background:'+g.color,text:l.key}), g.name.split(' · ')[1]]),
+        el('div',{cls:'lanehead'},[ el('b',{cls:'nm'},[el('span',{cls:'badge',style:'background:'+g.color,text:l.key}), resolveText(g.name.split(' · ')[1], home)]),
           adm ? null : el('button',{cls:'link small',text:'Map',onclick:function(){ selectGroup(l.key); }}) ]),
         adm ? admLine(l.main, ev, false, 'Main · MT '+(l.main.mt||'–')) : pline(l.main, 'Main · MT '+(l.main.mt||'–'))
       ]);
@@ -747,7 +802,7 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
   /* ---------- chat orders ---------- */
   function groupOrder(ev, key){
     var p = taPlan(ev), home = sectorOf(ev), g = TA_GROUPS[key], ms = membersOf(p, key);
-    var lines = ['[HAZ] ' + g.short + ' ' + g.name + ' — ' + evLabel(ev) + ' — sector ' + home,
+    var lines = ['[HAZ] ' + g.short + ' ' + resolveText(g.name, home) + ' — ' + evLabel(ev) + ' — sector ' + home,
                  'Players: ' + (ms.length ? ms.map(function(m){ return m.name; }).join(', ') : '—')];
     [2,3,4].forEach(function(n){ lines.push(TA_PHASE_LABEL[n] + (key==='CMD' ? '' : ' | ' + routeText(key, n, home)) + ' | ' + orderText(key, n, home)); });
     return lines.join('\n');
@@ -757,13 +812,176 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
     var names = function(a){ return a.length ? a.map(function(m){ return m.name; }).join(', ') : '—'; };
     var lines = ['[HAZ] TRI-ALLIANCE CLASH — ' + evLabel(ev), 'Our sector ' + home + ' | Upper rival ' + U + ' | Lower rival ' + L + ' | 1 march on our crossing, 2 on the enemy crossing',
                  'CMD: ' + names(p.cmd)];
-    p.lanes.forEach(function(l){ lines.push(l.key + ' ' + TA_GROUPS[l.key].name.split(' · ')[1] + ': ' + l.main.name + ' | Sup: ' + names(l.sup) + ' | start ' + routeText(l.key, 2, home)); });
+    p.lanes.forEach(function(l){ lines.push(l.key + ' ' + resolveText(TA_GROUPS[l.key].name.split(' · ')[1], home) + ': ' + l.main.name + ' | Sup: ' + names(l.sup) + ' | start ' + routeText(l.key, 2, home)); });
     lines.push('SF: ' + names(p.force) + ' | hammer for ' + U + '31 / ' + L + '30, first wave into the Temple');
     lines.push('RT1: ' + names(p.rt1) + ' | upper side: ' + U + '31, ' + U + '27, ' + U + '18');
     lines.push('RT2: ' + names(p.rt2) + ' | lower side: ' + L + '30, ' + L + '28, ' + L + '19');
     if (p.subs.length) lines.push('SUB: ' + names(p.subs));
     lines.push('20:00 L4: ' + home + '24 → ' + home + '28 → ' + U + '27 | 38:00 FULL RESET | 40:00 Temple, keep ' + U + '31 + ' + L + '30');
     return lines.join('\n');
+  }
+
+  /* ---------- TEAM ROSTER (compact) ---------- */
+  function rosterRows(p, home){
+    var U = SECTOR_U[home], L = SECTOR_L[home], rows = [];
+    function cross(key){ var g = TA_GROUPS[key]; return mapResolve(g.anchor[3], home) + ' → ' + mapResolve(g.target[3], home); }
+    p.lanes.forEach(function(l){
+      var ms = [l.main].concat(l.sup), flex = l.sup.length >= 2 ? l.sup.slice().sort(function(a,b){ return a.mt-b.mt; })[0] : null;
+      rows.push({key:l.key, where: cross(l.key), players: ms.map(function(m){ return {name:m.name, mt:m.mt, lead:m===l.main, flex:m===flex}; })});
+    });
+    [['SF',p.force,'Hub '+home+'29 · hammer'],['RT1',p.rt1,'Upper side '+U],['RT2',p.rt2,'Lower side '+L],['CMD',p.cmd,'HQ · buffs']].forEach(function(x){
+      rows.push({key:x[0], where:x[2], players:x[1].map(function(m){ return {name:m.name, mt:m.mt, flex: x[0]==='RT1'||x[0]==='RT2'}; })});
+    });
+    if (p.subs.length) rows.push({key:'SUB', where:'Fill empty places', players:p.subs.map(function(m){ return {name:m.name, mt:m.mt, flex:true}; })});
+    return rows;
+  }
+  function rosterCard(p, ev, home){
+    var c = el('div',{cls:'card'},[ el('h2',null,['Team roster']),
+      el('p',{cls:'muted small',style:'margin:0 0 8px',text:'★ = lane lead · ↔ = can be moved to help another lane when asked'}) ]);
+    var t = el('div',{cls:'roster'});
+    rosterRows(p, home).forEach(function(r){
+      var col = r.key === 'SUB' ? '#8e9ab0' : TA_GROUPS[r.key].color;
+      var names = el('div',{cls:'rn'});
+      if (!r.players.length) names.appendChild(el('span',{cls:'muted',text:'—'}));
+      r.players.forEach(function(m){ names.appendChild(el('span',{cls:'rp'+(m.lead?' lead':'')},[ (m.lead?'★ ':'') + m.name + (m.flex?' ↔':''), el('i',{text:' '+(m.mt||'–')}) ])); });
+      t.appendChild(el('div',{cls:'rr',style:'--c:'+col},[ el('div',{cls:'rk'},[ el('span',{cls:'badge',style:'background:'+col,text:r.key}), el('span',{cls:'small muted',text:r.where}) ]), names ]));
+    });
+    c.appendChild(t);
+    return c;
+  }
+
+  /* ---------- EXPORT PNG (one picture for Discord) ---------- */
+  function exportPng(ev){
+    var p = taPlan(ev), home = sectorOf(ev), U = SECTOR_U[home], L = SECTOR_L[home];
+    var img = new Image();
+    img.onload = function(){ try { drawPng(img, p, ev, home, U, L); } catch(e){ toast('Export failed', true); } };
+    img.onerror = function(){ toast('Map image did not load', true); };
+    img.src = MAP_IMG;
+    toast('Making the picture…');
+  }
+  function wrap(ctx, text, x, y, w, lh){
+    var words = String(text).split(' '), line = '', n = 0;
+    words.forEach(function(wd){ var t = line ? line + ' ' + wd : wd; if (ctx.measureText(t).width > w && line){ ctx.fillText(line, x, y + n*lh); n++; line = wd; } else line = t; });
+    if (line){ ctx.fillText(line, x, y + n*lh); n++; }
+    return n * lh;
+  }
+  function rrect(ctx, x, y, w, h, r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+  function drawPng(img, p, ev, home, U, L){
+    var W = 1600, M = 40, F = 'system-ui,-apple-system,Segoe UI,Roboto,sans-serif';
+    var keys = ['L1','L2','L3','L4','L5','L6','SF','RT1','RT2'];
+    // map crop: our sector, the Temple and every target
+    var ids = ['T0']; for (var n=1;n<=31;n++) ids.push(home+n);
+    keys.forEach(function(k){ [2,3].forEach(function(ph){ ids.push(mapResolve(TA_GROUPS[k].target[ph], home)); }); });
+    var xs = ids.map(function(i){ return xy(i)[0]; }), ys = ids.map(function(i){ return xy(i)[1]; });
+    var bx = Math.max(0, Math.min.apply(null,xs)-120), by = Math.max(0, Math.min.apply(null,ys)-150);
+    var bw = Math.min(MAP_W - bx, Math.max.apply(null,xs)+140 - bx), bh = Math.min(MAP_H - by, Math.max.apply(null,ys)+110 - by);
+    var mw = W - 2*M, sc = mw / bw, mh = Math.round(bh * sc);
+    var rows = rosterRows(p, home), cols = 3, cw = (W - 2*M - 2*20) / cols;
+    // measure roster card heights
+    var tmp = document.createElement('canvas').getContext('2d');
+    var cardH = rows.map(function(r){ return 58 + Math.max(1, r.players.length) * 30 + 14; });
+    var rowH = []; for (var i=0;i<rows.length;i+=cols) rowH.push(Math.max.apply(null, cardH.slice(i,i+cols)));
+    var rosterH = rowH.reduce(function(a,b){ return a+b+20; }, 0);
+    var H = 130 + mh + 40 + 50 + rosterH + 40 + 150 + 40 + 230 + 60;
+    var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    var c = cv.getContext('2d');
+    c.fillStyle = '#0e121b'; c.fillRect(0,0,W,H);
+    // header
+    c.fillStyle = '#f3cf86'; c.font = '800 44px '+F; c.fillText('HAZ · Tri-Alliance Clash', M, 70);
+    c.fillStyle = '#e9edf5'; c.font = '600 24px '+F;
+    c.fillText(evLabel(ev) + '  ·  our sector ' + home + '  ·  upper rival ' + U + '  ·  lower rival ' + L + '  ·  ' + p.fighting + '/30 fighting', M, 110);
+    // map
+    var my = 130;
+    c.save(); rrect(c, M, my, mw, mh, 18); c.clip();
+    c.drawImage(img, bx * img.naturalWidth / MAP_W, by * img.naturalHeight / MAP_H, bw * img.naturalWidth / MAP_W, bh * img.naturalHeight / MAP_H, M, my, mw, mh);
+    c.fillStyle = 'rgba(10,14,22,.28)'; c.fillRect(M, my, mw, mh);
+    function P(id){ var q = xy(id); return [M + (q[0]-bx)*sc, my + (q[1]-by)*sc]; }
+    keys.forEach(function(k, gi){
+      var g = TA_GROUPS[k], r = g.routes[2].map(function(cd){ return mapResolve(cd, home); });
+      if (k === 'L4') r = r.concat(g.routes[3].slice(1).map(function(cd){ return mapResolve(cd, home); }));
+      var off = (gi - 4) * 4;
+      [['rgba(10,14,22,.8)', 11], [g.color, 6]].forEach(function(st){
+        c.strokeStyle = st[0]; c.lineWidth = st[1]; c.lineJoin = 'round'; c.lineCap = 'round'; c.beginPath();
+        r.forEach(function(id, j){ var q = P(id); if (j) c.lineTo(q[0]+off, q[1]+off*0.4); else c.moveTo(q[0]+off, q[1]+off*0.4); }); c.stroke();
+      });
+    });
+    // our crossings: dashed white rings
+    c.setLineDash([8,6]); c.strokeStyle = '#fff'; c.lineWidth = 3;
+    [18,19,27,28,30,31].forEach(function(n){ var q = P(home+n); c.beginPath(); c.arc(q[0], q[1], 22, 0, 7); c.stroke(); });
+    c.setLineDash([]);
+    // tags at the targets
+    var tags = {};
+    keys.forEach(function(k){ var t = mapResolve(TA_GROUPS[k].target[k==='L4'?3:2], home); (tags[t] = tags[t] || []).push(k); });
+    c.font = '800 20px '+F;
+    Object.keys(tags).forEach(function(id){
+      var q = P(id), list = tags[id];
+      list.forEach(function(k, j){
+        var tw = 62, th = 30, x = q[0] - (list.length*(tw+4))/2 + j*(tw+4), y = q[1] - 62;
+        c.fillStyle = TA_GROUPS[k].color; rrect(c, x, y, tw, th, 15); c.fill(); c.strokeStyle = '#0a0e16'; c.lineWidth = 3; c.stroke();
+        c.fillStyle = '#111'; c.textAlign = 'center'; c.fillText(k, x + tw/2, y + 22); c.textAlign = 'left';
+      });
+    });
+    var hq = P(home+'1'); c.fillStyle = 'rgba(10,14,22,.85)'; rrect(c, hq[0]-60, hq[1]+22, 120, 32, 16); c.fill();
+    c.fillStyle = '#f3cf86'; c.font = '800 18px '+F; c.textAlign = 'center'; c.fillText('OUR HQ', hq[0], hq[1]+44); c.textAlign = 'left';
+    c.restore();
+    var y = my + mh + 34;
+    c.fillStyle = '#8e9ab0'; c.font = '500 20px '+F;
+    c.fillText('Lines = start routes (03:00). Dashed rings = our 6 crossings: 1 march stays. Tags = enemy crossing each group attacks.', M, y);
+    // roster
+    y += 50; c.fillStyle = '#e9edf5'; c.font = '800 30px '+F; c.fillText('Teams', M, y);
+    c.fillStyle = '#8e9ab0'; c.font = '500 20px '+F; c.fillText('★ lane lead   ↔ can move to help', M + 110, y);
+    y += 20;
+    rows.forEach(function(r, i){
+      var col = r.key === 'SUB' ? '#8e9ab0' : TA_GROUPS[r.key].color, ci = i % cols, ri = Math.floor(i / cols);
+      var x = M + ci * (cw + 20), yy = y + rowH.slice(0, ri).reduce(function(a,b){ return a+b+20; }, 0), h = rowH[ri];
+      c.fillStyle = '#171d2a'; rrect(c, x, yy, cw, h, 14); c.fill();
+      c.fillStyle = col; c.fillRect(x, yy+14, 6, h-28);
+      c.fillStyle = col; rrect(c, x+20, yy+16, 66, 30, 15); c.fill();
+      c.fillStyle = '#111'; c.font = '800 19px '+F; c.textAlign = 'center'; c.fillText(r.key, x+53, yy+38); c.textAlign = 'left';
+      c.fillStyle = '#e9edf5'; c.font = '700 20px '+F; c.fillText(r.where, x+98, yy+38);
+      if (!r.players.length){ c.fillStyle = '#8e9ab0'; c.font = '500 19px '+F; c.fillText('—', x+22, yy+82); }
+      r.players.forEach(function(m, j){
+        var ly = yy + 82 + j*30;
+        c.fillStyle = m.lead ? '#f3cf86' : '#e9edf5'; c.font = (m.lead?'800 ':'500 ') + '20px '+F;
+        var nm = (m.lead?'★ ':'') + m.name + (m.flex?'  ↔':'');
+        while (c.measureText(nm).width > cw - 120 && nm.length > 4) nm = nm.slice(0, -2);
+        c.fillText(nm, x+22, ly);
+        c.fillStyle = '#8e9ab0'; c.font = '500 17px '+F; c.textAlign = 'right'; c.fillText('MT ' + (m.mt||'–'), x+cw-18, ly); c.textAlign = 'left';
+      });
+    });
+    y += rosterH + 30;
+    // timeline
+    c.fillStyle = '#e9edf5'; c.font = '800 30px '+F; c.fillText('Timeline', M, y); y += 20;
+    var tw = (W - 2*M - 6*10) / 7;
+    TA_TIMELINE.forEach(function(t, i){
+      var x = M + i*(tw+10), hot = /RESET|Temple/.test(t[1]);
+      c.fillStyle = hot ? '#3a2f17' : '#171d2a'; rrect(c, x, y, tw, 140, 12); c.fill();
+      c.fillStyle = '#f3cf86'; c.font = '800 22px '+F; c.fillText(t[0], x+12, y+32);
+      c.fillStyle = '#e9edf5'; c.font = '700 18px '+F; c.fillText(t[1], x+12, y+58);
+      c.fillStyle = '#b6c0d2'; c.font = '500 15px '+F;
+      wrap(c, t[2].replace(/\bU(\d)/g, U+'$1').replace(/\bL(\d)/g, L+'$1'), x+12, y+82, tw-24, 19);
+    });
+    y += 180;
+    // key rules
+    c.fillStyle = '#e9edf5'; c.font = '800 30px '+F; c.fillText('Key rules', M, y); y += 36;
+    c.font = '500 21px '+F; c.fillStyle = '#e9edf5';
+    ['1 march stays on OUR crossing. 2 marches attack the ENEMY crossing opposite.',
+     'Do not go deeper than the enemy crossing. Do not fight for buildings inside.',
+     '20:00: L4 goes ' + home + '24 → ' + home + '28 → ' + U + '27.   38:00 FULL RESET: Conscript, far lanes walk to the Temple.',
+     '40:00: L1 keeps ' + U + '31, L2 keeps ' + L + '30. Everyone else into the Temple, 11+ marches.',
+     'Low on energy? Type "energy" in alliance chat.'].forEach(function(t){ y += wrap(c, '•  ' + t, M, y, W-2*M, 28) + 6; });
+    c.fillStyle = '#5d6a82'; c.font = '500 17px '+F; c.fillText('nooxic.github.io/Haz  ·  type your name there for your own route', M, H - 24);
+    cv.toBlob(function(blob){
+      var fname = 'HAZ_' + (ev === 'ta14' ? 'TA1400' : 'TA1900') + '_sector' + home + '.png';
+      var file = null; try { file = new File([blob], fname, {type:'image/png'}); } catch(e){}
+      if (file && navigator.canShare && navigator.canShare({files:[file]})){
+        navigator.share({files:[file], title:'HAZ TA plan'}).catch(function(){});
+      } else {
+        var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fname; document.body.appendChild(a); a.click();
+        setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+        toast('PNG saved');
+      }
+    }, 'image/png');
   }
 
   /* ---------- WHAT DO I DO ---------- */
@@ -777,7 +995,9 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
   function renderMyRoles(name){
     var box = $('myRoles'); clear(box);
     var m = byName(name); if (!m) return;
-    box.appendChild(el('div',{cls:'who',style:'margin-top:10px'},[el('b',{text:m.name}), el('button',{cls:'link',text:'Clear',onclick:function(){ store('haz_find',null); $('findMe').value=''; clear(box); }})]));
+    box.appendChild(el('div',{cls:'who',style:'margin-top:10px'},[el('b',{text:m.name}), el('span',null,[
+      el('button',{cls:'link',text:'Copy my link',onclick:function(){ copyText(meLink(m.name), 'Link copied ✓ Save it or pin it'); }}), ' · ',
+      el('button',{cls:'link',text:'Clear',onclick:function(){ store('haz_find',null); $('findMe').value=''; clear(box); try { history.replaceState(null,'',location.pathname); } catch(e){} }}) ])]));
     var any = false;
     EVENTS.forEach(function(ev){
       if (m.s[ev.k] !== 'Yes') return; any = true;
@@ -786,8 +1006,9 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
       if (!r){ c.appendChild(el('h3',{text:'Signed up'})); box.appendChild(c); return; }
       if (!r.key){ c.appendChild(el('h3',{text:r.role})); c.appendChild(el('div',{cls:'small',text: r.role === 'Substitute' ? 'Be online at the start. If a place is empty you play.' : 'No place this time. Watch chat in case someone drops out.'})); box.appendChild(c); return; }
       var g = TA_GROUPS[r.key];
-      c.appendChild(el('h3',null,[ r.key === 'CMD' ? 'Commander' : (r.role === g.name ? g.name : g.name + ' · ' + r.role), null ]));
-      c.appendChild(el('div',{cls:'small muted',style:'margin-bottom:4px',text:g.job}));
+      var gn = resolveText(g.name, home);
+      c.appendChild(el('h3',null,[ r.key === 'CMD' ? 'Commander' : (r.role === g.name ? gn : gn + ' · ' + r.role), null ]));
+      c.appendChild(el('div',{cls:'small muted',style:'margin-bottom:4px',text:resolveText(g.job, home)}));
       if (r.mates && r.mates.length) c.appendChild(el('div',{cls:'small muted',text:(r.mateLabel||'With you') + ': ' + r.mates.map(function(x){ return x.name; }).join(', ')}));
       [2,3,4].forEach(function(n){
         c.appendChild(el('div',{cls:'order'},[ el('div',{cls:'ph',text:TA_PHASE_LABEL[n]+' · '+TA_PHASE_NAME[n]}),
@@ -819,12 +1040,23 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
       box.appendChild(el('div',{cls:'ck'+(st[i]?' on':''), onclick:function(){ st[i] = !st[i]; store('haz_prep', JSON.stringify(st)); renderPrep(); }},[ el('span',{cls:'box',text: st[i] ? '✓' : ''}), el('span',{cls:'txt small',text:t}) ]));
     });
   }
+  $('refreshBtn').addEventListener('click', function(){
+    var b = this; b.disabled = true;
+    refresh().then(function(){ toast('Updated ✓'); }, function(e){ toast((e && e.message) || 'Could not update', true); }).then(function(){ b.disabled = false; });
+  });
   $('ckReset').addEventListener('click', function(){ store('haz_prep', null); renderPrep(); });
 
   /* ---------- ADMIN ---------- */
+  var admInFlight = 0;
   function admin(op, extra){
     var body = Object.assign({action:'admin', password:state.admPass, op:op}, extra||{});
-    return apiPost(body).then(function(r){ if (!r.ok) throw new Error(r.error); setData(r.data); renderAll(); return r; });
+    admInFlight++;
+    return apiPost(body).then(function(r){
+      admInFlight--;
+      if (!r.ok) throw new Error(r.error);
+      if (admInFlight === 0){ setData(r.data); renderAll(); }   // only the last answer redraws: no flicker on fast taps
+      return r;
+    }, function(e){ admInFlight--; throw e; });
   }
   function run(p, okMsg){ return p.then(function(){ if (okMsg) toast(okMsg); }).catch(function(e){ toast(e.message||'Error', true); }); }
   $('loginBtn').addEventListener('click', function(){
@@ -864,7 +1096,7 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
     if (ev !== 'viking'){
       var p = taPlan(ev);
       $('admWhoSum').textContent = 'Who plays ' + EVENTS.filter(function(e){return e.k===ev;})[0].short + ' — ' + p.total + ' selected';
-      var list = $('admWhoList'); clear(list);
+      var list = $('admWhoList'), keepTop = list.scrollTop; clear(list);
       var q = norm($('admWhoSearch').value).trim();
       state.members.slice().sort(function(a,b){ return (b.mt-a.mt) || (b.power-a.power); })
         .filter(function(m){ return !q || norm(m.name).indexOf(q) >= 0; })
@@ -876,23 +1108,27 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
             admin('setSignup',{name:m.name, s:patch}).catch(function(e){ m.s[ev] = old; renderAll(); toast(e.message, true); });
           }},[ el('span',{cls:'nm'},[ el('span',{style:'display:inline-block;width:22px;color:'+(yes?'var(--gold)':'var(--muted)'),text: yes ? '✓' : '○'}), m.name ]), el('span',{cls:'tag',text:m.rank+' · MT '+(m.mt||'–')}) ]));
         });
+      list.scrollTop = keepTop;
     }
     // plan with Commander picks
     var ap = $('admPlan'); clear(ap);
     if (ev !== 'viking'){
       var pl = taPlan(ev);
+      ap.appendChild(checkCard(ev, pl));
       ap.appendChild(el('div',{cls:'note',text:'Pick the 2 Commanders with "+ Cmd". They count inside the 30. Everyone else is placed automatically by Mystic Trial.'}));
+      ap.appendChild(el('button',{cls:'btn ghost',text:'Copy personal links for Discord',onclick:function(){ copyText(linksText(ev), 'Links copied ✓ Paste into Discord'); }}));
       ap.appendChild(groupCard('CMD', pl.cmd, ev, true));
       ap.appendChild(lanesCard('strike', pl, ev, sectorOf(ev), true));
       ap.appendChild(lanesCard('hold', pl, ev, sectorOf(ev), true));
       ap.appendChild(groupCard('SF', pl.force, ev, true));
       ap.appendChild(groupCard('RT1', pl.rt1, ev, true));
       ap.appendChild(groupCard('RT2', pl.rt2, ev, true));
-      if (pl.subs.length) ap.appendChild(simpleCard('Substitutes', pl.subs, 'Fill empty places at the start.', ev, true));
+      if (pl.subs.length) ap.appendChild(simpleCard('Substitutes', pl.subs, 'Fill empty places at the start. Matchmaking counts the squad power of the top 20 governors, substitutes included: keep only confirmed players here.', ev, true));
       if (pl.reserve.length) ap.appendChild(simpleCard('Reserve', pl.reserve, 'No place this time.', ev, true));
     } else {
       ap.appendChild(el('div',{cls:'note',text:'Vikings: set Online / Offline per player in "Players" below.'}));
     }
+    if (!$('reviewBox').open) renderReview(); else renderReviewStats();
     renderPicker($('admPickList'), $('admSearch').value, function(m){ state.admEdit = {name:m.name, s:JSON.parse(JSON.stringify(m.s))}; $('admSearch').value=''; renderAdmin(); });
     renderAdmEdit();
   }
@@ -913,6 +1149,14 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
     box.appendChild(el('div',{cls:'row'},[el('span',{cls:'lbl',text:'Vikings'}), seg([{v:'Online',t:'On',c:'yes'},{v:'Offline',t:'Off',c:'mid'},{v:'No',t:'No',c:'no'}], e.s.viking, function(v){ e.s.viking=v; renderAdmEdit(); })]));
     box.appendChild(el('div',{cls:'row'},[el('span',{cls:'lbl',text:'Send troops'}), seg([{v:'Send',t:'Yes',c:'yes'},{v:'No',t:'No',c:'no'}], e.s.vtroops, function(v){ e.s.vtroops=v; renderAdmEdit(); })]));
     var patch = {ta14:e.s.ta14, ta19:e.s.ta19, viking:e.s.viking, vtroops:e.s.vtroops};
+    var inp = function(id, lbl, val, type){ return el('div',null,[ el('label',{cls:'f',text:lbl}), el('input',{id:id, type:type||'number', inputmode: type ? null : 'numeric', value: val == null ? '' : String(val)}) ]); };
+    var rk = el('select',{id:'edRank'}); ['R1','R2','R3','R4','R5'].forEach(function(r){ var o = el('option',{text:r}); if (r === m.rank) o.selected = true; rk.appendChild(o); });
+    box.appendChild(el('div',{cls:'grid2',style:'margin-top:8px'},[ inp('edName','Name', m.name, 'text'), el('div',null,[el('label',{cls:'f',text:'Rank'}), rk]),
+      inp('edPower','Power', m.power || ''), inp('edMt','Mystic Trial', m.mt || '') ]));
+    box.appendChild(el('button',{cls:'btn ghost',text:'Save name / rank / numbers',onclick:function(){
+      var nn = $('edName').value.trim(); if (!nn) return toast('Enter a name', true);
+      run(admin('updatePlayer',{name:m.name, newName:nn, rank:$('edRank').value, power:parseNum($('edPower').value), mt:$('edMt').value}).then(function(){ state.admEdit = {name:nn, s:e.s}; renderAdmEdit(); }), 'Player updated ✓');
+    }}));
     box.appendChild(el('button',{cls:'btn',text:'Save changes',onclick:function(){ run(admin('setSignup',{name:m.name, s:patch}),'Saved ✓'); }}));
     box.appendChild(el('button',{cls:'btn danger',text:'Remove player',onclick:twoTap(function(){ state.admEdit=null; run(admin('removePlayer',{name:m.name}),'Player removed'); })}));
   }
@@ -932,9 +1176,158 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
     }),'Player added ✓');
   });
 
+  /* ---------- plan check for R4 ---------- */
+  function fmtPow(n){ return n >= 1e9 ? (n/1e9).toFixed(2)+'B' : n >= 1e6 ? (n/1e6).toFixed(1)+'M' : String(n||0); }
+  function planChecks(ev, p){
+    var out = [], home = sectorOf(ev);
+    if (!p.total){ out.push(['warn','Nobody selected yet.']); return out; }
+    if (p.cmd.length < TA_CMD) out.push(['bad','Commanders: ' + p.cmd.length + ' of ' + TA_CMD + ' picked.']);
+    if (p.fighting < TA_MAX) out.push(['warn','Only ' + p.fighting + ' of ' + TA_MAX + ' fighting places filled.']);
+    var missing = []; for (var i = 1; i <= 6; i++) if (!p.lanes.some(function(l){ return l.lane === i; })) missing.push('L'+i);
+    if (missing.length) out.push(['bad','No Main Player on ' + missing.join(', ') + ': those crossings are empty.']);
+    var noSup = p.lanes.filter(function(l){ return !l.sup.length; }).map(function(l){ return l.key; });
+    if (noSup.length) out.push(['bad','No Supporter on ' + noSup.join(', ') + ': one march must stay on our crossing, two attack. One player cannot do both well.']);
+    if (!p.force.length && p.fighting >= 12) out.push(['warn','Strike Force is empty: no hammer for ' + SECTOR_U[home] + '31 / ' + SECTOR_L[home] + '30.']);
+    var all = p.cmd.concat.apply(p.cmd, p.lanes.map(function(l){ return [l.main].concat(l.sup); })).concat(p.force, p.rt1, p.rt2);
+    var noMt = all.filter(function(m){ return !m.mt; }).map(function(m){ return m.name; });
+    if (noMt.length) out.push(['warn','No Mystic Trial for ' + noMt.slice(0,6).join(', ') + (noMt.length > 6 ? ' +' + (noMt.length-6) : '') + ': their place is a guess. Update the roster.']);
+    if (p.reserve.length) out.push(['warn', p.reserve.length + ' selected beyond 30 + ' + TA_SUBS + ' substitutes. They get no place: ' + p.reserve.map(function(m){ return m.name; }).slice(0,6).join(', ') + (p.reserve.length > 6 ? '…' : '')]);
+    var pool = all.concat(p.subs).slice().sort(function(a,b){ return b.power - a.power; }), top = pool.slice(0,20);
+    var sum = top.reduce(function(a,m){ return a + (m.power||0); }, 0);
+    var subsTop = top.filter(function(m){ return p.subs.indexOf(m) >= 0; }).map(function(m){ return m.name; });
+    out.push(['warn','Matchmaking: top-20 power ≈ ' + fmtPow(sum) + (subsTop.length ? ' · ' + subsTop.length + ' of them are substitutes (' + subsTop.join(', ') + '). Keep them only if they will really be online.' : ' · no substitutes in the top 20.') + ' (Uses Power from the roster; the game counts squad power, so this is a guide.)']);
+    if (!out.some(function(x){ return x[0] === 'bad'; })) out.unshift(['ok','Plan looks complete.']);
+    return out;
+  }
+  function checkCard(ev, p){
+    var c = el('div',{cls:'card'},[ el('h2',null,['Plan check']) ]);
+    planChecks(ev, p).forEach(function(x){ c.appendChild(el('div',{cls:'ck '+x[0],text:(x[0]==='ok'?'✓ ':x[0]==='bad'?'✗ ':'• ') + x[1]})); });
+    return c;
+  }
+  function linksText(ev){
+    var p = taPlan(ev), home = sectorOf(ev), lines = ['[HAZ] ' + evLabel(ev) + ' — your personal plan (tap your name):'];
+    rosterRows(p, home).forEach(function(r){ r.players.forEach(function(m){ lines.push(r.key + ' · ' + m.name + ' — ' + meLink(m.name)); }); });
+    return lines.join('\n');
+  }
+
+  /* ---------- roster sync ---------- */
+  function parseNum(v){
+    var t = String(v == null ? '' : v).trim().toUpperCase().replace(/\s/g,''); if (!t) return '';
+    var mul = /B$/.test(t) ? 1e9 : /M$/.test(t) ? 1e6 : /K$/.test(t) ? 1e3 : 1;
+    if (mul > 1) return String(Math.round(parseFloat(t.replace(',', '.')) * mul) || '');
+    return t.replace(/[^0-9]/g,'');
+  }
+  function parseRoster(txt){
+    var out = [];
+    String(txt||'').split(/\r?\n/).forEach(function(line){
+      if (!line.trim()) return;
+      var parts = line.split(/\t|;|\||,\s+/).map(function(x){ return x.trim(); }).filter(function(x){ return x !== ''; });
+      if (!parts.length) return;
+      var name = parts.shift(); if (/^(governor|name|ник|имя)$/i.test(name)) return;
+      var p = {name:name.slice(0,40)}, nums = [];
+      parts.forEach(function(x){ if (/^R[1-5]$/i.test(x)) p.rank = x.toUpperCase(); else if (/^[0-9.,\s]+[KMB]?$/i.test(x)) nums.push(parseNum(x)); });
+      if (nums[0]) p.power = nums[0]; if (nums[1]) p.mt = nums[1];
+      out.push(p);
+    });
+    return out;
+  }
+  function renderSyncPreview(fromApi){
+    var box = $('syncPreview'); clear(box);
+    var list = Array.isArray(fromApi) ? fromApi : parseRoster($('syncText').value);
+    if (!list.length){ box.appendChild(el('div',{cls:'ck warn',text:'Nothing to read. One player per line: Name, Power, MT, Rank.'})); return; }
+    var seen = {}, added = [], changed = [], same = 0;
+    list.forEach(function(p){
+      var m = (p.gid && state.members.filter(function(x){ return x.gid && x.gid === String(p.gid); })[0]) ||
+              state.members.filter(function(x){ return norm(x.name).trim() === norm(p.name).trim(); })[0];
+      if (!m){ seen[norm(p.name).trim()] = 1; added.push(p.name); return; }
+      seen[norm(m.name).trim()] = 1;
+      var d = [];
+      if (norm(m.name).trim() !== norm(p.name).trim()) d.push('name → ' + p.name);
+      if (p.power && Number(p.power) !== m.power) d.push('power ' + fmtPow(m.power) + '→' + fmtPow(Number(p.power)));
+      if (p.mt && Number(p.mt) !== m.mt) d.push('MT ' + (m.mt||'–') + '→' + p.mt);
+      if (p.rank && p.rank !== m.rank) d.push(m.rank + '→' + p.rank);
+      if (d.length) changed.push(m.name + ': ' + d.join(', ')); else same++;
+    });
+    var gone = state.members.filter(function(m){ return !seen[norm(m.name).trim()]; });
+    box.appendChild(el('div',{cls:'ck ok',text:list.length + ' lines read · ' + added.length + ' new · ' + changed.length + ' changed · ' + same + ' unchanged'}));
+    if (added.length) box.appendChild(el('div',{cls:'ck warn',text:'New: ' + added.join(', ')}));
+    if (changed.length) box.appendChild(el('div',{cls:'ck warn',text:'Changed: ' + changed.slice(0,12).join(' · ') + (changed.length > 12 ? ' · and ' + (changed.length-12) + ' more' : '')}));
+    var rm = el('div',{cls:'chk'});
+    if (gone.length){
+      box.appendChild(el('div',{cls:'small muted',style:'margin-top:8px',text: Array.isArray(fromApi) ? 'Not in the alliance on MightPulse (' + gone.length + '). Probably left. Tick the ones to remove:' : 'Not in your list (' + gone.length + '). Tick only players who really left. If you pasted part of the list, tick nobody:'}));
+      gone.forEach(function(m){ rm.appendChild(el('label',null,[ el('input',{type:'checkbox',value:m.name}), m.name ])); });
+      box.appendChild(rm);
+    }
+    box.appendChild(el('button',{cls:'btn',text:'Apply',onclick:function(){
+      var remove = []; rm.querySelectorAll('input:checked').forEach(function(i){ remove.push(i.value); });
+      var b = this; b.disabled = true;
+      admin('syncRoster',{list:list, remove:remove}).then(function(r){
+        toast('Roster updated ✓ +' + (r.added||0) + ' new · ' + (r.updated||0) + ' changed · ' + (r.removed||0) + ' removed');
+        if (!Array.isArray(fromApi)) $('syncText').value = ''; clear(box);
+      }).catch(function(e){ b.disabled = false; toast(e.message||'Error', true); });
+    }}));
+  }
+  $('syncCheck').addEventListener('click', function(){ renderSyncPreview(); });
+  $('mpBtn').addEventListener('click', function(){
+    var b = this; b.disabled = true; b.textContent = 'Loading…';
+    admin('mpFetch').then(function(r){ renderSyncPreview(r.list || []); }, function(e){ toast(e.message || 'MightPulse error', true); })
+      .then(function(){ b.disabled = false; b.textContent = 'Load from MightPulse'; });
+  });
+
+  /* ---------- after-battle review ---------- */
+  var RV_LANES = ['L1','L2','L3','L4','L5','L6'], RV_OURS = ['30','31','27','28','18','19'];
+  function laneTarget(k){ return TA_GROUPS[k].name.split('→')[1].trim(); }
+  function renderReview(){
+    var f = $('reviewForm'); if (!f) return;
+    if (!state.rv) state.rv = {ev: EVENTS.filter(function(e){ return /^ta/.test(e.k); })[0].k, place:0, temple:false, date: new Date().toISOString().slice(0,10)};
+    var rv = state.rv, home = sectorOf(rv.ev); clear(f);
+    var evSeg = el('div',{cls:'seg'});
+    EVENTS.filter(function(e){ return /^ta/.test(e.k); }).forEach(function(e){ evSeg.appendChild(el('button',{cls: e.k===rv.ev?'on':null, text:e.short, type:'button', onclick:function(){ rv.ev = e.k; renderReview(); }})); });
+    f.appendChild(el('p',{cls:'muted small',style:'margin:8px 0',text:'Fill this in right after the battle. After 2–3 battles you see which lanes are weak.'}));
+    f.appendChild(el('div',{cls:'row'},[ el('span',{cls:'lbl',text:'Battle'}), evSeg ]));
+    f.appendChild(el('div',{cls:'row'},[ el('span',{cls:'lbl',text:'Date'}), el('input',{type:'date',value:rv.date,style:'max-width:170px',onchange:function(){ rv.date = this.value; }}) ]));
+    f.appendChild(el('div',{cls:'row'},[ el('span',{cls:'lbl',text:'Our place'}), seg([{v:1,t:'1st',c:'yes'},{v:2,t:'2nd',c:'mid'},{v:3,t:'3rd',c:'no'}], rv.place, function(v){ rv.place = v; renderReview(); }) ]));
+    f.appendChild(el('div',{cls:'row'},[ el('span',{cls:'lbl',text:'Temple ours at the end'}), seg([{v:true,t:'Yes',c:'yes'},{v:false,t:'No',c:'no'}], rv.temple, function(v){ rv.temple = v === true; renderReview(); }) ]));
+    f.appendChild(el('div',{cls:'small',style:'margin-top:10px',text:'Enemy crossings we took (at least once before 40:00):'}));
+    var tk = el('div',{cls:'chk',id:'rvTaken'});
+    RV_LANES.forEach(function(k){ tk.appendChild(el('label',null,[ el('input',{type:'checkbox',value:laneTarget(k)}), k + ' · ' + mapResolve(laneTarget(k), home) ])); });
+    f.appendChild(tk);
+    f.appendChild(el('div',{cls:'small',text:'Our crossings we lost and did not take back:'}));
+    var ls = el('div',{cls:'chk',id:'rvLost'});
+    RV_OURS.forEach(function(n){ ls.appendChild(el('label',null,[ el('input',{type:'checkbox',value:n}), home + n ])); });
+    f.appendChild(ls);
+    f.appendChild(el('textarea',{id:'rvNote',rows:'3',maxlength:'300',placeholder:'What went wrong / what worked (optional)'}));
+    f.appendChild(el('button',{cls:'btn',text:'Save review',onclick:function(){
+      var pick = function(id){ var a = []; $(id).querySelectorAll('input:checked').forEach(function(i){ a.push(i.value); }); return a.join(', '); };
+      run(admin('saveReview',{ev:rv.ev, sector:home, date:rv.date, place:rv.place, temple:rv.temple, taken:pick('rvTaken'), lost:pick('rvLost'), note:$('rvNote').value}).then(function(){ state.rv = null; }), 'Review saved ✓');
+    }}));
+    renderReviewStats();
+  }
+  function renderReviewStats(){
+    var box = $('reviewStats'); if (!box) return; clear(box);
+    var rs = state.reviews || [];
+    if (!rs.length){ box.appendChild(el('div',{cls:'small muted',style:'margin-top:10px',text:'No reviews yet.'})); return; }
+    box.appendChild(el('h3',{style:'margin:14px 0 4px',text:'Lanes over the last ' + rs.length + ' battle' + (rs.length>1?'s':'')}));
+    RV_LANES.forEach(function(k){
+      var t = laneTarget(k), n = rs.filter(function(r){ return r.taken.split(/,\s*/).indexOf(t) >= 0; }).length, pct = Math.round(100*n/rs.length);
+      box.appendChild(el('div',{cls:'row'},[ el('span',{cls:'lbl'},[ el('span',{cls:'badge',style:'background:'+TA_GROUPS[k].color,text:k}), ' enemy ' + (t[0]==='U' ? 'upper ' : 'lower ') + t.slice(1) ]),
+        el('span',{cls:'tag',style: pct < 50 ? 'color:#f3b9b7' : 'color:#a9e3c6', text: n + '/' + rs.length + ' taken' }) ]));
+    });
+    var lostCount = {}; rs.forEach(function(r){ r.lost.split(/,\s*/).forEach(function(x){ if (x) lostCount[x] = (lostCount[x]||0) + 1; }); });
+    var lostTxt = Object.keys(lostCount).sort(function(a,b){ return lostCount[b]-lostCount[a]; }).map(function(x){ return x + ' ×' + lostCount[x]; }).join(', ');
+    box.appendChild(el('div',{cls:'small muted',style:'margin-top:6px',text:'Our crossings lost: ' + (lostTxt || 'none') + ' · Temple held: ' + rs.filter(function(r){ return r.temple === 'Yes'; }).length + '/' + rs.length}));
+    rs.slice(0,5).forEach(function(r){
+      box.appendChild(el('div',{cls:'small',style:'border-top:1px solid var(--line);padding:7px 0;margin-top:6px'},[ el('b',{text: r.date.slice(0,10) + ' · ' + evLabel(r.ev) + ' · ' + (r.place ? '#' + r.place : 'place ?') }),
+        el('div',{cls:'muted',text:'Took: ' + (r.taken||'—') + ' · Lost: ' + (r.lost||'—') + ' · Temple: ' + r.temple + (r.note ? ' · ' + r.note : '')}) ]));
+    });
+  }
+
   /* ---------- boot ---------- */
   function renderAll(){ renderPlan(); renderAdmin(); renderFind(); }
   renderPrep();
+  if ('serviceWorker' in navigator && location.protocol === 'https:' && /github\.io$/.test(location.hostname)){
+    try { navigator.serviceWorker.register('sw.js').catch(function(){}); } catch(e){}
+  }
   if (!API_URL || (API_URL.indexOf('http') !== 0 && API_URL.indexOf('demo://') !== 0)){
     $('loading').classList.add('hide');
     var f = $('fatal'); f.classList.remove('hide');
@@ -943,14 +1336,26 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
     return;
   }
   state.admPass = sload('haz_adm');
+  function openMe(){
+    var q = null; try { q = new URLSearchParams(location.search).get('me'); } catch(e){}
+    if (!q) return;
+    var key = norm(q).trim(), m = state.members.filter(function(x){ return norm(x.name).trim() === key; })[0];
+    if (!m){ toast('Player "' + q + '" not found', true); return; }
+    store('haz_find', m.name); tab = 'plan';
+    document.querySelectorAll('nav.tabs button').forEach(function(x){ x.classList.toggle('on', x.getAttribute('data-tab')==='plan'); });
+    showTab(); renderFind();
+    setTimeout(function(){ var b = $('myRoles'); if (b && b.scrollIntoView) b.scrollIntoView({behavior:'smooth', block:'start'}); }, 200);
+  }
   apiGet().then(function(d){
     if (!d.ok) throw new Error(d.error||'Error');
     setData(d);
     $('loading').classList.add('hide'); showTab();
     if (d.settings && d.settings.open){ state.admPass = ''; $('logoutBtn').classList.add('hide'); }
     else if (state.admPass) admin('check').catch(function(){ state.admPass=null; sstore('haz_adm',null); renderAdmin(); });
-    renderAll();
+    renderAll(); openMe();
   }).catch(function(e){
+    var c = cached();
+    if (c){ $('loading').classList.add('hide'); showTab(); useCache(c); openMe(); return; }
     $('loading').classList.add('hide');
     var f = $('fatal'); f.classList.remove('hide');
     f.appendChild(el('h2',{text:'Could not load'}));
