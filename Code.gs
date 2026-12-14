@@ -315,19 +315,31 @@ function signup_(req) {
   return { ok: true, created: created };
 }
 
+// PIN is bound to Governor ID when known (survives renames), else to the name.
+function pinKey_(t, r, name) {
+  var gid = String(t.values[r][t.idx.gid] || '').trim();
+  return gid ? 'id:' + gid : norm_(name);
+}
+
 function checkPin_(t, r, name, pin) {
-  var failKey = 'fail:' + norm_(name);
+  var key = pinKey_(t, r, name);
+  var failKey = 'fail:' + key;
   if (fails_(failKey) >= MAX_PIN_FAILS) {
     return { ok: false, error: 'Too many wrong PINs. Try again in 15 minutes or ask R4/R5.' };
   }
   var stored = String(t.values[r][t.idx.pin]);
+  var want = hash_(key, pin);
   var created = false;
   if (stored === '') {
-    setCell_(t, r, 'pin', hash_(name, pin));
+    setCell_(t, r, 'pin', want);
     created = true;
-  } else if (stored !== hash_(name, pin)) {
-    addFail_(failKey);
-    return { ok: false, error: 'Wrong PIN.' };
+  } else if (stored !== want) {
+    if (key !== norm_(name) && stored === hash_(norm_(name), pin)) {
+      setCell_(t, r, 'pin', want);   // old name-based PIN: move it to the Governor ID
+    } else {
+      addFail_(failKey);
+      return { ok: false, error: 'Wrong PIN.' };
+    }
   }
   clearFails_(failKey);
   return { ok: true, created: created };
@@ -393,7 +405,7 @@ function bearApply_(bt, r, req, name, gid) {
   if (gid) bearSetCell_(bt, r, 0, gid);
   if (req.pref !== undefined) bearSetCell_(bt, r, 2, oneOf_(req.pref, ['14', '19', 'Both', 'No', '']));
   if (req.tg !== undefined && req.tg !== '') {
-    var tg = parseInt(req.tg, 10); if (isNaN(tg) || tg < 0 || tg > 12) throw new Error('TG must be 0-12');
+    var tg = parseInt(req.tg, 10); if (isNaN(tg) || tg < 0 || tg > 8) throw new Error('TG must be 0-8');
     bearSetCell_(bt, r, 3, tg);
   }
   var entry = bearDamage_(req.dmg);
@@ -531,7 +543,7 @@ function admin_(req) {
   if (op === 'resetPin') {
     var r3 = mustRow_(t, req.name);
     setCell_(t, r3, 'pin', '');
-    clearFails_('fail:' + norm_(t.values[r3][t.idx.name]));
+    clearFails_('fail:' + pinKey_(t, r3, t.values[r3][t.idx.name]));
     return { ok: true };
   }
 
@@ -655,8 +667,8 @@ function num_(v) { return Number(String(v == null ? '' : v).replace(/[^0-9.]/g, 
 
 /* ---------- security helpers ---------- */
 
-function hash_(name, pin) {
-  var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'haz745|' + norm_(name) + '|' + pin);
+function hash_(key, pin) {
+  var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'haz745|' + norm_(key) + '|' + pin);
   return 'h:' + Utilities.base64Encode(bytes);
 }
 

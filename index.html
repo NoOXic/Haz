@@ -27,7 +27,7 @@
   .card h2{margin:0 0 4px;font-size:16px}
   .card h3{margin:0 0 6px;font-size:15px;display:flex;justify-content:space-between;gap:8px}
   .muted{color:var(--muted)} .small{font-size:13px}
-  input[type=search],input[type=text],input[type=password],input[type=number],select{width:100%;padding:12px;border-radius:11px;border:1px solid var(--line);background:var(--panel2);outline:none;font-size:16px}
+  input:not([type]),input[type=search],input[type=text],input[type=password],input[type=number],select{width:100%;padding:12px;border-radius:11px;border:1px solid var(--line);background:var(--panel2);color:var(--text);outline:none;font-size:16px}
   input:focus,select:focus{border-color:var(--gold)}
   .list{margin-top:8px;max-height:320px;overflow:auto;border-radius:11px}
   .pick{display:flex;justify-content:space-between;align-items:center;width:100%;padding:11px 12px;border:0;border-bottom:1px solid var(--line);background:var(--panel2);text-align:left;cursor:pointer;gap:8px}
@@ -205,10 +205,10 @@
       <p class="muted small" style="margin:8px 0">Pick when you play. Add the damage of your rallies from the Bear Hunt battle reports (up to 5), e.g. <b>750M</b> or <b>1.2B</b>. You don't have to do it every hunt: add it once, then again when you get stronger. Your score = average of your 3 best rallies, over your last 3 entries.</p>
       <label class="f">Governor</label><input id="bfName" type="search" autocomplete="off" placeholder="Your governor name…">
       <div class="grid2"><div><label class="f">PIN (4 digits)</label><input id="bfPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></div>
-        <div><label class="f">True Gold (TG)</label><input id="bfTg" type="number" inputmode="numeric" min="0" max="12" placeholder="e.g. 6"></div></div>
+        <div><label class="f">True Gold (TG)</label><input id="bfTg" type="number" inputmode="numeric" min="0" max="8" placeholder="0–8"></div></div>
       <label class="f">When do you play?</label><div id="bfPref"></div>
       <label class="f">Rally damage (optional)</label>
-      <div class="bdmg"><input id="bfD1" placeholder="1st"><input id="bfD2" placeholder="2nd"><input id="bfD3" placeholder="3rd"><input id="bfD4" placeholder="4th"><input id="bfD5" placeholder="5th"></div>
+      <div class="bdmg"><input id="bfD1" type="text" inputmode="decimal" autocomplete="off" placeholder="1st"><input id="bfD2" type="text" inputmode="decimal" autocomplete="off" placeholder="2nd"><input id="bfD3" type="text" inputmode="decimal" autocomplete="off" placeholder="3rd"><input id="bfD4" type="text" inputmode="decimal" autocomplete="off" placeholder="4th"><input id="bfD5" type="text" inputmode="decimal" autocomplete="off" placeholder="5th"></div>
       <button class="btn" id="bfSave">Save</button>
     </details>
     <div class="card" id="bearRank"></div>
@@ -1754,8 +1754,8 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
         ed.appendChild(el('div',{cls:'who'},[ el('b',{text:m.name}), el('button',{cls:'link',text:'Close',onclick:function(){ state.bearEdit = null; renderBear(); }}) ]));
         ed.appendChild(el('div',{cls:'small muted',text:'Score ' + (st.est?'~':'') + fmtDmg(st.score) + (st.entries ? ' · ' + st.entries + ' entries · ' + st.updated : ' · no data')}));
         ed.appendChild(el('div',{style:'margin-top:8px'},[ seg([{v:'14',t:'14:00',c:'mid'},{v:'19',t:'19:00',c:'yes'},{v:'Both',t:'Both',c:''},{v:'No',t:'No',c:'no'}], e.pref, function(v){ e.pref = v; draw(); }) ]));
-        var tg = el('input',{type:'number',min:'0',max:'12',value:String(e.tg),placeholder:'TG'}); tg.addEventListener('input', function(){ e.tg = tg.value; });
-        var ds = []; var dw = el('div',{cls:'bdmg',style:'margin-top:8px'}); for (var i = 0; i < 5; i++){ var d = el('input',{placeholder:'rally ' + (i+1)}); ds.push(d); dw.appendChild(d); }
+        var tg = el('input',{type:'number',min:'0',max:'8',value:String(e.tg),placeholder:'TG'}); tg.addEventListener('input', function(){ e.tg = tg.value; });
+        var ds = []; var dw = el('div',{cls:'bdmg',style:'margin-top:8px'}); for (var i = 0; i < 5; i++){ var d = el('input',{type:'text',inputmode:'decimal',placeholder:'rally ' + (i+1)}); ds.push(d); dw.appendChild(d); }
         ed.appendChild(el('label',{cls:'f',text:'True Gold'})); ed.appendChild(tg);
         ed.appendChild(el('label',{cls:'f',text:'Add rally damage (optional)'})); ed.appendChild(dw);
         ed.appendChild(el('button',{cls:'btn',text:'Save player',onclick:function(){
