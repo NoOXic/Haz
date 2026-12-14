@@ -122,6 +122,9 @@
   .legion.red{color:var(--red)} .legion.blue{color:var(--blue)}
   .legion.red.on{background:var(--red);color:#F6EBD0} .legion.blue.on{background:var(--blue);color:#F6EBD0}
   .seg button.on.c14{background:var(--red);color:#fff} .seg button.on.c19{background:var(--blue);color:#fff} .seg button.on.cboth{background:var(--plum);color:#fff}
+  .swapbar{display:flex;align-items:center;gap:10px;background:#DCE6F2;border:1.5px solid var(--blue);color:#102A4A;border-radius:10px;padding:8px 10px;margin-bottom:8px;font-size:14px;font-weight:700}
+  .brow{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line);background:var(--panel2)}
+  .brow .seg button{padding:8px 9px}
   .pagehead h1{margin:4px 0 0;font-size:30px;line-height:1.05}
   .pagehead p{margin:2px 0 6px;color:var(--muted);font-size:15px}
   .ocard{display:flex;gap:14px;align-items:center}
@@ -171,6 +174,32 @@
   .ck span.box{flex:none;width:22px;height:22px;border-radius:6px;border:1.5px solid var(--muted);display:grid;place-items:center;font-size:13px;font-weight:800;color:#fff}
   .ck.on span.box{background:var(--yes);border-color:var(--yes)}
   .ck.on .txt{color:var(--muted)}
+  /* ===== laptop / desktop ===== */
+  @media (min-width: 1000px){
+    .wrap{max-width:1200px;padding:0 24px 48px}
+    header{margin:0 -24px;border-radius:0;padding:14px 24px 10px}
+    nav.tabs{position:sticky;top:0;left:auto;right:auto;bottom:auto;margin:0 -24px 18px;padding:6px 24px 10px;grid-template-columns:repeat(4,max-content);justify-content:start;gap:6px;border-radius:0 0 22px 22px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+    nav.tabs button{flex-direction:row;gap:8px;min-height:44px;padding:0 18px;font-size:15px}
+    .toast{bottom:24px}
+    #tab-home:not(.hide),#tab-bear:not(.hide),#planBody,#bearAdmin{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:20px;align-items:start;grid-auto-flow:row dense}
+    #tab-home>*,#tab-bear>*,#planBody>*{grid-column:1/-1}
+    #tab-home>#whoCard,#tab-home>#ordersHead,#tab-home>#myRoles{grid-column:1}
+    #tab-home>#homeEvents{grid-column:2;grid-row:1/span 3}
+    #tab-bear>#bearMe{grid-column:1}
+    #tab-bear>#bearChips{grid-column:2;align-self:center;margin:10px 0}
+    #tab-bear>#bearLists{grid-column:1}
+    #tab-bear>#bearSide{grid-column:2}
+    .bmap{overflow:hidden}
+    .bmap svg{display:block;width:100%;max-width:1000px;height:auto;margin:0 auto}
+    #mapCard{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);column-gap:18px;align-items:start}
+    #mapCard>*{grid-column:1/-1}
+    #mapCard>.mapbox{grid-column:1}
+    #mapCard>.mapbox+*{grid-column:2;margin-top:10px!important}
+    #planBody>.card.grp{grid-column:auto}
+    #bearAdmin>.card:nth-child(2){grid-column:2;grid-row:span 2}
+    #bearAdmin>.card{grid-column:1}
+    #bearAdmin>.card:nth-child(2){grid-column:2}
+  }
 </style>
 </head>
 <body>
@@ -222,6 +251,7 @@
     <div id="bearMe"></div>
     <div id="bearChips"></div>
     <div class="card" id="bearMapCard" style="padding:10px">
+      <div id="bearSwapBar" class="swapbar hide"></div>
       <div id="bearMap" class="bmap"></div>
       <div class="mkey small" style="margin-top:8px">
         <span><i class="bsw" style="background:#C9806F"></i>Plays 14:00</span><span><i class="bsw" style="background:#7F9CC4"></i>Plays 19:00</span>
@@ -230,6 +260,7 @@
       <div id="bearSlot"></div>
     </div>
     <div id="bearLists"></div>
+    <div id="bearSide">
     <details class="card" id="bearFormBox">
       <summary style="cursor:pointer;font-weight:700">My session &amp; rally damage</summary>
       <p class="muted small" style="margin:8px 0">Pick when you play. Add the damage of your rallies from the Bear Hunt battle reports (up to 5), e.g. <b>750M</b> or <b>1.2B</b>. You don't have to do it every hunt: add it once, then again when you get stronger. Your score = average of your 3 best rallies, over your last 3 entries.</p>
@@ -243,6 +274,7 @@
       <button class="btn" id="bfSave">Save</button>
     </details>
     <div class="card" id="bearRank"></div>
+    </div>
   </section>
 
   <!-- ============ PREP ============ -->
@@ -1648,10 +1680,16 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     var slots = BEAR_GRID.slots, taken = {}, placed = {}, session = {};
     // 1. pinned places
     playing.forEach(function(x){ var p = x.row && x.row.pin; if (p && !taken[p]){ taken[p] = x; placed[x.m.name] = p; } });
-    // 2. Both players: choose the session that balances total damage (and headcount)
+    // 2. Both players pinned to a place play at the trap nearest to that place
     var sum = {'14':0, '19':0}, cnt = {'14':0, '19':0};
-    playing.forEach(function(x){ if (x.pref !== 'Both'){ sum[x.pref] += x.score; cnt[x.pref]++; } });
-    playing.filter(function(x){ return x.pref === 'Both'; }).sort(function(a,b){ return b.score-a.score; }).forEach(function(x){
+    playing.forEach(function(x){
+      if (x.pref !== 'Both' || !placed[x.m.name]) return;
+      var ps = slotById(placed[x.m.name]); if (!ps || ps.d1 === ps.d2) return;
+      session[x.m.name] = ps.d1 < ps.d2 ? '19' : '14';
+    });
+    playing.forEach(function(x){ var s = x.pref !== 'Both' ? x.pref : session[x.m.name]; if (s){ sum[s] += x.score; cnt[s]++; } });
+    // 3. other Both players: choose the session that balances total damage (and headcount)
+    playing.filter(function(x){ return x.pref === 'Both' && !session[x.m.name]; }).sort(function(a,b){ return b.score-a.score; }).forEach(function(x){
       var to = sum['14'] < sum['19'] || (sum['14'] === sum['19'] && cnt['14'] <= cnt['19']) ? '14' : '19';
       session[x.m.name] = to; sum[to] += x.score; cnt[to]++;
     });
@@ -1671,12 +1709,14 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     var both = playing.filter(function(x){ return x.pref === 'Both'; }).sort(bySc);
     var p19 = playing.filter(function(x){ return x.pref === '19'; }).sort(bySc);
     var p14 = playing.filter(function(x){ return x.pref === '14'; }).sort(bySc);
-    var bothLeft = fill(both, function(sl){ return sl.zone === 'both'; }, 'dist');
+    // Both players sit in the middle columns, as close as possible to the trap they were given
+    var bothLeft = [];
+    both.forEach(function(x){ bothLeft = bothLeft.concat(fill([x], function(sl){ return sl.zone === 'both'; }, session[x.m.name] === '19' ? 'd1' : 'd2')); });
     var l19 = fill(p19, function(sl){ return sl.zone === 't1'; }, 'd1');
     var l14 = fill(p14, function(sl){ return sl.zone === 't2'; }, 'd2');
     l19 = fill(l19, function(sl){ return sl.zone === 'both'; }, 'd1');
     l14 = fill(l14, function(sl){ return sl.zone === 'both'; }, 'd2');
-    bothLeft = fill(bothLeft, function(){ return true; }, 'dist');
+    var bl = []; bothLeft.forEach(function(x){ bl = bl.concat(fill([x], function(){ return true; }, session[x.m.name] === '19' ? 'd1' : 'd2')); }); bothLeft = bl;
     l19 = fill(l19, function(){ return true; }, 'd1');
     l14 = fill(l14, function(){ return true; }, 'd2');
     var unplaced = bothLeft.concat(l19, l14);
@@ -1705,6 +1745,7 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
       if (!p){ fill = '#F6EBD0'; ink = '#8C6B43'; stroke = '#A88B5F'; sw = 1.5; dash = ' stroke-dasharray="5 3"'; }
       else { var lv = lvl(ses === '19' ? sl.d1 : sl.d2); fill = SH[p.pref === 'Both' ? 'both' : ses][lv]; ink = lv <= 1 ? '#FFF8EA' : '#2A1C10'; }
       if (isMe || sel){ stroke = '#D9A93A'; sw = 4; dash = ''; }
+      var swp = state.bearSwapFrom === sl.id; if (swp){ stroke = '#1F4E86'; sw = 4; dash = ' stroke-dasharray="7 4" class="pulse"'; }
       var nm = p ? p.m.name : 'free'; if (nm.length > 9) nm = nm.slice(0,8) + '…';
       var tag = p && p.pref === 'Both' ? ' →' + ses : '';
       out.push('<g data-slot="'+sl.id+'" style="cursor:pointer" opacity="'+(dim?0.28:1)+'"><title>'+esc('Place ' + sl.id + (p ? ': ' + p.m.name + (p.pref === 'Both' ? ', can play both, this time ' : ', plays ') + ses + ':00' : ' is free'))+'</title><rect x="'+(x(sl.c)+2)+'" y="'+(y(sl.r)+2)+'" width="'+(2*C-4)+'" height="'+(2*C-4)+'" rx="7" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+sw+'"'+dash+'/>'+
@@ -1751,6 +1792,7 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
       c.appendChild(el('div',{cls:'row',style:'margin-top:6px'},[ sel,
         el('button',{cls:'link small',text:'Pin',onclick:function(){ if (!sel.value) return toast('Pick a player', true); run(admin('bearSet',{name:sel.value, slot:id}), sel.value + ' pinned to #' + id); }}),
         p && p.row && p.row.pin === id ? el('button',{cls:'link small',text:'Unpin',onclick:function(){ run(admin('bearSet',{name:p.m.name, slot:0}), 'Unpinned'); }}) : null ]));
+      if (p) c.appendChild(el('button',{cls:'btn ghost',style:'margin-top:8px',text:'Move or swap ' + p.m.name,onclick:function(){ state.bearSwapFrom = id; state.bearSel = 0; renderBear(); $('bearMapCard').scrollIntoView({behavior:'smooth', block:'start'}); }}));
     }
     box.appendChild(c);
   }
@@ -1816,6 +1858,47 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     lines.push('', 'Your place: ' + location.origin + location.pathname + '?tab=bear');
     return lines.join('\n');
   }
+  function bearSetPrefLocal(m, pref){
+    var b = state.bear || (state.bear = []), r = bearRow(m);
+    if (!r){ r = {gid: m.gid || '', name: m.name, pref: '', tg: 0, pin: 0, placed: 0, updated: '', d: []}; b.push(r); }
+    r.pref = pref;
+    if (pref === 'No' || pref === '') r.pin = 0;
+  }
+  function bearWhoCard(plan){
+    var c = el('div',{cls:'card'},[ el('h2',{text:'Who plays'}), el('p',{cls:'muted small',style:'margin:0 0 8px',text:'Set a session with one tap. No PIN needed. Tap the same button again to clear it.'}) ]);
+    var q = el('input',{type:'search',placeholder:'Filter by name…',autocomplete:'off',value: state.bearListQ || ''});
+    var chips = el('div',{cls:'chips',style:'margin:8px 0'}), list = el('div',{cls:'list',style:'max-height:520px'});
+    var prefOf = function(m){ var st = bearStats(m); return ['14','19','Both','No'].indexOf(st.pref) >= 0 ? st.pref : ''; };
+    var F = [['all','All'],['14','14:00'],['19','19:00'],['Both','Both'],['','Not set']];
+    var draw = function(){
+      clear(chips); clear(list);
+      var cnt = {all:0, '14':0, '19':0, Both:0, '':0, No:0};
+      state.members.forEach(function(m){ cnt.all++; cnt[prefOf(m)]++; });
+      var f = state.bearListF || 'all';
+      F.forEach(function(x){ chips.appendChild(el('button',{cls:'chip'+(f===x[0]?' on':''), onclick:function(){ state.bearListF = x[0]; draw(); }},[ x[1], el('span',{cls:'n',text:String(cnt[x[0]])}) ])); });
+      var qq = norm(state.bearListQ || '').trim();
+      var ms = state.members.filter(function(m){ return (f === 'all' || prefOf(m) === f) && (!qq || norm(m.name).indexOf(qq) >= 0); })
+        .sort(function(a,b){ return bearStats(b).score - bearStats(a).score || a.name.localeCompare(b.name); });
+      if (!ms.length) list.appendChild(el('div',{cls:'empty small',text:'Nobody here.'}));
+      ms.forEach(function(m){
+        var st = bearStats(m), id = plan.placed[m.name], sl = id ? slotById(id) : null, pf = prefOf(m);
+        var info = (sl ? '#' + id + ' R' + sl.ring + ', ' : '') + (st.est ? '~' : '') + fmtDmg(st.score);
+        list.appendChild(el('div',{cls:'brow'},[
+          el('div',{style:'min-width:0;flex:1'},[ el('div',{cls:'nm',style:'font-weight:700',text:m.name}), el('div',{cls:'small muted',text:info}) ]),
+          seg([{v:'14',t:'14',c:'c14'},{v:'19',t:'19',c:'c19'},{v:'Both',t:'Both',c:'cboth'},{v:'No',t:'No',c:''}], pf, function(v){
+            bearSetPrefLocal(m, v); renderBear();
+            admin('bearSet',{name:m.name, pref:v}).catch(function(e){ toast((e && e.message) || 'Error', true); refresh().catch(function(){}); });
+          })
+        ]));
+      });
+    };
+    q.addEventListener('input', function(){ state.bearListQ = q.value; draw(); list.scrollTop = 0; });
+    list.addEventListener('scroll', function(){ state.bearListScroll = list.scrollTop; });
+    c.appendChild(q); c.appendChild(chips); c.appendChild(list);
+    draw();
+    setTimeout(function(){ list.scrollTop = state.bearListScroll || 0; }, 0);
+    return c;
+  }
   function renderBearAdmin(plan){
     var box = $('bearAdmin'); clear(box);
     if (state.admPass === null) return;
@@ -1833,6 +1916,7 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     c.appendChild(el('button',{cls:'btn ghost',text:'Clear all pins',onclick:function(){ if (confirm('Remove all pinned places?')) run(admin('bearClearPins'), 'Pins cleared'); }}));
     c.appendChild(el('p',{cls:'muted small',style:'margin:10px 0 0'},['To pin a player: open the ', el('button',{cls:'link',text:'Bear map',onclick:function(){ setTab('bear'); }}), ' and tap a place. Tap a name in the rating to edit that player here.']));
     box.appendChild(c);
+    box.appendChild(bearWhoCard(plan));
     // edit one player
     var pick = el('div',{cls:'card'},[ el('h3',{style:'margin:0 0 6px',text:'Edit a player'}) ]);
     var inp = el('input',{type:'search',placeholder:'Find player…',autocomplete:'off'}), lst = el('div',{cls:'list'});
@@ -1871,6 +1955,12 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
       var n = o[0] === 'all' ? plan.playing.length : plan.cnt[o[0]];
       ch.appendChild(el('button',{cls:'legion ' + o[3] + (state.bearView === o[0] ? ' on' : ''), onclick:function(){ state.bearView = o[0]; state.bearJump = o[0]; renderBear(); }},[ el('b',{text:o[1]}), el('span',{text:o[2] + ', ' + n})]));
     });
+    var sb = $('bearSwapBar'); clear(sb); sb.classList.toggle('hide', !state.bearSwapFrom || state.admPass === null);
+    if (state.bearSwapFrom && state.admPass !== null){
+      var fp = plan.taken[state.bearSwapFrom];
+      sb.appendChild(el('span',{text: 'Tap the new place for ' + (fp ? fp.m.name : '?') + ' (now #' + state.bearSwapFrom + '). A free place moves them, a taken place swaps the two players.'}));
+      sb.appendChild(el('button',{cls:'btn ghost',style:'width:auto;margin:0;min-height:40px;padding:6px 14px;flex:none',text:'Cancel',onclick:function(){ state.bearSwapFrom = 0; renderBear(); }}));
+    }
     var mapBox = $('bearMap'), keep = mapBox.scrollLeft;
     mapBox.innerHTML = bearMapSvg(plan, me);
     var trapX = function(n){ var t = BEAR_GRID.traps.filter(function(t){ return t.n === n; })[0]; return (t.c - BEAR_GRID.cols[0] + t.w/2) * 30 * (mapBox.scrollWidth / ((BEAR_GRID.cols[1]-BEAR_GRID.cols[0]+1)*30)); };
@@ -1891,8 +1981,27 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
   }
   $('bearMap').addEventListener('click', function(e){
     var g = e.target.closest && e.target.closest('[data-slot]'); if (!g) return;
-    state.bearSel = Number(g.getAttribute('data-slot')); renderBear();
+    var id = Number(g.getAttribute('data-slot'));
+    if (state.bearSwapFrom && state.admPass !== null){ bearSwapTo(id); return; }
+    state.bearSel = id; renderBear();
   });
+  function bearPinLocal(m, slot){
+    var b = state.bear || (state.bear = []), r = bearRow(m);
+    b.forEach(function(x){ if (x !== r && x.pin === slot) x.pin = 0; });
+    if (!r){ r = {gid: m.gid || '', name: m.name, pref: '', tg: 0, pin: 0, placed: 0, updated: '', d: []}; b.push(r); }
+    r.pin = slot;
+  }
+  function bearSwapTo(to){
+    var from = state.bearSwapFrom, plan = bearPlan(), a = plan.taken[from], b = plan.taken[to];
+    if (to === from){ state.bearSwapFrom = 0; renderBear(); return; }
+    if (!a){ state.bearSwapFrom = 0; renderBear(); return toast('That place is empty now', true); }
+    var pins = [{name: a.m.name, slot: to}];
+    if (b) pins.push({name: b.m.name, slot: from});
+    pins.forEach(function(pn){ bearPinLocal(byName(pn.name), pn.slot); });
+    state.bearSwapFrom = 0; state.bearSel = to; renderBear();
+    admin('bearSwap',{pins:pins}).then(function(){ toast(b ? a.m.name + ' and ' + b.m.name + ' swapped ✓' : a.m.name + ' moved to #' + to + ' ✓'); })
+      .catch(function(e){ toast((e && e.message) || 'Error', true); refresh().catch(function(){}); });
+  }
   $('bfName').addEventListener('change', function(){ state.bfPref = null; renderBear(); });
   [1,2,3,4,5].forEach(function(i){ $('bfD'+i).addEventListener('input', function(){
     var bad = 0, got = [];

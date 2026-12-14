@@ -624,6 +624,25 @@ function admin_(req) {
     return { ok: true };
   }
 
+  if (op === 'bearSwap') {
+    // pins: [{name, slot}] (1 = move to a free place, 2 = swap) - written together, other pins on those places are cleared
+    var pins = req.pins || [];
+    if (!pins.length || pins.length > 2) throw new Error('Pick one or two players');
+    var bts = bearTable_(), todo = [];
+    pins.forEach(function (pn) {
+      var rs = mustRow_(t, pn.name), sls = parseInt(pn.slot, 10) || 0;
+      if (sls < 1 || sls > BEAR_SLOTS) throw new Error('Bad slot');
+      var nms = String(t.values[rs][t.idx.name]), gids = String(t.values[rs][t.idx.gid] || '').trim();
+      todo.push({ r: bearRowFor_(bts, gids, nms), slot: sls, name: nms, gid: gids });
+    });
+    var mineR = todo.map(function (x) { return x.r; }), mineS = todo.map(function (x) { return x.slot; });
+    for (var qs = 1; qs < bts.values.length; qs++) {
+      if (mineR.indexOf(qs) < 0 && mineS.indexOf(Number(bts.values[qs][4])) >= 0) bearSetCell_(bts, qs, 4, '');
+    }
+    todo.forEach(function (x) { bearApply_(bts, x.r, {}, x.name, x.gid); bearSetCell_(bts, x.r, 4, x.slot); });
+    return { ok: true };
+  }
+
   if (op === 'bearPublish') {
     // placed: { governorName: slot } -> written in one block
     var placed = req.placed || {}, bt2 = bearTable_();
