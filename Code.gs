@@ -23,6 +23,7 @@ var COLS = {
   updated: 'Updated'
 };
 var TA_PINS = ['CMD', 'L1M', 'L2M', 'L3M', 'L4M', 'L5M', 'L6M', 'L1S', 'L2S', 'L3S', 'L4S', 'L5S', 'L6S', 'SF', 'RT1', 'RT2', 'SUB'];
+var OWNER_GID = '80232869';  // NoOX: logs in to R4/R5 with name + own PIN
 var MAX_PIN_FAILS = 5;      // per player, then locked
 var MAX_ADMIN_FAILS = 10;   // whole site, then locked
 var LOCK_SECONDS = 15 * 60;
@@ -321,8 +322,11 @@ function pinKey_(t, r, name) {
   return gid ? 'id:' + gid : norm_(name);
 }
 
-function checkPin_(t, r, name, pin) {
+function checkPin_(t, r, name, pin, ownerSetup) {
   var key = pinKey_(t, r, name);
+  if (key === 'id:' + OWNER_GID && String(t.values[r][t.idx.pin]) === '' && !ownerSetup) {
+    return { ok: false, error: 'This PIN is set from the R4/R5 login.' };
+  }
   var failKey = 'fail:' + key;
   if (fails_(failKey) >= MAX_PIN_FAILS) {
     return { ok: false, error: 'Too many wrong PINs. Try again in 15 minutes or ask R4/R5.' };
@@ -461,8 +465,21 @@ function admin_(req) {
   if (fails_('fail:admin') >= MAX_ADMIN_FAILS) {
     return { ok: false, error: 'Too many wrong passwords. Try again in 15 minutes.' };
   }
-  // empty password in Settings = open mode (no login needed, for testing)
-  if (s.password && String(req.password || '') !== s.password) {
+  if (req.ownerName) {
+    // owner login: name + own PIN. The very first time the R4/R5 password is needed too, to set the PIN.
+    var to = table_(), ro = findRow_(to, req.ownerName);
+    if (ro < 0 || String(to.values[ro][to.idx.gid] || '').trim() !== OWNER_GID) return { ok: false, error: 'This login is only for the alliance owner.' };
+    var po = String(req.ownerPin || '');
+    if (!/^\d{4}$/.test(po)) return { ok: false, error: 'PIN must be 4 digits.' };
+    var first = String(to.values[ro][to.idx.pin]) === '';
+    if (first && s.password && String(req.password || '') !== s.password) {
+      addFail_('fail:admin');
+      return { ok: false, error: 'First owner login: also type the R4/R5 password. It sets your PIN.' };
+    }
+    var co = checkPin_(to, ro, String(to.values[ro][to.idx.name]), po, true);
+    if (!co.ok) return co;
+  } else if (s.password && String(req.password || '') !== s.password) {
+    // empty password in Settings = open mode (no login needed, for testing)
     addFail_('fail:admin');
     return { ok: false, error: 'Wrong R4/R5 password.' };
   }
@@ -542,6 +559,7 @@ function admin_(req) {
 
   if (op === 'resetPin') {
     var r3 = mustRow_(t, req.name);
+    if (String(t.values[r3][t.idx.gid] || '').trim() === OWNER_GID && !req.ownerName) throw new Error('Only the owner can reset this PIN.');
     setCell_(t, r3, 'pin', '');
     clearFails_('fail:' + pinKey_(t, r3, t.values[r3][t.idx.name]));
     return { ok: true };
