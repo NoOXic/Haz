@@ -9,6 +9,9 @@ var SHEET_ID = "1L-0TA37rHHJSLrFMSxVVIKNAqDwjs_Rn0FywIJL0jUg";
 var ROSTER = 'Roster';
 var SETTINGS = 'Settings';
 var REVIEWS = 'Reviews';
+var BEAR = 'Bear';
+var BEAR_COLS = ['Governor ID', 'Governor', 'Session', 'TG', 'Pinned slot', 'Placed slot', 'Updated', 'Damage 1', 'Damage 2', 'Damage 3'];
+var BEAR_SLOTS = 83;
 var REVIEW_COLS = ['Date', 'Event', 'Sector', 'Place', 'Temple', 'Enemy crossings taken', 'Our crossings lost', 'Note', 'Saved'];
 var EVENTS = ['sl14', 'sl19', 'ta14', 'ta19'];
 var COLS = {
@@ -41,6 +44,7 @@ function doPost(e) {
     var req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     var res;
     if (req.action === 'signup') res = signup_(req);
+    else if (req.action === 'bear') res = bearSave_(req);
     else if (req.action === 'admin') res = admin_(req);
     else res = { ok: false, error: 'Unknown action' };
     if (res.ok && !res.data) res.data = publicData_();
@@ -155,7 +159,7 @@ function publicData_() {
     m.s.vtroops = String(row[t.idx.vtroops]);
     members.push(m);
   }
-  return { ok: true, members: members, reviews: reviews_(), settings: { slGroups: s.slGroups, taGroups: s.taGroups, sector: s.sector, open: !s.password } };
+  return { ok: true, members: members, reviews: reviews_(), bear: bearRows_(), settings: { slGroups: s.slGroups, taGroups: s.taGroups, sector: s.sector, open: !s.password } };
 }
 
 /* ---------- MightPulse (key lives in Script Properties: MIGHTPULSE_KEY) ---------- */
@@ -301,12 +305,21 @@ function signup_(req) {
   var pin = String(req.pin || '');
   if (!/^\d{4}$/.test(pin)) return { ok: false, error: 'PIN must be 4 digits.' };
 
+  validateSignup_(req.s || {});
+  var chk = checkPin_(t, r, name, pin);
+  if (!chk.ok) return chk;
+  var created = chk.created;
+
+  applySignup_(t, r, req.s || {});
+  setCell_(t, r, 'updated', stamp_());
+  return { ok: true, created: created };
+}
+
+function checkPin_(t, r, name, pin) {
   var failKey = 'fail:' + norm_(name);
   if (fails_(failKey) >= MAX_PIN_FAILS) {
     return { ok: false, error: 'Too many wrong PINs. Try again in 15 minutes or ask R4/R5.' };
   }
-
-  validateSignup_(req.s || {});
   var stored = String(t.values[r][t.idx.pin]);
   var created = false;
   if (stored === '') {
@@ -317,10 +330,92 @@ function signup_(req) {
     return { ok: false, error: 'Wrong PIN.' };
   }
   clearFails_(failKey);
-
-  applySignup_(t, r, req.s || {});
-  setCell_(t, r, 'updated', stamp_());
   return { ok: true, created: created };
+}
+
+/* ---------- Bear Hunt ---------- */
+
+function bearSheet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet() || SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName(BEAR);
+  if (!sh) { sh = ss.insertSheet(BEAR); sh.appendRow(BEAR_COLS); }
+  return sh;
+}
+
+function bearTable_() {
+  var sh = bearSheet_();
+  var values = sh.getDataRange().getValues();
+  return { sh: sh, values: values };
+}
+
+function bearRows_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet() || SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName(BEAR);
+  if (!sh) return [];
+  var v = sh.getDataRange().getValues(), out = [];
+  for (var r = 1; r < v.length; r++) {
+    if (!v[r][0] && !v[r][1]) continue;
+    out.push({ gid: String(v[r][0]).trim(), name: String(v[r][1]), pref: String(v[r][2]), tg: Number(v[r][3]) || 0,
+      pin: Number(v[r][4]) || 0, placed: Number(v[r][5]) || 0, updated: String(v[r][6] || '').slice(0, 10),
+      d: [String(v[r][7] || ''), String(v[r][8] || ''), String(v[r][9] || '')].filter(function (x) { return x; }) });
+  }
+  return out;
+}
+
+// find (or create) the Bear row for a Roster player; matched by Governor ID, then by name
+function bearRowFor_(bt, gid, name) {
+  for (var r = 1; r < bt.values.length; r++) {
+    if (gid && String(bt.values[r][0]).trim() === gid) return r;
+  }
+  for (var r2 = 1; r2 < bt.values.length; r2++) {
+    if (!String(bt.values[r2][0]).trim() && norm_(bt.values[r2][1]) === norm_(name)) return r2;
+  }
+  var row = [gid, name, '', '', '', '', '', '', '', ''];
+  bt.sh.appendRow(row); bt.values.push(row);
+  return bt.values.length - 1;
+}
+
+function bearSetCell_(bt, r, col, v) {
+  bt.values[r][col] = v;
+  bt.sh.getRange(r + 1, col + 1).setValue(v);
+}
+
+function bearDamage_(list) {
+  var a = (list || []).map(function (x) { return Math.round(Number(x) || 0); }).filter(function (x) { return x > 0; });
+  if (!a.length) return '';
+  if (a.length > 5) throw new Error('Max 5 rallies');
+  a.forEach(function (x) { if (x < 1e6 || x > 2e10) throw new Error('Rally damage looks wrong: ' + x + '. Use full numbers like 750M.'); });
+  return stamp_().slice(0, 10) + '|' + a.join(',');
+}
+
+function bearApply_(bt, r, req, name, gid) {
+  bearSetCell_(bt, r, 1, name);
+  if (gid) bearSetCell_(bt, r, 0, gid);
+  if (req.pref !== undefined) bearSetCell_(bt, r, 2, oneOf_(req.pref, ['14', '19', 'Both', 'No', '']));
+  if (req.tg !== undefined && req.tg !== '') {
+    var tg = parseInt(req.tg, 10); if (isNaN(tg) || tg < 0 || tg > 12) throw new Error('TG must be 0-12');
+    bearSetCell_(bt, r, 3, tg);
+  }
+  var entry = bearDamage_(req.dmg);
+  if (entry) {
+    bearSetCell_(bt, r, 9, bt.values[r][8]); bearSetCell_(bt, r, 8, bt.values[r][7]); bearSetCell_(bt, r, 7, entry);
+    bearSetCell_(bt, r, 6, stamp_());
+  }
+}
+
+function bearSave_(req) {
+  var t = table_();
+  var r = findRow_(t, req.name);
+  if (r < 0) return { ok: false, error: 'Player not found. Ask R4/R5 to add you.' };
+  var name = String(t.values[r][t.idx.name]);
+  var pin = String(req.pin || '');
+  if (!/^\d{4}$/.test(pin)) return { ok: false, error: 'PIN must be 4 digits.' };
+  var chk = checkPin_(t, r, name, pin);
+  if (!chk.ok) return chk;
+  var bt = bearTable_();
+  var br = bearRowFor_(bt, String(t.values[r][t.idx.gid] || '').trim(), name);
+  bearApply_(bt, br, { pref: req.pref, tg: req.tg, dmg: req.dmg }, name, String(t.values[r][t.idx.gid] || '').trim());
+  return { ok: true, created: chk.created };
 }
 
 function validateSignup_(s) {
@@ -499,6 +594,45 @@ function admin_(req) {
     var place = clampInt_(req.place, 0);
     reviewSheet_(true).appendRow([String(req.date || stamp_()).slice(0, 16), ev2, sector_(req.sector), place > 3 ? 0 : place,
       req.temple ? 'Yes' : 'No', codes_(req.taken), codes_(req.lost), String(req.note || '').slice(0, 300), stamp_()]);
+    return { ok: true };
+  }
+
+  if (op === 'bearSet') {
+    var rb = mustRow_(t, req.name);
+    var nmb = String(t.values[rb][t.idx.name]), gidb = String(t.values[rb][t.idx.gid] || '').trim();
+    var bt = bearTable_(), br = bearRowFor_(bt, gidb, nmb);
+    if (req.clearDmg) { bearSetCell_(bt, br, 7, ''); bearSetCell_(bt, br, 8, ''); bearSetCell_(bt, br, 9, ''); }
+    if (req.slot !== undefined) {
+      var sl = parseInt(req.slot, 10) || 0;
+      if (sl < 0 || sl > BEAR_SLOTS) throw new Error('Bad slot');
+      if (sl) for (var q = 1; q < bt.values.length; q++) if (q !== br && Number(bt.values[q][4]) === sl) bearSetCell_(bt, q, 4, '');
+      bearSetCell_(bt, br, 4, sl || '');
+    }
+    bearApply_(bt, br, req, nmb, gidb);
+    return { ok: true };
+  }
+
+  if (op === 'bearPublish') {
+    // placed: { governorName: slot } -> written in one block
+    var placed = req.placed || {}, bt2 = bearTable_();
+    var tr = table_();
+    Object.keys(placed).forEach(function (nm4) {
+      var rr4 = findRow_(tr, nm4); if (rr4 < 0) return;
+      bearRowFor_(bt2, String(tr.values[rr4][tr.idx.gid] || '').trim(), String(tr.values[rr4][tr.idx.name]));
+    });
+    var col = [];
+    for (var q2 = 1; q2 < bt2.values.length; q2++) {
+      var key = Object.keys(placed).filter(function (k) { return norm_(k) === norm_(bt2.values[q2][1]); })[0];
+      var pv = key ? parseInt(placed[key], 10) || 0 : 0;
+      col.push([pv > 0 && pv <= BEAR_SLOTS ? pv : '']);
+    }
+    if (col.length) bt2.sh.getRange(2, 6, col.length, 1).setValues(col);
+    return { ok: true };
+  }
+
+  if (op === 'bearClearPins') {
+    var bt3 = bearTable_();
+    if (bt3.values.length > 1) bt3.sh.getRange(2, 5, bt3.values.length - 1, 1).clearContent();
     return { ok: true };
   }
 

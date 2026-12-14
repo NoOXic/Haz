@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HAZ · Tri-Alliance Clash</title>
+<title>HAZ · Server 745</title>
 <meta name="theme-color" content="#0e121b">
 <style>
   :root{
@@ -63,6 +63,21 @@
   .ck.ok{background:#12261d;border-color:#245a40;color:#a9e3c6}
   .offline{background:#2a2414;color:#f1dcae;border:1px solid #5a4a22;border-radius:11px;padding:8px 12px;font-size:13px;margin:8px 0}
   select.pin{width:auto;flex:none;margin-left:6px;padding:4px 6px;font-size:12px;border-radius:8px;background:#0f1522;color:var(--text);border:1px solid var(--line)}
+  .bmap{overflow:auto;-webkit-overflow-scrolling:touch;border-radius:10px;background:#0d1320}
+  .bmap svg{display:block}
+  .bsw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px}
+  .bdmg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+  .bdmg input{padding:9px 6px;text-align:center}
+  .btab{width:100%;border-collapse:collapse;font-size:13px}
+  .btab td,.btab th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}
+  .btab th{color:var(--muted);font-weight:600;font-size:12px}
+  .btab tr.me td{background:#2a2414}
+  .btab td.n{text-align:right;white-space:nowrap}
+  .stale{color:#f3b9b7}
+  .subnav{display:flex;margin:0 0 10px}
+  .subnav button{flex:1}
+  .hevt{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+  .hevt:last-child{border-bottom:0}
   .btn{display:block;width:100%;padding:13px;border-radius:12px;border:0;background:var(--gold);color:#1a1306;font-weight:700;font-size:15px;cursor:pointer;margin-top:12px}
   .btn.ghost{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
   .btn.danger{background:transparent;color:var(--no);border:1px solid var(--no)}
@@ -131,8 +146,8 @@
   <header>
     <div class="crest">HAZ</div>
     <div>
-      <h1>Tri-Alliance Clash</h1>
-      <p>HAZ · Server 745 · battle plan v3 · crossings</p>
+      <h1>HAZ · Server 745</h1>
+      <p>Tri-Alliance Clash · Bear Hunt</p>
     </div>
     <span id="syncedAt" class="synced"></span>
     <button id="refreshBtn" class="refresh" title="Refresh" aria-label="Refresh">↻</button>
@@ -140,25 +155,63 @@
   <div id="offlineBar" class="offline hide"></div>
 
   <nav class="tabs">
-    <button data-tab="plan" class="on">Plan</button>
-    <button data-tab="prep">Prep</button>
+    <button data-tab="home" class="on">Home</button>
+    <button data-tab="ta">TA</button>
+    <button data-tab="bear">Bear</button>
     <button data-tab="admin">R4/R5</button>
   </nav>
+  <div id="taSub" class="seg subnav hide"><button data-sub="plan" class="on">Battle plan</button><button data-sub="prep">Prep</button></div>
 
   <div id="loading" class="card empty"><span class="spin"></span> Loading…</div>
   <div id="fatal" class="card hide"></div>
 
   <!-- ============ PLAN ============ -->
-  <section id="tab-plan" class="hide">
+  <section id="tab-home" class="hide">
     <div class="card">
-      <h2>What do I do?</h2>
-      <p class="muted small" style="margin:0 0 10px">Type your name to see your role, your route and your orders.</p>
+      <h2>Who are you?</h2>
+      <p class="muted small" style="margin:0 0 10px">Type your name once. Then every tab shows your role and your place.</p>
       <input id="findMe" type="search" placeholder="Your governor name…" autocomplete="off">
       <div id="findList" class="list"></div>
       <div id="myRoles"></div>
     </div>
+    <div id="homeEvents"></div>
+  </section>
+
+  <section id="tab-plan" class="hide">
+    <div id="taMe"></div>
     <div class="chips" id="evChips"></div>
     <div id="planBody"></div>
+  </section>
+
+  <!-- ============ BEAR ============ -->
+  <section id="tab-bear" class="hide">
+    <div class="card">
+      <h2>Bear Hunt</h2>
+      <p class="muted small" style="margin:0 0 10px"><b>14:00 UTC</b> = Trap 2 (left) · <b>19:00 UTC</b> = Trap 1 (right) · middle = players who can play both. One hunt per player every 2 days. Strongest rallies sit closest to the trap.</p>
+      <div id="bearMe"></div>
+    </div>
+    <div class="chips" id="bearChips"></div>
+    <div class="card" id="bearMapCard" style="padding:10px">
+      <div id="bearMap" class="bmap"></div>
+      <div class="mkey small" style="margin-top:8px">
+        <span><i class="bsw" style="background:#2f6fb5"></i>19:00</span><span><i class="bsw" style="background:#b8741f"></i>14:00</span>
+        <span><i class="bsw" style="background:#1a2233;border:2px dashed #c9a7ff"></i>Both (dashed)</span><span><i class="bsw" style="background:#4a86e8"></i>Banner</span><span>R1–R5 = ring from the trap</span>
+      </div>
+      <div id="bearSlot"></div>
+    </div>
+    <div id="bearLists"></div>
+    <details class="card" id="bearFormBox">
+      <summary style="cursor:pointer;font-weight:700">My session &amp; rally damage</summary>
+      <p class="muted small" style="margin:8px 0">Pick when you play. Add the damage of your rallies from the Bear Hunt battle reports (up to 5), e.g. <b>750M</b> or <b>1.2B</b>. You don't have to do it every hunt: add it once, then again when you get stronger. Your score = average of your 3 best rallies, over your last 3 entries.</p>
+      <label class="f">Governor</label><input id="bfName" type="search" autocomplete="off" placeholder="Your governor name…">
+      <div class="grid2"><div><label class="f">PIN (4 digits)</label><input id="bfPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></div>
+        <div><label class="f">True Gold (TG)</label><input id="bfTg" type="number" inputmode="numeric" min="0" max="12" placeholder="e.g. 6"></div></div>
+      <label class="f">When do you play?</label><div id="bfPref"></div>
+      <label class="f">Rally damage (optional)</label>
+      <div class="bdmg"><input id="bfD1" placeholder="1st"><input id="bfD2" placeholder="2nd"><input id="bfD3" placeholder="3rd"><input id="bfD4" placeholder="4th"><input id="bfD5" placeholder="5th"></div>
+      <button class="btn" id="bfSave">Save</button>
+    </details>
+    <div class="card" id="bearRank"></div>
   </section>
 
   <!-- ============ PREP ============ -->
@@ -217,12 +270,14 @@
   <section id="tab-admin" class="hide">
     <div id="loginCard" class="card">
       <h2>R4/R5 login</h2>
-      <p class="muted small" style="margin:0 0 10px">Choose who plays, pick the 2 Commanders and set our start sector.</p>
+      <p class="muted small" style="margin:0 0 10px">Manage players, the TA plan and the Bear Hunt layout.</p>
       <input id="admPass" type="password" placeholder="R4/R5 password" autocomplete="off">
       <button class="btn" id="loginBtn">Log in</button>
     </div>
 
     <div id="admPanel" class="hide">
+      <div class="seg subnav" id="admSecs"><button data-sec="ta" class="on">TA</button><button data-sec="bear">Bear</button><button data-sec="roster">Players</button><button data-sec="week">New week</button></div>
+      <div id="admSec-ta">
       <div class="chips" id="admChips"></div>
       <div id="admSector"></div>
       <details id="admWhoBox" class="card">
@@ -233,7 +288,16 @@
         <div id="admWhoList" class="list" style="max-height:420px"></div>
       </details>
       <div id="admPlan"></div>
+      <details class="card" id="reviewBox">
+        <summary style="cursor:pointer;font-weight:700">After battle</summary>
+        <div id="reviewForm"></div>
+        <div id="reviewStats"></div>
+      </details>
+      </div>
 
+      <div id="admSec-bear" class="hide"><div id="bearAdmin"></div></div>
+
+      <div id="admSec-roster" class="hide">
       <div class="card">
         <h2>Players</h2>
         <p class="muted small" style="margin:0 0 8px">Edit one player's events, or remove a player.</p>
@@ -267,16 +331,14 @@
         <div id="syncPreview"></div>
       </details>
 
-      <details class="card" id="reviewBox">
-        <summary style="cursor:pointer;font-weight:700">After battle</summary>
-        <div id="reviewForm"></div>
-        <div id="reviewStats"></div>
-      </details>
+      </div>
 
+      <div id="admSec-week" class="hide">
       <div class="card">
         <h2>New week</h2>
         <p class="muted small" style="margin:0">Clears all sign-ups and Commanders. Players stay.</p>
         <button class="btn danger" id="weekBtn">Start new week</button>
+      </div>
       </div>
       <button class="btn ghost" id="logoutBtn">Log out</button>
     </div>
@@ -439,6 +501,8 @@ var TA_TIMELINE = [
 ];
 if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MAP_VAL, MAP_EDGES:MAP_EDGES, MAP_ADJ:MAP_ADJ, TA_GROUPS:TA_GROUPS, mapResolve:mapResolve, SECTOR_U:SECTOR_U, SECTOR_L:SECTOR_L};
 
+var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3,"h":3,"t":"19:00"},{"n":2,"c":11,"r":11,"w":3,"h":3,"t":"14:00"}],"nodes":[{"n":"Stone","c":18,"r":5,"w":2,"h":2},{"n":"Wood","c":13,"r":21,"w":2,"h":2}],"banners":[{"c":16,"r":7},{"c":30,"r":9},{"c":10,"r":11},{"c":23,"r":11},{"c":10,"r":14},{"c":13,"r":14},{"c":20,"r":14},{"c":23,"r":14},{"c":30,"r":14},{"c":10,"r":21},{"c":16,"r":21},{"c":23,"r":21}],"slots":[{"id":1,"c":4,"r":7,"d1":14,"d2":5,"zone":"t2"},{"id":2,"c":6,"r":7,"d1":12,"d2":3,"zone":"t2"},{"id":3,"c":8,"r":7,"d1":10,"d2":2,"zone":"t2"},{"id":4,"c":10,"r":7,"d1":8,"d2":2,"zone":"t2"},{"id":5,"c":12,"r":7,"d1":6,"d2":2,"zone":"t2"},{"id":6,"c":14,"r":7,"d1":4,"d2":2,"zone":"both"},{"id":7,"c":18,"r":7,"d1":2,"d2":4,"zone":"both"},{"id":8,"c":20,"r":7,"d1":2,"d2":6,"zone":"t1"},{"id":9,"c":22,"r":7,"d1":2,"d2":8,"zone":"t1"},{"id":10,"c":24,"r":7,"d1":2,"d2":10,"zone":"t1"},{"id":11,"c":26,"r":7,"d1":3,"d2":12,"zone":"t1"},{"id":12,"c":28,"r":7,"d1":5,"d2":14,"zone":"t1"},{"id":13,"c":4,"r":9,"d1":14,"d2":5,"zone":"t2"},{"id":14,"c":6,"r":9,"d1":12,"d2":3,"zone":"t2"},{"id":15,"c":8,"r":9,"d1":10,"d2":1,"zone":"t2"},{"id":16,"c":10,"r":9,"d1":8,"d2":0,"zone":"t2"},{"id":17,"c":12,"r":9,"d1":6,"d2":0,"zone":"t2"},{"id":18,"c":14,"r":9,"d1":4,"d2":0,"zone":"both"},{"id":19,"c":16,"r":9,"d1":2,"d2":2,"zone":"both"},{"id":20,"c":18,"r":9,"d1":0,"d2":4,"zone":"both"},{"id":21,"c":20,"r":9,"d1":0,"d2":6,"zone":"t1"},{"id":22,"c":22,"r":9,"d1":0,"d2":8,"zone":"t1"},{"id":23,"c":24,"r":9,"d1":1,"d2":10,"zone":"t1"},{"id":24,"c":26,"r":9,"d1":3,"d2":12,"zone":"t1"},{"id":25,"c":28,"r":9,"d1":5,"d2":14,"zone":"t1"},{"id":26,"c":4,"r":11,"d1":14,"d2":5,"zone":"t2"},{"id":27,"c":6,"r":11,"d1":12,"d2":3,"zone":"t2"},{"id":28,"c":8,"r":11,"d1":10,"d2":1,"zone":"t2"},{"id":29,"c":14,"r":11,"d1":4,"d2":0,"zone":"both"},{"id":30,"c":16,"r":11,"d1":2,"d2":2,"zone":"both"},{"id":31,"c":18,"r":11,"d1":0,"d2":4,"zone":"both"},{"id":32,"c":24,"r":11,"d1":1,"d2":10,"zone":"t1"},{"id":33,"c":26,"r":11,"d1":3,"d2":12,"zone":"t1"},{"id":34,"c":28,"r":11,"d1":5,"d2":14,"zone":"t1"},{"id":35,"c":4,"r":13,"d1":14,"d2":5,"zone":"t2"},{"id":36,"c":6,"r":13,"d1":12,"d2":3,"zone":"t2"},{"id":37,"c":8,"r":13,"d1":10,"d2":1,"zone":"t2"},{"id":38,"c":14,"r":13,"d1":4,"d2":0,"zone":"both"},{"id":39,"c":16,"r":13,"d1":2,"d2":2,"zone":"both"},{"id":40,"c":18,"r":13,"d1":0,"d2":4,"zone":"both"},{"id":41,"c":24,"r":13,"d1":1,"d2":10,"zone":"t1"},{"id":42,"c":26,"r":13,"d1":3,"d2":12,"zone":"t1"},{"id":43,"c":28,"r":13,"d1":5,"d2":14,"zone":"t1"},{"id":44,"c":4,"r":15,"d1":14,"d2":5,"zone":"t2"},{"id":45,"c":6,"r":15,"d1":12,"d2":3,"zone":"t2"},{"id":46,"c":8,"r":15,"d1":10,"d2":1,"zone":"t2"},{"id":47,"c":10,"r":15,"d1":8,"d2":1,"zone":"t2"},{"id":48,"c":12,"r":15,"d1":6,"d2":1,"zone":"t2"},{"id":49,"c":14,"r":15,"d1":4,"d2":1,"zone":"both"},{"id":50,"c":16,"r":15,"d1":2,"d2":2,"zone":"both"},{"id":51,"c":18,"r":15,"d1":1,"d2":4,"zone":"both"},{"id":52,"c":20,"r":15,"d1":1,"d2":6,"zone":"t1"},{"id":53,"c":22,"r":15,"d1":1,"d2":8,"zone":"t1"},{"id":54,"c":24,"r":15,"d1":1,"d2":10,"zone":"t1"},{"id":55,"c":26,"r":15,"d1":3,"d2":12,"zone":"t1"},{"id":56,"c":28,"r":15,"d1":5,"d2":14,"zone":"t1"},{"id":57,"c":4,"r":17,"d1":14,"d2":5,"zone":"t2"},{"id":58,"c":6,"r":17,"d1":12,"d2":3,"zone":"t2"},{"id":59,"c":8,"r":17,"d1":10,"d2":3,"zone":"t2"},{"id":60,"c":10,"r":17,"d1":8,"d2":3,"zone":"t2"},{"id":61,"c":12,"r":17,"d1":6,"d2":3,"zone":"t2"},{"id":62,"c":14,"r":17,"d1":4,"d2":3,"zone":"both"},{"id":63,"c":16,"r":17,"d1":3,"d2":3,"zone":"both"},{"id":64,"c":18,"r":17,"d1":3,"d2":4,"zone":"both"},{"id":65,"c":20,"r":17,"d1":3,"d2":6,"zone":"t1"},{"id":66,"c":22,"r":17,"d1":3,"d2":8,"zone":"t1"},{"id":67,"c":24,"r":17,"d1":3,"d2":10,"zone":"t1"},{"id":68,"c":26,"r":17,"d1":3,"d2":12,"zone":"t1"},{"id":69,"c":28,"r":17,"d1":5,"d2":14,"zone":"t1"},{"id":70,"c":4,"r":19,"d1":14,"d2":5,"zone":"t2"},{"id":71,"c":6,"r":19,"d1":12,"d2":5,"zone":"t2"},{"id":72,"c":8,"r":19,"d1":10,"d2":5,"zone":"t2"},{"id":73,"c":10,"r":19,"d1":8,"d2":5,"zone":"t2"},{"id":74,"c":12,"r":19,"d1":6,"d2":5,"zone":"t2"},{"id":75,"c":14,"r":19,"d1":5,"d2":5,"zone":"both"},{"id":76,"c":16,"r":19,"d1":5,"d2":5,"zone":"both"},{"id":77,"c":18,"r":19,"d1":5,"d2":5,"zone":"both"},{"id":78,"c":20,"r":19,"d1":5,"d2":6,"zone":"t1"},{"id":79,"c":22,"r":19,"d1":5,"d2":8,"zone":"t1"},{"id":80,"c":24,"r":19,"d1":5,"d2":10,"zone":"t1"},{"id":81,"c":26,"r":19,"d1":5,"d2":12,"zone":"t1"},{"id":82,"c":28,"r":19,"d1":5,"d2":14,"zone":"t1"},{"id":83,"c":11,"r":21,"d1":7,"d2":7,"zone":"t2"}]};
+
 </script>
 <script>
 (function(){
@@ -496,6 +560,7 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
     if (!d || !d.ok) return;
     state.members = d.members || [];
     state.reviews = d.reviews || state.reviews || [];
+    state.bear = d.bear || state.bear || [];
     estimateMt(state.members);
     if (!d.cached){ try { localStorage.setItem('haz_cache', JSON.stringify({at: Date.now(), d: d})); } catch(e){} state.offlineAt = 0; showOffline(); }
     var sa = $('syncedAt'); if (sa){ var t = d.cached ? new Date(state.offlineAt || Date.now()) : new Date(); sa.textContent = (d.cached ? 'Saved ' : 'Synced ') + ('0'+t.getHours()).slice(-2) + ':' + ('0'+t.getMinutes()).slice(-2); }
@@ -526,15 +591,26 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
   function evLabel(ev){ return ev === 'viking' ? 'Vikings' : EVENTS.filter(function(e){ return e.k===ev; })[0].label; }
 
   /* ---------- tabs ---------- */
-  var tab = 'plan';
+  var tab = 'home', taSub = 'plan';
+  function setTab(t, sub){
+    tab = t; if (sub) taSub = sub;
+    showTab();
+    if (typeof writeUrl === 'function') writeUrl();
+    try { window.scrollTo(0, 0); } catch(e){}
+  }
   document.querySelectorAll('nav.tabs button').forEach(function(b){
-    b.addEventListener('click', function(){
-      tab = b.getAttribute('data-tab');
-      document.querySelectorAll('nav.tabs button').forEach(function(x){ x.classList.toggle('on', x===b); });
-      showTab(); refresh().catch(function(){});
-    });
+    b.addEventListener('click', function(){ setTab(b.getAttribute('data-tab')); refresh().catch(function(){}); });
   });
-  function showTab(){ ['plan','prep','admin'].forEach(function(t){ $('tab-'+t).classList.toggle('hide', t!==tab); }); }
+  document.querySelectorAll('#taSub button').forEach(function(b){
+    b.addEventListener('click', function(){ setTab('ta', b.getAttribute('data-sub')); });
+  });
+  function showTab(){
+    var vis = {home: tab === 'home', plan: tab === 'ta' && taSub === 'plan', prep: tab === 'ta' && taSub === 'prep', bear: tab === 'bear', admin: tab === 'admin'};
+    Object.keys(vis).forEach(function(k){ $('tab-'+k).classList.toggle('hide', !vis[k]); });
+    $('taSub').classList.toggle('hide', tab !== 'ta');
+    document.querySelectorAll('#taSub button').forEach(function(x){ x.classList.toggle('on', x.getAttribute('data-sub') === taSub); });
+    document.querySelectorAll('nav.tabs button').forEach(function(x){ x.classList.toggle('on', x.getAttribute('data-tab') === tab); });
+  }
 
   /* ---------- TA PLAN (automatic, max 30 incl. 2 Commanders) ---------- */
   // manual pins (Group column): CMD, L1M..L6M (Main), L1S..L6S (Supporter), SF, RT1, RT2, SUB. Empty = automatic.
@@ -1057,6 +1133,7 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
     box.appendChild(el('div',{cls:'who',style:'margin-top:10px'},[el('b',{text:m.name}), el('span',null,[
       el('button',{cls:'link',text:'Copy my link',onclick:function(){ copyText(meLink(m.name), 'Link copied ✓ Save it or pin it'); }}), ' · ',
       el('button',{cls:'link',text:'Clear',onclick:function(){ store('haz_find',null); $('findMe').value=''; clear(box); try { history.replaceState(null,'',location.pathname); } catch(e){} }}) ])]));
+    box.appendChild(bearHomeNode(m));
     var any = false;
     EVENTS.forEach(function(ev){
       if (m.s[ev.k] !== 'Yes') return; any = true;
@@ -1073,19 +1150,19 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
         c.appendChild(el('div',{cls:'order'},[ el('div',{cls:'ph',text:TA_PHASE_LABEL[n]+' · '+TA_PHASE_NAME[n]}),
           r.key === 'CMD' ? null : el('div',{cls:'rt',text:routeText(r.key, n, home)}), el('div',{cls:'small',text:orderText(r.key, n, home)}) ]));
       });
-      if (r.key !== 'CMD') c.appendChild(el('button',{cls:'link small',style:'margin-top:6px',text:'Show my route on the map',onclick:function(){ state.ev = ev.k; selectGroup(r.key); }}));
+      if (r.key !== 'CMD') c.appendChild(el('button',{cls:'link small',style:'margin-top:6px',text:'Show my route on the map',onclick:function(){ state.ev = ev.k; setTab('ta','plan'); selectGroup(r.key); }}));
       box.appendChild(c);
     });
     if (m.s.viking === 'Online' || m.s.viking === 'Offline'){
       any = true;
       box.appendChild(el('div',{cls:'card grp',style:'--c:var(--yes);margin:10px 0 0'},[el('div',{cls:'small muted',text:'Vikings'}), el('h3',{text:m.s.viking + (m.s.vtroops==='Send' ? ' · sends troops' : '')})]));
     }
-    if (!any) box.appendChild(el('div',{cls:'empty small',text:'Not in an event this week.'}));
+    if (!any) box.appendChild(el('div',{cls:'empty small',text:'Not in Tri-Alliance Clash this week.'}));
   }
   function renderFind(){
     var q = $('findMe').value;
     if (!q && load('haz_find')){ clear($('findList')); renderMyRoles(load('haz_find')); return; }
-    renderPicker($('findList'), q, function(m){ store('haz_find', m.name); $('findMe').value=''; clear($('findList')); renderMyRoles(m.name); });
+    renderPicker($('findList'), q, function(m){ store('haz_find', m.name); $('findMe').value=''; clear($('findList')); $('bfName').value = m.name; state.bfPref = null; renderAll(); });
   }
   $('findMe').addEventListener('input', function(){ store('haz_find', null); clear($('myRoles')); renderFind(); });
 
@@ -1392,8 +1469,353 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
     });
   }
 
+  /* ---------- HOME ---------- */
+  state.admSec = 'ta';
+  document.querySelectorAll('#admSecs button').forEach(function(b){
+    b.addEventListener('click', function(){ state.admSec = b.getAttribute('data-sec'); showAdmSec(); });
+  });
+  function showAdmSec(){
+    ['ta','bear','roster','week'].forEach(function(k){ $('admSec-'+k).classList.toggle('hide', k !== state.admSec); });
+    document.querySelectorAll('#admSecs button').forEach(function(x){ x.classList.toggle('on', x.getAttribute('data-sec') === state.admSec); });
+  }
+  showAdmSec();
+  function bearHomeNode(m){
+    var plan = bearPlan(), st = bearStats(m), id = plan.placed[m.name], sl = id ? slotById(id) : null, ses = plan.session[m.name];
+    var txt = sl ? 'Place #' + id + ' · Ring ' + sl.ring + ' · ' + ses + ':00 UTC · ' + (ses === '19' ? 'Trap 1' : 'Trap 2')
+      : (['14','19','Both'].indexOf(st.pref) < 0 ? 'Not signed up yet.' : 'No place yet.');
+    var mv = sl && st.row && st.row.placed && st.row.placed !== id ? ' · move from #' + st.row.placed : '';
+    return el('div',{cls:'card grp',style:'--c:#b8741f;margin:10px 0 0'},[
+      el('div',{cls:'small muted',text:'Bear Hunt'}), el('h3',{style:'margin:2px 0',text: txt + mv}),
+      el('button',{cls:'link small',text: sl ? 'Open Bear Hunt' : 'Sign up for Bear Hunt',onclick:function(){ setTab('bear'); if (!sl){ $('bearFormBox').open = true; setTimeout(function(){ $('bearFormBox').scrollIntoView({behavior:'smooth'}); }, 50); } }})
+    ]);
+  }
+  function renderHome(){
+    var box = $('homeEvents'); if (!box) return; clear(box);
+    var p14 = taPlan('ta14'), p19 = taPlan('ta19'), bp = bearPlan();
+    var c = el('div',{cls:'card'},[ el('h2',null,['Events']) ]);
+    var row = function(title, sub, btn, go){ return el('div',{cls:'hevt'},[ el('div',null,[ el('b',{text:title}), el('div',{cls:'small muted',text:sub}) ]), el('button',{cls:'btn ghost',style:'width:auto;margin:0;padding:8px 14px',text:btn,onclick:go}) ]); };
+    c.appendChild(row('Tri-Alliance Clash', 'Legion 1 14:00 UTC: ' + p14.fighting + '/30 · Legion 2 19:00 UTC: ' + p19.fighting + '/30', 'Open', function(){ setTab('ta','plan'); }));
+    c.appendChild(row('Bear Hunt', '14:00 UTC: ' + bp.cnt['14'] + ' players · 19:00 UTC: ' + bp.cnt['19'] + ' players', 'Open', function(){ setTab('bear'); }));
+    box.appendChild(c);
+    var me = load('haz_find');
+    if (me) box.appendChild(el('button',{cls:'btn ghost',text:'Copy my personal link',onclick:function(){ copyText(meLink(me), 'Link copied ✓ Save it or pin it'); }}));
+  }
+  function renderTaMe(){
+    var box = $('taMe'); if (!box) return; clear(box);
+    var me = load('haz_find'), m = me ? byName(me) : null;
+    if (!m){ box.appendChild(el('div',{cls:'note',style:'margin-bottom:10px'},['Pick your name on ', el('button',{cls:'link',text:'Home',onclick:function(){ setTab('home'); }}), ' to see your role and orders.'])); return; }
+    var bits = [];
+    EVENTS.forEach(function(ev){ var r = roleOf(ev.k, m.name); if (r) bits.push(ev.short + ': ' + (r.key === 'CMD' ? 'Commander' : r.key + (r.role ? ' ' + r.role : ''))); });
+    box.appendChild(el('div',{cls:'note',style:'margin-bottom:10px'},[ el('b',{text:m.name}), ' · ' + (bits.join(' · ') || 'not in TA this week') + ' · ', el('button',{cls:'link',text:'my orders',onclick:function(){ setTab('home'); }}) ]));
+  }
+
+  /* ---------- BEAR HUNT ---------- */
+  var BEAR_RING = {0:1, 1:2, 2:2, 3:3, 4:3, 5:4, 6:4, 7:5};
+  var BEAR_STALE_DAYS = 30;
+  state.bearView = 'all'; state.bearSel = 0;
+  BEAR_GRID.slots.forEach(function(sl){
+    sl.dist = sl.zone === 't1' ? sl.d1 : sl.zone === 't2' ? sl.d2 : Math.min(sl.d1, sl.d2);
+    sl.ring = BEAR_RING[sl.dist] || 5;
+  });
+  function parseDmg(v){
+    var t = String(v == null ? '' : v).trim().toUpperCase().replace(/\s/g,'').replace(',', '.');
+    if (!t) return 0;
+    var m = t.match(/^([0-9.]+)([KMB]?)$/); if (!m) return NaN;
+    var n = parseFloat(m[1]); if (isNaN(n)) return NaN;
+    if (m[2] === 'B') n *= 1e9; else if (m[2] === 'M') n *= 1e6; else if (m[2] === 'K') n *= 1e3; else if (n < 100000) n *= 1e6; // "750" = 750M
+    return Math.round(n);
+  }
+  function fmtDmg(n){ if (!n) return '–'; return n >= 1e9 ? (n/1e9).toFixed(2)+'B' : Math.round(n/1e6)+'M'; }
+  function bearRow(m){
+    var b = state.bear || [], i;
+    if (m.gid) for (i = 0; i < b.length; i++) if (b[i].gid && b[i].gid === m.gid) return b[i];
+    for (i = 0; i < b.length; i++) if (norm(b[i].name).trim() === norm(m.name).trim()) return b[i];
+    return null;
+  }
+  function daysAgo(d){ var t = Date.parse(String(d).slice(0,10)); return isNaN(t) ? 999 : Math.floor((Date.now() - t) / 864e5); }
+  // score = average over the last 3 entries of (average of the 3 best rallies in that entry)
+  function bearStats(m){
+    var r = bearRow(m), out = {row:r, pref: r ? r.pref : '', tg: r ? r.tg : 0, score: 0, entries: 0, rallies: 0, updated: r ? r.updated : '', est: false};
+    if (r && r.d && r.d.length){
+      var sums = [];
+      r.d.slice(0,3).forEach(function(e){
+        var v = String(e).split('|')[1] || ''; var a = v.split(',').map(Number).filter(function(x){ return x > 0; }).sort(function(x,y){ return y-x; });
+        if (!a.length) return; out.rallies += a.length; var top = a.slice(0,3); sums.push(top.reduce(function(x,y){ return x+y; },0) / top.length);
+        if (!out.updated) out.updated = String(e).split('|')[0];
+      });
+      if (sums.length){ out.entries = sums.length; out.score = sums.reduce(function(x,y){ return x+y; },0) / sums.length; }
+    }
+    out.stale = out.entries > 0 && daysAgo(out.updated) > BEAR_STALE_DAYS;
+    return out;
+  }
+  function bearAll(){
+    var list = state.members.map(function(m){ var s = bearStats(m); s.m = m; return s; });
+    // players without damage data: estimate from Mystic Trial, using our own alliance's damage / MT ratio
+    var ratios = list.filter(function(x){ return x.score > 0 && x.m.mtSort > 0; }).map(function(x){ return x.score / x.m.mtSort; }).sort(function(a,b){ return a-b; });
+    var ratio = ratios.length ? ratios[ratios.length >> 1] : 3e5;
+    list.forEach(function(x){ if (!x.score){ x.est = true; x.score = Math.round((x.m.mtSort || 0) * ratio) || Math.round((x.m.power || 0) / 2); } });
+    return list;
+  }
+  function bearPlan(){
+    var all = bearAll(), byId = {};
+    var playing = all.filter(function(x){ return ['14','19','Both'].indexOf(x.pref) >= 0; });
+    var slots = BEAR_GRID.slots, taken = {}, placed = {}, session = {};
+    // 1. pinned places
+    playing.forEach(function(x){ var p = x.row && x.row.pin; if (p && !taken[p]){ taken[p] = x; placed[x.m.name] = p; } });
+    // 2. Both players: choose the session that balances total damage (and headcount)
+    var sum = {'14':0, '19':0}, cnt = {'14':0, '19':0};
+    playing.forEach(function(x){ if (x.pref !== 'Both'){ sum[x.pref] += x.score; cnt[x.pref]++; } });
+    playing.filter(function(x){ return x.pref === 'Both'; }).sort(function(a,b){ return b.score-a.score; }).forEach(function(x){
+      var to = sum['14'] < sum['19'] || (sum['14'] === sum['19'] && cnt['14'] <= cnt['19']) ? '14' : '19';
+      session[x.m.name] = to; sum[to] += x.score; cnt[to]++;
+    });
+    playing.forEach(function(x){ if (x.pref !== 'Both') session[x.m.name] = x.pref; });
+    var free = function(zoneOk, key){ return slots.filter(function(sl){ return !taken[sl.id] && zoneOk(sl); }).sort(function(a,b){ return (a[key]-b[key]) || (a.id-b.id); }); };
+    var fill = function(people, zoneOk, key){
+      var left = [];
+      people.forEach(function(x){
+        if (placed[x.m.name]) return;
+        var f = free(zoneOk, key);
+        if (!f.length){ left.push(x); return; }
+        taken[f[0].id] = x; placed[x.m.name] = f[0].id;
+      });
+      return left;
+    };
+    var bySc = function(a,b){ return b.score-a.score; };
+    var both = playing.filter(function(x){ return x.pref === 'Both'; }).sort(bySc);
+    var p19 = playing.filter(function(x){ return x.pref === '19'; }).sort(bySc);
+    var p14 = playing.filter(function(x){ return x.pref === '14'; }).sort(bySc);
+    var bothLeft = fill(both, function(sl){ return sl.zone === 'both'; }, 'dist');
+    var l19 = fill(p19, function(sl){ return sl.zone === 't1'; }, 'd1');
+    var l14 = fill(p14, function(sl){ return sl.zone === 't2'; }, 'd2');
+    l19 = fill(l19, function(sl){ return sl.zone === 'both'; }, 'd1');
+    l14 = fill(l14, function(sl){ return sl.zone === 'both'; }, 'd2');
+    bothLeft = fill(bothLeft, function(){ return true; }, 'dist');
+    l19 = fill(l19, function(){ return true; }, 'd1');
+    l14 = fill(l14, function(){ return true; }, 'd2');
+    var unplaced = bothLeft.concat(l19, l14);
+    all.forEach(function(x){ byId[x.m.name] = x; });
+    return {all: all, playing: playing, taken: taken, placed: placed, session: session, unplaced: unplaced, sum: sum, cnt: cnt};
+  }
+  function slotById(id){ for (var i = 0; i < BEAR_GRID.slots.length; i++) if (BEAR_GRID.slots[i].id === id) return BEAR_GRID.slots[i]; return null; }
+  function bearMapSvg(plan, me){
+    var G = BEAR_GRID, C = 30, c0 = G.cols[0], r0 = G.rows[0], W = (G.cols[1]-c0+1)*C, H = (G.rows[1]-r0+2)*C;
+    var x = function(c){ return (c-c0)*C; }, y = function(r){ return (r-r0)*C; };
+    var esc = function(t){ return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;'); };
+    var out = ['<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" font-family="system-ui,sans-serif">'];
+    G.traps.forEach(function(t){ out.push('<rect x="'+x(t.c)+'" y="'+y(t.r)+'" width="'+t.w*C+'" height="'+t.h*C+'" rx="6" fill="#c0392b"/><text x="'+(x(t.c)+t.w*C/2)+'" y="'+(y(t.r)+t.h*C/2-4)+'" fill="#fff" font-size="15" font-weight="700" text-anchor="middle">Trap '+t.n+'</text><text x="'+(x(t.c)+t.w*C/2)+'" y="'+(y(t.r)+t.h*C/2+14)+'" fill="#fff" font-size="13" text-anchor="middle">'+t.t+' UTC</text>'); });
+    G.nodes.forEach(function(n){ out.push('<rect x="'+x(n.c)+'" y="'+y(n.r)+'" width="'+n.w*C+'" height="'+n.h*C+'" rx="5" fill="#6b5a3a"/><text x="'+(x(n.c)+n.w*C/2)+'" y="'+(y(n.r)+n.h*C/2+4)+'" fill="#f1dcae" font-size="12" text-anchor="middle">'+n.n+'</text>'); });
+    G.banners.forEach(function(b){ out.push('<rect x="'+(x(b.c)+3)+'" y="'+(y(b.r)+3)+'" width="'+(C-6)+'" height="'+(C-6)+'" rx="3" fill="#4a86e8"/><text x="'+(x(b.c)+C/2)+'" y="'+(y(b.r)+C/2+4)+'" fill="#fff" font-size="11" text-anchor="middle">X</text>'); });
+    G.slots.forEach(function(sl){
+      var p = plan.taken[sl.id], ses = p ? plan.session[p.m.name] : '';
+      var dim = p && state.bearView !== 'all' && ses !== state.bearView;
+      var fill = !p ? '#1a2233' : ses === '19' ? '#2f6fb5' : '#b8741f';
+      var stroke = p && p.pref === 'Both' ? '#c9a7ff' : '#33405a', dash = p && p.pref === 'Both' ? ' stroke-dasharray="5 3"' : '';
+      var isMe = p && me && p.m.name === me, sel = state.bearSel === sl.id;
+      if (isMe || sel){ stroke = '#f5b83d'; dash = ''; }
+      var nm = p ? p.m.name : 'free'; if (nm.length > 10) nm = nm.slice(0,9) + '…';
+      out.push('<g data-slot="'+sl.id+'" style="cursor:pointer" opacity="'+(dim?0.25:1)+'"><rect x="'+(x(sl.c)+2)+'" y="'+(y(sl.r)+2)+'" width="'+(2*C-4)+'" height="'+(2*C-4)+'" rx="7" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+(isMe||sel?3:1.5)+'"'+dash+'/>'+
+        '<text x="'+(x(sl.c)+6)+'" y="'+(y(sl.r)+14)+'" fill="#e9edf5" opacity=".75" font-size="10">'+sl.id+'</text>'+
+        '<text x="'+(x(sl.c)+2*C-6)+'" y="'+(y(sl.r)+14)+'" fill="#e9edf5" opacity=".75" font-size="10" text-anchor="end">R'+sl.ring+'</text>'+
+        '<text x="'+(x(sl.c)+C)+'" y="'+(y(sl.r)+C+5)+'" fill="'+(p?'#fff':'#5d6b85')+'" font-size="10.5" font-weight="'+(p?600:400)+'" text-anchor="middle">'+esc(nm)+'</text>'+
+        (p ? '<text x="'+(x(sl.c)+C)+'" y="'+(y(sl.r)+2*C-9)+'" fill="#fff" opacity=".8" font-size="9.5" text-anchor="middle">'+(p.est?'~':'')+fmtDmg(p.score)+(p.tg?' · TG'+p.tg:'')+'</text>' : '')+'</g>');
+    });
+    out.push('</svg>');
+    return out.join('');
+  }
+  function bearPrefLabel(v){ return v === '14' ? '14:00 UTC' : v === '19' ? '19:00 UTC' : v === 'Both' ? 'Both (14:00 or 19:00)' : v === 'No' ? 'Not playing' : 'Not set'; }
+  function renderBearMe(plan){
+    var box = $('bearMe'); clear(box);
+    var name = load('haz_find'), m = name ? byName(name) : null;
+    if (!m){ box.appendChild(el('div',{cls:'note'},['Pick your name on ', el('button',{cls:'link',text:'Home',onclick:function(){ setTab('home'); }}), ' to see your place.'])); return; }
+    var st = bearStats(m), slot = plan.placed[m.name], ses = plan.session[m.name], sl = slot ? slotById(slot) : null;
+    var row = st.row;
+    box.appendChild(el('div',{cls:'who',style:'margin-top:10px'},[el('b',{text:m.name}), el('button',{cls:'link',text:'Change',onclick:function(){ setTab('home'); }})]));
+    if (!sl){
+      box.appendChild(el('div',{cls:'note',style:'margin-top:8px',text: ['14','19','Both'].indexOf(st.pref) < 0 ? 'You are not signed up for Bear Hunt. Open "My session & rally damage" below and pick when you play.' : 'No free place for you yet. R4/R5 will place you.'}));
+    } else {
+      var trap = ses === '19' ? 'Trap 1 (right)' : 'Trap 2 (left)';
+      box.appendChild(el('div',{cls:'card',style:'margin:8px 0 0;background:var(--panel2)'},[
+        el('div',{style:'font-size:18px;font-weight:800',text:'Place #' + sl.id + ' · Ring ' + sl.ring}),
+        el('div',{cls:'small',style:'margin-top:4px',text:'Play at ' + (ses === '19' ? '19:00' : '14:00') + ' UTC · ' + trap + (st.pref === 'Both' ? ' · this cycle (you are "Both")' : '')}),
+        el('div',{cls:'small muted',style:'margin-top:4px',text:'Score ' + (st.est ? '~' : '') + fmtDmg(st.score) + (st.est ? ' (estimate: add your rally damage below)' : ' · ' + st.entries + ' entr' + (st.entries > 1 ? 'ies' : 'y') + ' · updated ' + st.updated) + (st.stale ? ' · old data, please update' : '')}),
+        row && row.placed && row.placed !== sl.id ? el('div',{cls:'ck warn',text:'Move your city: from place #' + row.placed + ' to place #' + sl.id + '.'}) : null,
+        el('button',{cls:'link small',style:'margin-top:6px',text:'Show on map',onclick:function(){ state.bearSel = sl.id; renderBear(); $('bearMapCard').scrollIntoView({behavior:'smooth'}); }})
+      ]));
+    }
+  }
+  function renderBearSlot(plan){
+    var box = $('bearSlot'); clear(box);
+    var id = state.bearSel; if (!id) return;
+    var sl = slotById(id), p = plan.taken[id]; if (!sl) return;
+    var c = el('div',{cls:'card',style:'margin:10px 0 0;background:var(--panel2)'},[
+      el('div',{cls:'who'},[ el('b',{text:'Place #' + id + ' · Ring ' + sl.ring + ' · ' + (sl.zone === 'both' ? 'middle' : sl.zone === 't1' ? 'Trap 1 side' : 'Trap 2 side')}), el('button',{cls:'link',text:'Close',onclick:function(){ state.bearSel = 0; renderBear(); }}) ]),
+      p ? el('div',{cls:'small',style:'margin-top:6px',text: p.m.name + ' · ' + bearPrefLabel(p.pref) + (p.pref === 'Both' ? ' → ' + plan.session[p.m.name] + ':00' : '') + ' · ' + (p.est?'~':'') + fmtDmg(p.score) + (p.tg ? ' · TG' + p.tg : '') + (p.row && p.row.pin === id ? ' · 📌 pinned' : '')}) : el('div',{cls:'small muted',style:'margin-top:6px',text:'Free place.'})
+    ]);
+    if (state.admPass !== null){
+      var sel = el('select',{cls:'pin'}); sel.appendChild(el('option',{value:'',text:'Pin a player here…'}));
+      plan.playing.slice().sort(function(a,b){ return a.m.name.localeCompare(b.m.name); }).forEach(function(x){ sel.appendChild(el('option',{value:x.m.name,text:x.m.name + ' (' + x.pref + ')'})); });
+      c.appendChild(el('div',{cls:'row',style:'margin-top:6px'},[ sel,
+        el('button',{cls:'link small',text:'Pin',onclick:function(){ if (!sel.value) return toast('Pick a player', true); run(admin('bearSet',{name:sel.value, slot:id}), sel.value + ' pinned to #' + id); }}),
+        p && p.row && p.row.pin === id ? el('button',{cls:'link small',text:'Unpin',onclick:function(){ run(admin('bearSet',{name:p.m.name, slot:0}), 'Unpinned'); }}) : null ]));
+    }
+    box.appendChild(c);
+  }
+  function renderBearLists(plan){
+    var box = $('bearLists'); clear(box);
+    ['19','14'].forEach(function(ses){
+      if (state.bearView !== 'all' && state.bearView !== ses) return;
+      var ppl = plan.playing.filter(function(x){ return plan.session[x.m.name] === ses; }).sort(function(a,b){ return b.score-a.score; });
+      var c = el('div',{cls:'card'},[ el('h3',null,[ ses + ':00 UTC · ' + (ses === '19' ? 'Trap 1' : 'Trap 2'), el('span',{cls:'muted small',text:' ' + ppl.length + ' players · avg ' + fmtDmg(ppl.length ? plan.sum[ses] / ppl.length : 0)}) ]) ]);
+      if (!ppl.length) c.appendChild(el('div',{cls:'empty small',text:'Nobody yet.'}));
+      var t = el('table',{cls:'btab'}); t.appendChild(el('tr',null,[el('th',{text:'#'}), el('th',{text:'Player'}), el('th',{text:'Ring'}), el('th',{cls:'n',text:'Rally avg'})]));
+      ppl.forEach(function(x){
+        var id = plan.placed[x.m.name], sl = id ? slotById(id) : null;
+        t.appendChild(el('tr',{cls: x.m.name === load('haz_find') ? 'me' : null},[ el('td',{text: id ? String(id) : '—'}), el('td',{text: x.m.name + (x.pref === 'Both' ? ' ⇄' : '') + (x.row && x.row.pin ? ' 📌' : '')}), el('td',{text: sl ? 'R' + sl.ring : '—'}), el('td',{cls:'n' + (x.stale ? ' stale' : ''), text:(x.est?'~':'') + fmtDmg(x.score)}) ]));
+      });
+      if (ppl.length) c.appendChild(t);
+      box.appendChild(c);
+    });
+  }
+  function renderBearRank(plan){
+    var box = $('bearRank'); clear(box);
+    var withData = plan.all.filter(function(x){ return !x.est; }).sort(function(a,b){ return b.score-a.score; });
+    box.appendChild(el('h2',null,['Rally damage rating']));
+    box.appendChild(el('p',{cls:'muted small',style:'margin:0 0 8px',text: withData.length + ' of ' + state.members.length + ' players have added damage. Average of the 3 best rallies, last 3 entries. Red = older than ' + BEAR_STALE_DAYS + ' days.'}));
+    if (!withData.length){ box.appendChild(el('div',{cls:'empty small',text:'No damage added yet. Until then places use an estimate from Mystic Trial (~).'})); return; }
+    var t = el('table',{cls:'btab'}); t.appendChild(el('tr',null,[el('th',{text:'#'}), el('th',{text:'Player'}), el('th',{text:'TG'}), el('th',{text:'Plays'}), el('th',{cls:'n',text:'Avg'}), el('th',{cls:'n',text:'Updated'})]));
+    withData.forEach(function(x, i){
+      var tr = el('tr',{cls: x.m.name === load('haz_find') ? 'me' : null},[ el('td',{text:String(i+1)}), el('td',{text:x.m.name}), el('td',{text: x.tg ? String(x.tg) : '–'}), el('td',{text: x.pref === 'Both' ? 'Both' : x.pref ? x.pref + ':00' : '–'}), el('td',{cls:'n',text:fmtDmg(x.score)}), el('td',{cls:'n' + (x.stale ? ' stale' : ''), text: String(x.updated).slice(5,10) || '–'}) ]);
+      if (state.admPass !== null){ tr.style.cursor = 'pointer'; tr.addEventListener('click', function(){ state.bearEdit = x.m.name; state.admSec = 'bear'; showAdmSec(); setTab('admin'); renderBear(); }); }
+      t.appendChild(tr);
+    });
+    box.appendChild(t);
+  }
+  function bearChecks(plan){
+    var out = [];
+    var noPref = state.members.filter(function(m){ var s = bearStats(m); return !s.pref; }).length;
+    out.push(['ok', '19:00: ' + plan.cnt['19'] + ' players, avg ' + fmtDmg(plan.cnt['19'] ? plan.sum['19'] / plan.cnt['19'] : 0) + ' · 14:00: ' + plan.cnt['14'] + ' players, avg ' + fmtDmg(plan.cnt['14'] ? plan.sum['14'] / plan.cnt['14'] : 0)]);
+    var diff = Math.abs(plan.cnt['19'] - plan.cnt['14']);
+    if (diff > 15) out.push(['warn', 'Sessions are uneven by ' + diff + ' players. Ask some players to switch to "Both".']);
+    if (plan.unplaced.length) out.push(['bad', 'No place for: ' + plan.unplaced.map(function(x){ return x.m.name; }).join(', ') + '. All ' + BEAR_GRID.slots.length + ' places are used.']);
+    var est = plan.playing.filter(function(x){ return x.est; }).map(function(x){ return x.m.name; });
+    if (est.length) out.push(['warn', est.length + ' players have no rally damage yet (placed by estimate ~): ' + est.slice(0,8).join(', ') + (est.length > 8 ? '…' : '')]);
+    var stale = plan.playing.filter(function(x){ return x.stale; }).map(function(x){ return x.m.name; });
+    if (stale.length) out.push(['warn', 'Old damage data (over ' + BEAR_STALE_DAYS + ' days): ' + stale.join(', ')]);
+    out.push(['warn', noPref + ' members have not said when they play.']);
+    return out;
+  }
+  function bearMoves(plan){
+    return plan.playing.filter(function(x){ var id = plan.placed[x.m.name]; return id && (!x.row || x.row.placed !== id); })
+      .map(function(x){ return {name: x.m.name, from: x.row && x.row.placed ? x.row.placed : 0, to: plan.placed[x.m.name]}; })
+      .sort(function(a,b){ return a.to - b.to; });
+  }
+  function bearDiscordText(plan){
+    var lines = ['[HAZ] Bear Hunt places (place # · ring)'];
+    ['19','14'].forEach(function(ses){
+      lines.push('', '— ' + ses + ':00 UTC · ' + (ses === '19' ? 'Trap 1 (right)' : 'Trap 2 (left)') + ' —');
+      plan.playing.filter(function(x){ return plan.session[x.m.name] === ses; }).map(function(x){ return {x:x, id:plan.placed[x.m.name]}; })
+        .sort(function(a,b){ return (a.id||999) - (b.id||999); })
+        .forEach(function(o){ var sl = o.id ? slotById(o.id) : null; lines.push((o.id ? '#' + o.id + ' R' + sl.ring : 'no place') + ' · ' + o.x.m.name + (o.x.pref === 'Both' ? ' (both)' : '')); });
+    });
+    var mv = bearMoves(plan);
+    if (mv.length){ lines.push('', 'MOVE YOUR CITY:'); mv.forEach(function(v){ lines.push(v.name + ': ' + (v.from ? '#' + v.from : 'new') + ' → #' + v.to); }); }
+    lines.push('', 'Your place: ' + location.origin + location.pathname + '?tab=bear');
+    return lines.join('\n');
+  }
+  function renderBearAdmin(plan){
+    var box = $('bearAdmin'); clear(box);
+    if (state.admPass === null) return;
+    var c = el('div',{cls:'card'},[ el('h2',null,['R4/R5 · Bear layout']) ]);
+    bearChecks(plan).forEach(function(x){ c.appendChild(el('div',{cls:'ck ' + x[0], text:(x[0]==='ok'?'✓ ':x[0]==='bad'?'✗ ':'• ') + x[1]})); });
+    var mv = bearMoves(plan);
+    c.appendChild(el('h3',{style:'margin:12px 0 4px',text:'Moves since the last published layout (' + mv.length + ')'}));
+    if (!mv.length) c.appendChild(el('div',{cls:'small muted',text:'Nobody needs to move.'}));
+    mv.slice(0,60).forEach(function(v){ c.appendChild(el('div',{cls:'small',style:'padding:3px 0;border-bottom:1px solid var(--line)',text: v.name + ': ' + (v.from ? '#' + v.from : 'new') + ' → #' + v.to})); });
+    c.appendChild(el('button',{cls:'btn',text:'Publish this layout',onclick:function(){
+      var placed = {}; plan.playing.forEach(function(x){ if (plan.placed[x.m.name]) placed[x.m.name] = plan.placed[x.m.name]; });
+      run(admin('bearPublish',{placed:placed}), 'Layout saved ✓ Moves are now counted from this layout');
+    }}));
+    c.appendChild(el('button',{cls:'btn ghost',text:'Copy places for Discord',onclick:function(){ copyText(bearDiscordText(plan), 'Copied ✓ Paste into Discord'); }}));
+    c.appendChild(el('button',{cls:'btn ghost',text:'Clear all pins',onclick:function(){ if (confirm('Remove all pinned places?')) run(admin('bearClearPins'), 'Pins cleared'); }}));
+    c.appendChild(el('p',{cls:'muted small',style:'margin:10px 0 0'},['To pin a player: open the ', el('button',{cls:'link',text:'Bear map',onclick:function(){ setTab('bear'); }}), ' and tap a place. Tap a name in the rating to edit that player here.']));
+    box.appendChild(c);
+    // edit one player
+    var pick = el('div',{cls:'card'},[ el('h3',{style:'margin:0 0 6px',text:'Edit a player'}) ]);
+    var inp = el('input',{type:'search',placeholder:'Find player…',autocomplete:'off'}), lst = el('div',{cls:'list'});
+    inp.addEventListener('input', function(){ renderPicker(lst, inp.value, function(m){ state.bearEdit = m.name; renderBear(); }); });
+    pick.appendChild(inp); pick.appendChild(lst);
+    var m = state.bearEdit ? byName(state.bearEdit) : null;
+    if (m){
+      var st = bearStats(m), e = {pref: st.pref, tg: st.tg || ''};
+      var ed = el('div',{style:'margin-top:10px'});
+      var draw = function(){
+        clear(ed);
+        ed.appendChild(el('div',{cls:'who'},[ el('b',{text:m.name}), el('button',{cls:'link',text:'Close',onclick:function(){ state.bearEdit = null; renderBear(); }}) ]));
+        ed.appendChild(el('div',{cls:'small muted',text:'Score ' + (st.est?'~':'') + fmtDmg(st.score) + (st.entries ? ' · ' + st.entries + ' entries · ' + st.updated : ' · no data')}));
+        ed.appendChild(el('div',{style:'margin-top:8px'},[ seg([{v:'14',t:'14:00',c:'mid'},{v:'19',t:'19:00',c:'yes'},{v:'Both',t:'Both',c:''},{v:'No',t:'No',c:'no'}], e.pref, function(v){ e.pref = v; draw(); }) ]));
+        var tg = el('input',{type:'number',min:'0',max:'12',value:String(e.tg),placeholder:'TG'}); tg.addEventListener('input', function(){ e.tg = tg.value; });
+        var ds = []; var dw = el('div',{cls:'bdmg',style:'margin-top:8px'}); for (var i = 0; i < 5; i++){ var d = el('input',{placeholder:'rally ' + (i+1)}); ds.push(d); dw.appendChild(d); }
+        ed.appendChild(el('label',{cls:'f',text:'True Gold'})); ed.appendChild(tg);
+        ed.appendChild(el('label',{cls:'f',text:'Add rally damage (optional)'})); ed.appendChild(dw);
+        ed.appendChild(el('button',{cls:'btn',text:'Save player',onclick:function(){
+          var dm = ds.map(function(x){ return parseDmg(x.value); });
+          if (dm.some(function(x){ return isNaN(x); })) return toast('Damage: use numbers like 750M or 1.2B', true);
+          run(admin('bearSet',{name:m.name, pref:e.pref, tg:e.tg, dmg:dm.filter(function(x){ return x > 0; })}), 'Saved ✓');
+        }}));
+        if (st.entries) ed.appendChild(el('button',{cls:'btn ghost',text:'Delete all damage data',onclick:function(){ if (confirm('Delete damage data of ' + m.name + '?')) run(admin('bearSet',{name:m.name, clearDmg:true}), 'Deleted'); }}));
+      };
+      draw(); pick.appendChild(ed);
+    }
+    box.appendChild(pick);
+  }
+  function renderBear(){
+    if (!$('tab-bear') || !window.BEAR_GRID) return;
+    var plan = bearPlan(), me = load('haz_find');
+    // chips
+    var ch = $('bearChips'); clear(ch);
+    [['all','Whole map'],['19','19:00 · Trap 1'],['14','14:00 · Trap 2']].forEach(function(o){
+      var n = o[0] === 'all' ? plan.playing.length : plan.cnt[o[0]];
+      ch.appendChild(el('button',{cls:'chip' + (state.bearView === o[0] ? ' on' : ''), onclick:function(){ state.bearView = o[0]; renderBear(); }},[o[1], el('span',{cls:'n',text:String(n)})]));
+    });
+    var mapBox = $('bearMap'), keep = mapBox.scrollLeft;
+    mapBox.innerHTML = bearMapSvg(plan, me);
+    if (!state.bearScrolled){ mapBox.scrollLeft = (mapBox.scrollWidth - mapBox.clientWidth) / 2; state.bearScrolled = true; } else mapBox.scrollLeft = keep;
+    renderBearSlot(plan); renderBearMe(plan); renderBearLists(plan); renderBearRank(plan); renderBearAdmin(plan);
+    // form defaults
+    if (!state.bfInit){ state.bfInit = true; if (me) $('bfName').value = me; }
+    var fm = byName($('bfName').value.trim());
+    if (!state.bfPref && fm) state.bfPref = bearStats(fm).pref || '';
+    var fp = $('bfPref'); clear(fp);
+    fp.appendChild(seg([{v:'14',t:'14:00',c:'mid'},{v:'19',t:'19:00',c:'yes'},{v:'Both',t:'Both',c:''},{v:'No',t:'No',c:'no'}], state.bfPref || '', function(v){ state.bfPref = v; renderBear(); }));
+    if (fm && !$('bfTg').value && bearStats(fm).tg) $('bfTg').value = bearStats(fm).tg;
+  }
+  $('bearMap').addEventListener('click', function(e){
+    var g = e.target.closest && e.target.closest('[data-slot]'); if (!g) return;
+    state.bearSel = Number(g.getAttribute('data-slot')); renderBear();
+  });
+  $('bfName').addEventListener('change', function(){ state.bfPref = null; renderBear(); });
+  $('bfSave').addEventListener('click', function(){
+    var b = this, name = $('bfName').value.trim(), m = byName(name) || state.members.filter(function(x){ return norm(x.name).trim() === norm(name).trim(); })[0];
+    if (!m) return toast('Player not found. Check your name.', true);
+    var pin = $('bfPin').value.trim(); if (!/^\d{4}$/.test(pin)) return toast('PIN must be 4 digits', true);
+    var dm = [1,2,3,4,5].map(function(i){ return parseDmg($('bfD'+i).value); });
+    if (dm.some(function(x){ return isNaN(x); })) return toast('Damage: use numbers like 750M or 1.2B', true);
+    dm = dm.filter(function(x){ return x > 0; });
+    var st = bearStats(m);
+    if (st.entries && dm.some(function(x){ return x > st.score * 5; }) && !confirm('One number is much bigger than your usual damage. Is it correct?')) return;
+    if (!state.bfPref) return toast('Pick when you play', true);
+    b.disabled = true;
+    apiPost({action:'bear', name:m.name, pin:pin, pref:state.bfPref, tg:$('bfTg').value, dmg:dm}).then(function(r){
+      b.disabled = false; if (!r.ok) throw new Error(r.error);
+      setData(r.data); store('haz_find', m.name);
+      [1,2,3,4,5].forEach(function(i){ $('bfD'+i).value = ''; }); $('bfPin').value = '';
+      renderAll(); toast(r.created ? 'Saved ✓ Your PIN is set — remember it' : 'Saved ✓');
+    }).catch(function(e){ b.disabled = false; toast(e.message || 'Error', true); });
+  });
+
   /* ---------- boot ---------- */
-  function renderAll(){ renderPlan(); renderAdmin(); renderFind(); }
+  function renderAll(){ renderPlan(); renderAdmin(); renderFind(); renderBear(); renderHome(); renderTaMe(); }
   renderPrep();
   if ('serviceWorker' in navigator && location.protocol === 'https:' && /github\.io$/.test(location.hostname)){
     try { navigator.serviceWorker.register('sw.js').catch(function(){}); } catch(e){}
@@ -1409,7 +1831,11 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
   var GROUP_KEYS = ['ALL','CMD','L1','L2','L3','L4','L5','L6','SF','RT1','RT2'];
   function readUrl(){
     var q; try { q = new URLSearchParams(location.search); } catch(e){ return false; }
-    var ev = q.get('ev'), g = (q.get('g') || '').toUpperCase();
+    var ev = q.get('ev'), g = (q.get('g') || '').toUpperCase(), tb = q.get('tab');
+    if (tb === 'plan' || tb === 'prep'){ tab = 'ta'; taSub = tb; }
+    else if (tb && ['home','ta','bear','admin'].indexOf(tb) >= 0) tab = tb;
+    else if (ev || g) tab = 'ta';
+    showTab();
     if (ev && ['ta14','ta19','viking'].indexOf(ev) >= 0) state.ev = ev;
     if (g && GROUP_KEYS.indexOf(g) >= 0 && g !== 'CMD') state.group = g;
     return !!(g && g !== 'ALL');
@@ -1417,8 +1843,9 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
   function writeUrl(){
     try {
       var q = new URLSearchParams(location.search);
-      if (state.ev && state.ev !== 'ta14') q.set('ev', state.ev); else q.delete('ev');
-      if (state.group && state.group !== 'ALL' && state.ev !== 'viking') q.set('g', state.group); else q.delete('g');
+      if (tab !== 'home') q.set('tab', tab === 'ta' && taSub === 'prep' ? 'prep' : tab); else q.delete('tab');
+      if (tab === 'ta' && state.ev && state.ev !== 'ta14') q.set('ev', state.ev); else q.delete('ev');
+      if (tab === 'ta' && state.group && state.group !== 'ALL' && state.ev !== 'viking') q.set('g', state.group); else q.delete('g');
       q.delete('v');
       var s = q.toString();
       history.replaceState(null, '', location.pathname + (s ? '?' + s : '') + location.hash);
@@ -1429,8 +1856,7 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
     if (!q) return;
     var key = norm(q).trim(), m = state.members.filter(function(x){ return norm(x.name).trim() === key; })[0];
     if (!m){ toast('Player "' + q + '" not found', true); return; }
-    store('haz_find', m.name); tab = 'plan';
-    document.querySelectorAll('nav.tabs button').forEach(function(x){ x.classList.toggle('on', x.getAttribute('data-tab')==='plan'); });
+    store('haz_find', m.name); tab = 'home';
     showTab(); renderFind();
     setTimeout(function(){ var b = $('myRoles'); if (b && b.scrollIntoView) b.scrollIntoView({behavior:'smooth', block:'start'}); }, 200);
   }
@@ -1442,7 +1868,7 @@ if (typeof module !== 'undefined') module.exports = {MAP_POS:MAP_POS, MAP_VAL:MA
     else if (state.admPass) admin('check').catch(function(){ state.admPass=null; sstore('haz_adm',null); renderAdmin(); });
     var toMap = readUrl();
     renderAll(); openMe();
-    if (toMap && tab === 'plan') setTimeout(function(){ var mc = $('mapCard'); if (mc && mc.scrollIntoView) mc.scrollIntoView({block:'start'}); }, 300);
+    if (toMap && tab === 'ta') setTimeout(function(){ var mc = $('mapCard'); if (mc && mc.scrollIntoView) mc.scrollIntoView({block:'start'}); }, 300);
   }).catch(function(e){
     var c = cached();
     if (c){ $('loading').classList.add('hide'); showTab(); useCache(c); openMe(); return; }
