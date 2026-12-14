@@ -4,66 +4,76 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HAZ · Server 745</title>
-<meta name="theme-color" content="#0e121b">
+<meta name="theme-color" content="#2B1D12">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@700;800&family=Alegreya+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
   :root{
-    --bg:#0e121b; --panel:#171d2a; --panel2:#1e2636; --line:#2a3447;
-    --text:#e9edf5; --muted:#8e9ab0; --gold:#e2b45a; --gold2:#f3cf86;
-    --yes:#3fb27f; --no:#d0605e; --blue:#5b9cf0; --r:14px;
+    --wood:#2B1D12; --wood2:#3A2818; --cream:#F2E4C2; --tan:#CDB98F;
+    --bg:#EADAB3; --panel:#F6EBD0; --panel2:#EFE0BC; --line:#C9AE7C; --edge:#8C6B43;
+    --text:#2A1C10; --muted:#5E4A33; --gold:#8A5F12; --gold2:#D9A93A;
+    --yes:#2F7A4F; --no:#A3322A; --blue:#1F4E86; --red:#A3322A; --plum:#6E4F8C; --r:14px;
+    --serif:'Alegreya SC',Georgia,serif;
   }
   *{box-sizing:border-box;min-width:0}
-  html,body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+  html,body{margin:0;background:var(--wood);color:var(--text);font:16px/1.45 'Alegreya Sans',system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+  h1,h2,h3{font-family:var(--serif);font-weight:800;letter-spacing:.01em}
+  a{color:var(--blue)}
+  :focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
   button,input,select{font:inherit;color:inherit}
   button{touch-action:manipulation}
-  .wrap{max-width:760px;margin:0 auto;padding:0 12px 90px}
-  header{padding:16px 0 8px;display:flex;align-items:center;gap:12px}
-  .crest{width:42px;height:42px;border-radius:12px;background:linear-gradient(140deg,var(--gold2),#a87a2c);display:grid;place-items:center;font-weight:800;color:#1a1306;font-size:14px;flex:none}
-  header h1{margin:0;font-size:19px}
-  header p{margin:2px 0 0;color:var(--muted);font-size:13px}
-  nav.tabs{position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0 10px;display:flex;gap:6px}
-  nav.tabs button{flex:1;padding:10px 6px;border-radius:12px;border:1px solid var(--line);background:var(--panel);font-weight:600;font-size:14px;cursor:pointer}
-  nav.tabs button.on{background:var(--gold);border-color:var(--gold);color:#1a1306}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin:10px 0}
-  .card h2{margin:0 0 4px;font-size:16px}
-  .card h3{margin:0 0 6px;font-size:15px;display:flex;justify-content:space-between;gap:8px}
+  .wrap{max-width:760px;margin:0 auto;padding:0 14px 110px;background:var(--bg);min-height:100vh;box-sizing:border-box}
+  header{margin:0 -14px 14px;padding:14px 16px 16px;display:flex;align-items:center;gap:10px;background:var(--wood);color:var(--cream);border-radius:0 0 22px 22px}
+  .crest{flex:none;display:block}
+  header h1{margin:0;font-size:21px;line-height:1.1;color:var(--cream)}
+  header p{margin:2px 0 0;color:var(--tan);font-size:13px}
+  .mechip{margin-left:auto;flex:none;display:flex;align-items:center;gap:6px;min-height:44px;max-width:44%;padding:0 12px;border-radius:22px;border:1px solid #6B5236;background:var(--wood2);color:var(--cream);font-weight:700;font-size:15px;cursor:pointer}
+  .mechip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:15;background:var(--wood);padding:8px max(10px,calc(50% - 370px)) calc(10px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;box-shadow:0 -4px 16px rgba(0,0,0,.25)}
+  nav.tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:56px;padding:4px;border-radius:12px;border:0;background:transparent;color:var(--tan);font-weight:700;font-size:13px;cursor:pointer}
+  nav.tabs button svg{width:22px;height:22px}
+  nav.tabs button.on{background:#4A3420;color:#F2C766}
+  .card{background:var(--panel);border:1.5px solid var(--edge);border-radius:var(--r);padding:14px;margin:10px 0;box-shadow:0 2px 0 #C9AE7C}
+  .card h2{margin:0 0 4px;font-size:20px;line-height:1.15}
+  .card h3{margin:0 0 6px;font-size:17px;display:flex;justify-content:space-between;gap:8px}
   .muted{color:var(--muted)} .small{font-size:13px}
   input:not([type]),input[type=search],input[type=text],input[type=password],input[type=number],select{width:100%;padding:12px;border-radius:11px;border:1px solid var(--line);background:var(--panel2);color:var(--text);outline:none;font-size:16px}
   input:focus,select:focus{border-color:var(--gold)}
   .list{margin-top:8px;max-height:320px;overflow:auto;border-radius:11px}
   .pick{display:flex;justify-content:space-between;align-items:center;width:100%;padding:11px 12px;border:0;border-bottom:1px solid var(--line);background:var(--panel2);text-align:left;cursor:pointer;gap:8px}
   .pick:last-child{border-bottom:0}
-  .tag{font-size:12px;padding:2px 7px;border-radius:999px;background:#26314a;color:var(--muted);white-space:nowrap}
+  .tag{font-size:12px;padding:2px 7px;border-radius:999px;background:#E3CFA2;color:var(--muted);white-space:nowrap}
   .row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
   .row:last-child{border-bottom:0}
   .lbl{font-weight:600}
   .seg{display:flex;background:var(--panel2);border:1px solid var(--line);border-radius:11px;padding:3px;gap:3px;flex:none}
   .seg button{border:0;background:transparent;padding:8px 12px;border-radius:8px;font-weight:600;font-size:14px;cursor:pointer;color:var(--muted)}
-  .seg button.on{background:var(--gold);color:#1a1306}
-  .seg button.on.yes{background:var(--yes);color:#06150e}
-  .seg button.on.no{background:var(--no);color:#1c0707}
-  .seg button.on.mid{background:var(--blue);color:#06101f}
+  .seg button.on{background:var(--text);color:var(--cream)}
+  .seg button.on.yes{background:var(--yes);color:#fff}
+  .seg button.on.no{background:var(--no);color:#fff}
+  .seg button.on.mid{background:var(--blue);color:#fff}
 .roster{display:flex;flex-direction:column;gap:6px}
   .rr{display:flex;gap:10px;padding:8px 10px;border-radius:10px;background:var(--panel2);border-left:4px solid var(--c)}
   .rk{flex:0 0 112px;display:flex;flex-direction:column;gap:3px}
   .rn{flex:1;display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13.5px;align-items:center}
   .rp i{font-style:normal;color:var(--muted);font-size:12px}
-  .rp.lead{color:var(--gold2);font-weight:700}
-    .synced{margin-left:auto;font-size:11px;color:var(--muted);white-space:nowrap}
-  .refresh{margin-left:6px;width:42px;height:42px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:20px;cursor:pointer;flex:none}
+  .rp.lead{color:var(--gold);font-weight:800}
+    .synced{font-size:11px;color:var(--tan);white-space:nowrap}
+  .refresh{width:44px;height:44px;border-radius:22px;border:1px solid #6B5236;background:var(--wood2);color:var(--cream);font-size:20px;cursor:pointer;flex:none}
   .refresh:disabled{opacity:.5}
   .rk .badge{align-self:flex-start}
-  input[type=date]{color-scheme:dark;background:#0f1522;color:var(--text);border:1px solid var(--line);border-radius:10px;padding:6px 8px}
-  textarea{width:100%;box-sizing:border-box;background:#0f1522;border:1px solid var(--line);border-radius:11px;color:var(--text);padding:10px;font:inherit;font-size:14px;resize:vertical}
+  input[type=date]{color-scheme:light;background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:6px 8px}
+  textarea{width:100%;box-sizing:border-box;background:var(--panel2);border:1px solid var(--line);border-radius:11px;color:var(--text);padding:10px;font:inherit;font-size:14px;resize:vertical}
   .chk{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
-  .chk label{display:flex;align-items:center;gap:5px;background:#1a2233;border:1px solid var(--line);border-radius:10px;padding:6px 9px;font-size:13px;cursor:pointer}
+  .chk label{display:flex;align-items:center;gap:5px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:6px 9px;font-size:13px;cursor:pointer}
   .chk input{width:auto;margin:0}
   .ck{padding:7px 10px;border-radius:10px;font-size:13.5px;margin:6px 0;border:1px solid var(--line)}
-  .ck.bad{background:#2c1617;border-color:#6b2c2c;color:#f3b9b7}
-  .ck.warn{background:#2a2414;border-color:#5a4a22;color:#f1dcae}
-  .ck.ok{background:#12261d;border-color:#245a40;color:#a9e3c6}
-  .offline{background:#2a2414;color:#f1dcae;border:1px solid #5a4a22;border-radius:11px;padding:8px 12px;font-size:13px;margin:8px 0}
-  select.pin{width:auto;flex:none;margin-left:6px;padding:4px 6px;font-size:12px;border-radius:8px;background:#0f1522;color:var(--text);border:1px solid var(--line)}
-  .bmap{overflow:auto;-webkit-overflow-scrolling:touch;border-radius:10px;background:#0d1320}
+  .ck.bad{background:#F3D6CF;border-color:#C9806F;color:#6E1D17}
+  .ck.warn{background:#F4E2B0;border-color:#C9A040;color:#5A3F0A}
+  .ck.ok{background:#D9EBDD;border-color:#7FB291;color:#1E4D31}
+  .offline{background:#F4E2B0;color:#5A3F0A;border:1px solid #C9A040;border-radius:11px;padding:8px 12px;font-size:13px;margin:8px 0}
+  select.pin{width:auto;flex:none;margin-left:6px;padding:4px 6px;font-size:12px;border-radius:8px;background:var(--panel2);color:var(--text);border:1px solid var(--line)}
+  .bmap{overflow:auto;-webkit-overflow-scrolling:touch;border-radius:10px;background:#E3CFA2}
   .bmap svg{display:block}
   .bsw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px}
   .bdmg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
@@ -71,38 +81,60 @@
   .btab{width:100%;border-collapse:collapse;font-size:13px}
   .btab td,.btab th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}
   .btab th{color:var(--muted);font-weight:600;font-size:12px}
-  .btab tr.me td{background:#2a2414}
+  .btab tr.me td{background:#F4E2B0}
   .btab td.n{text-align:right;white-space:nowrap}
-  .stale{color:#f3b9b7}
+  .stale{color:var(--no)}
   .subnav{display:flex;margin:0 0 10px}
   .subnav button{flex:1}
   .hevt{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
   .hevt:last-child{border-bottom:0}
-  .btn{display:block;width:100%;padding:13px;border-radius:12px;border:0;background:var(--gold);color:#1a1306;font-weight:700;font-size:15px;cursor:pointer;margin-top:12px}
-  .btn.ghost{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
-  .btn.danger{background:transparent;color:var(--no);border:1px solid var(--no)}
+  .btn{display:block;width:100%;min-height:48px;padding:12px;border-radius:12px;border:1.5px solid #163A66;background:var(--blue);color:#F6EBD0;font-weight:800;font-size:16px;cursor:pointer;margin-top:12px}
+  .btn.ghost{background:transparent;color:var(--text);border:1.5px solid var(--edge)}
+  .btn.danger{background:transparent;color:var(--no);border:1.5px solid var(--no)}
   .btn:disabled{opacity:.55}
   .btns{display:flex;gap:8px} .btns .btn{margin-top:8px}
   .who{display:flex;align-items:center;justify-content:space-between;gap:8px}
-  .link{background:none;border:0;color:var(--gold);cursor:pointer;padding:4px;font-weight:600}
+  .link{background:none;border:0;color:var(--blue);cursor:pointer;padding:4px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
   .chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 4px}
-  .chip{flex:none;padding:8px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel);font-weight:600;font-size:14px;cursor:pointer}
-  .chip.on{background:var(--text);color:var(--bg);border-color:var(--text)}
+  .chip{flex:none;min-height:40px;padding:8px 12px;border-radius:999px;border:1.5px solid #B99A6A;background:var(--panel);font-weight:700;font-size:14px;cursor:pointer}
+  .chip.on{background:var(--text);color:var(--cream);border-color:var(--text)}
   .chip .n{opacity:.65;font-weight:500;margin-left:4px}
   .grp{border-left:4px solid var(--c,var(--line))}
   .p{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:14px}
   .p:last-child{border-bottom:0}
   .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .stat{color:var(--muted);font-size:12.5px;white-space:nowrap;font-variant-numeric:tabular-nums}
-  .badge{display:inline-block;font-size:11px;font-weight:800;padding:2px 6px;border-radius:6px;color:#111;margin-right:6px;flex:none}
+  .badge{display:inline-block;font-size:11px;font-weight:800;padding:2px 6px;border-radius:6px;color:#111;margin-right:6px;flex:none;box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}
   .lane{padding:9px 0;border-bottom:1px solid var(--line)}
   .lane:last-child{border-bottom:0}
   .lanehead{display:flex;justify-content:space-between;gap:8px;margin-bottom:4px;align-items:center}
-  .toast{visibility:hidden;position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(120px);background:#f2f4f8;color:#111;padding:11px 16px;border-radius:12px;font-weight:600;max-width:92vw;box-shadow:0 8px 30px rgba(0,0,0,.45);transition:transform .25s;z-index:20}
+  .toast{visibility:hidden;position:fixed;left:50%;bottom:96px;transform:translateX(-50%) translateY(160px);background:var(--wood);color:var(--cream);padding:11px 16px;border-radius:12px;font-weight:600;max-width:92vw;box-shadow:0 8px 30px rgba(0,0,0,.45);transition:transform .25s;z-index:20}
   .toast.show{visibility:visible;transform:translateX(-50%) translateY(0)}
   .toast.err{background:var(--no);color:#fff}
-  .note{background:#2a2414;border:1px solid #5a4a22;color:#f1dcae;border-radius:11px;padding:10px 12px;font-size:13.5px;margin-top:10px}
+  .note{background:#F4E2B0;border:1px solid #C9A040;color:#4A3408;border-radius:11px;padding:10px 12px;font-size:13.5px;margin-top:10px}
   .hide{display:none!important}
+  .legions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:4px 0 6px}
+  .legion{min-height:56px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;background:var(--panel);color:var(--text);border:1.5px solid #B99A6A}
+  .legion b{font-family:var(--serif);font-size:18px;line-height:1}
+  .legion span{font-size:13px;font-weight:700}
+  .legion.on{background:var(--text);color:var(--cream);border:2px solid var(--gold2)}
+  .bses{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .legion.red{color:var(--red)} .legion.blue{color:var(--blue)}
+  .legion.red.on{background:var(--red);color:#F6EBD0} .legion.blue.on{background:var(--blue);color:#F6EBD0}
+  .seg button.on.c14{background:var(--red);color:#fff} .seg button.on.c19{background:var(--blue);color:#fff} .seg button.on.cboth{background:var(--plum);color:#fff}
+  .pagehead h1{margin:4px 0 0;font-size:30px;line-height:1.05}
+  .pagehead p{margin:2px 0 6px;color:var(--muted);font-size:15px}
+  .ocard{display:flex;gap:14px;align-items:center}
+  .seal{flex:none;width:78px;height:78px;border-radius:50%;border:3px solid var(--gold2);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#F6EBD0;background:var(--blue);text-align:center}
+  .seal small{font-size:11px;font-weight:800;letter-spacing:.04em}
+  .seal b{font-family:var(--serif);font-weight:800;font-size:32px;line-height:.95}
+  .seal.red{background:var(--red)} .seal.plum{background:var(--plum)} .seal.blank{background:#B99A6A}
+  .ocard h2{margin:0;font-size:21px}
+  .ocard .lead{margin:2px 0 0;font-size:16px;font-weight:800}
+  .ocard .lead.blue{color:var(--blue)} .ocard .lead.red{color:var(--red)}
+  .ocard p{margin:2px 0 0;font-size:14.5px;color:var(--muted)}
+  .todo{border-top:1.5px dashed #A88B5F;margin-top:14px;padding-top:10px}
+  .todo h2{margin:0 0 4px;font-size:19px}
   .empty{color:var(--muted);text-align:center;padding:14px 0}
   label.f{display:block;font-size:13px;color:var(--muted);margin:10px 0 4px}
   .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
@@ -114,9 +146,9 @@
   .tl b{display:block;font-size:13px}
   .tl .t{font-variant-numeric:tabular-nums;color:var(--gold);font-weight:700;font-size:12.5px}
   .tl .x{color:var(--muted);font-size:12px;line-height:1.3}
-  .tl .hot{border-color:#7a5a20;background:#2a2414}
+  .tl .hot{border-color:#C9A040;background:#F4E2B0}
   /* map */
-  .mapbox{position:relative;background:#0a0e16;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-top:10px}
+  .mapbox{position:relative;background:#E3CFA2;border:1.5px solid var(--edge);border-radius:12px;overflow:hidden;margin-top:10px}
   .mapbox svg{display:block;width:100%;height:auto}
   .route{fill:none;stroke-linecap:round;stroke-linejoin:round}
   .route.anim{stroke-dasharray:22 16;animation:march 1.1s linear infinite}
@@ -136,7 +168,7 @@
   ul.clean{margin:6px 0 0;padding-left:18px} ul.clean li{margin:4px 0}
   .ck{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--line);cursor:pointer}
   .ck:last-child{border-bottom:0}
-  .ck span.box{flex:none;width:20px;height:20px;border-radius:6px;border:1.5px solid var(--muted);display:grid;place-items:center;font-size:13px;font-weight:800;color:#06150e}
+  .ck span.box{flex:none;width:22px;height:22px;border-radius:6px;border:1.5px solid var(--muted);display:grid;place-items:center;font-size:13px;font-weight:800;color:#fff}
   .ck.on span.box{background:var(--yes);border-color:var(--yes)}
   .ck.on .txt{color:var(--muted)}
 </style>
@@ -144,21 +176,21 @@
 <body>
 <div class="wrap">
   <header>
-    <div class="crest">HAZ</div>
-    <div>
-      <h1>HAZ · Server 745</h1>
-      <p>Tri-Alliance Clash · Bear Hunt</p>
+    <svg class="crest" width="34" height="40" viewBox="0 0 34 40" aria-hidden="true"><path d="M17 1 L32 6 V19 C32 29 25 35 17 39 C9 35 2 29 2 19 V6 Z" fill="#1F4E86" stroke="#D9A93A" stroke-width="2"/><text x="17" y="24" text-anchor="middle" font-family="Alegreya SC, Georgia, serif" font-weight="800" font-size="11" fill="#F2E4C2">HAZ</text></svg>
+    <div style="min-width:0;flex:1">
+      <h1>HAZ</h1>
+      <p>Kingdom 745 <span id="syncedAt" class="synced"></span></p>
     </div>
-    <span id="syncedAt" class="synced"></span>
+    <button id="meChip" class="mechip" type="button"><span id="meChipName">Pick your name</span><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4 L6 8 L10 4" fill="none" stroke="#D9A93A" stroke-width="1.8" stroke-linecap="round"/></svg></button>
     <button id="refreshBtn" class="refresh" title="Refresh" aria-label="Refresh">↻</button>
   </header>
   <div id="offlineBar" class="offline hide"></div>
 
-  <nav class="tabs">
-    <button data-tab="home" class="on">Home</button>
-    <button data-tab="ta">TA</button>
-    <button data-tab="bear">Bear</button>
-    <button data-tab="admin">R4/R5</button>
+  <nav class="tabs" aria-label="Sections">
+    <button data-tab="home" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5z M9 9h7 M9 13h7 M9 17h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Orders</button>
+    <button data-tab="ta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 L14 10 M14 10 L17 4 L20 7 L14 10 M20 20 L10 10 M10 10 L7 4 L4 7 L10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>Clash</button>
+    <button data-tab="bear"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="6.5" cy="6.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17.5" cy="6.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Bear</button>
+    <button data-tab="admin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 L20 6 V12 C20 17 16 20 12 21 C8 20 4 17 4 12 V6 Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>R4/R5</button>
   </nav>
   <div id="taSub" class="seg subnav hide"><button data-sub="plan" class="on">Battle plan</button><button data-sub="prep">Prep</button></div>
 
@@ -167,35 +199,33 @@
 
   <!-- ============ PLAN ============ -->
   <section id="tab-home" class="hide">
-    <div class="card">
+    <div class="card" id="whoCard">
       <h2>Who are you?</h2>
       <p class="muted small" style="margin:0 0 10px">Type your name once. Then every tab shows your role and your place.</p>
       <input id="findMe" type="search" placeholder="Your governor name…" autocomplete="off">
       <div id="findList" class="list"></div>
-      <div id="myRoles"></div>
     </div>
+    <div id="ordersHead"></div>
+    <div id="myRoles"></div>
     <div id="homeEvents"></div>
   </section>
 
   <section id="tab-plan" class="hide">
-    <div id="taMe"></div>
     <div class="chips" id="evChips"></div>
+    <div id="taMe"></div>
     <div id="planBody"></div>
   </section>
 
   <!-- ============ BEAR ============ -->
   <section id="tab-bear" class="hide">
-    <div class="card">
-      <h2>Bear Hunt</h2>
-      <p class="muted small" style="margin:0 0 10px"><b>14:00 UTC</b> = Trap 2 (left) · <b>19:00 UTC</b> = Trap 1 (right) · middle = players who can play both. One hunt per player every 2 days. Strongest rallies sit closest to the trap.</p>
-      <div id="bearMe"></div>
-    </div>
-    <div class="chips" id="bearChips"></div>
+    <div class="pagehead"><h1>Bear Hunt</h1><p>One hunt every 2 days. Best rally scores sit closest to the trap.</p></div>
+    <div id="bearMe"></div>
+    <div id="bearChips"></div>
     <div class="card" id="bearMapCard" style="padding:10px">
       <div id="bearMap" class="bmap"></div>
       <div class="mkey small" style="margin-top:8px">
-        <span><i class="bsw" style="background:#2f6fb5"></i>19:00</span><span><i class="bsw" style="background:#b8741f"></i>14:00</span>
-        <span><i class="bsw" style="background:#1a2233;border:2px dashed #c9a7ff"></i>Both (dashed)</span><span><i class="bsw" style="background:#4a86e8"></i>Banner</span><span>R1–R5 = ring from the trap</span>
+        <span><i class="bsw" style="background:#C9806F"></i>Plays 14:00</span><span><i class="bsw" style="background:#7F9CC4"></i>Plays 19:00</span>
+        <span><i class="bsw" style="background:#8C6FA8"></i>Can play both</span><span><i class="bsw" style="background:#F6EBD0;border:1.5px dashed #A88B5F"></i>Free</span><span>Darker = closer to its trap. Drag to see the whole map.</span>
       </div>
       <div id="bearSlot"></div>
     </div>
@@ -277,6 +307,7 @@
     </div>
 
     <div id="admPanel" class="hide">
+      <div id="admToday"></div>
       <div class="seg subnav" id="admSecs"><button data-sec="ta" class="on">TA</button><button data-sec="bear">Bear</button><button data-sec="roster">Players</button><button data-sec="week">New week</button></div>
       <div id="admSec-ta">
       <div class="chips" id="admChips"></div>
@@ -802,20 +833,32 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
   }
 
   function renderPlan(){
-    renderChips($('evChips'), state.ev, function(k){ state.ev = k; state.group = 'ALL'; state.selNode = null; renderPlan(); }, true);
+    var lg0 = $('evChips'); clear(lg0); lg0.className = 'legions';
+    [['ta14','Legion 1, 14:00'],['ta19','Legion 2, 19:00']].forEach(function(x){
+      var pp = taPlan(x[0]);
+      lg0.appendChild(el('button',{cls:'legion'+(state.ev===x[0]?' on':''), onclick:function(){ state.ev = x[0]; state.group = 'ALL'; state.groupTouched = false; state.selNode = null; renderPlan(); renderTaMe(); }},[ el('b',{text:x[1]}), el('span',{text: pp.fighting + ' of 30 in the plan'}) ]));
+    });
     var body = $('planBody'); clear(body);
     writeUrl();
-    if (state.ev === 'viking'){ renderVikings(body); return; }
+    var vk = state.members.filter(function(m){ return m.s.viking==='Online'||m.s.viking==='Offline'; }).length;
+    if (state.ev === 'viking'){
+      body.appendChild(el('button',{cls:'link',text:'Back to Tri-Alliance Clash',onclick:function(){ state.ev = 'ta14'; renderPlan(); renderTaMe(); }}));
+      renderVikings(body); return;
+    }
     var ev = state.ev, p = taPlan(ev), home = sectorOf(ev);
+    var meName = load('haz_find'), myR = meName ? roleOf(ev, meName) : null;
+    if (state.group === 'ALL' && !state.groupTouched && myR && myR.key && myR.key !== 'CMD') state.group = myR.key;
 
-    body.appendChild(el('p',{cls:'muted small',style:'margin:6px 2px'},[
-      evLabel(ev) + ': ' + p.total + ' signed up · ' + p.fighting + '/30 fighting · our start: sector ' + home + ' · roles update automatically'
+    body.appendChild(el('p',{cls:'muted small',style:'margin:2px 2px 6px'},[
+      p.total + ' signed up, ' + p.fighting + ' in the plan. We start in sector ' + home + '. Roles update by themselves. ',
+      vk ? el('button',{cls:'link small',style:'padding:0',text:'Vikings: ' + vk,onclick:function(){ state.ev = 'viking'; renderPlan(); }}) : null
     ]));
 
-    // timeline
-    var tl = el('div',{cls:'tl'});
+    // timeline, folded
+    var tld = el('details',{cls:'card',style:'padding:10px 14px'},[ el('summary',{style:'cursor:pointer;font-weight:800',text:'Minute by minute'}) ]);
+    var tl = el('div',{cls:'tl',style:'margin-top:8px'});
     TA_TIMELINE.forEach(function(t){ tl.appendChild(el('div',{cls: /STOP|RESET/.test(t[1]) ? 'hot' : null},[el('span',{cls:'t',text:t[0]}), el('b',{text:t[1]}), el('span',{cls:'x',text:t[2].replace(/\bU(\d)/g, SECTOR_U[home]+'$1').replace(/\bL(\d)/g, SECTOR_L[home]+'$1')})])); });
-    body.appendChild(tl);
+    tld.appendChild(tl);
 
     // map card
     var mc = el('div',{cls:'card',id:'mapCard'});
@@ -825,7 +868,7 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     var pills = el('div',{cls:'chips',style:'margin-top:8px'});
     ['ALL','L1','L2','L3','L4','L5','L6','SF','RT1','RT2'].forEach(function(k){
       var on = state.group === k, c = k === 'ALL' ? '#e9edf5' : TA_GROUPS[k].color;
-      pills.appendChild(el('button',{cls:'chip'+(on?' on':''), style: on ? 'background:'+c+';border-color:'+c+';color:#111' : 'color:'+c, text: k === 'ALL' ? 'All' : k, onclick:function(){ state.group = k; state.selNode = null; renderPlan(); }}));
+      pills.appendChild(el('button',{cls:'chip'+(on?' on':''), style: k === 'ALL' ? (on ? 'background:#2A1C10;color:#F2E4C2;border-color:#2A1C10' : '') : 'background:'+c+';color:#111;border:'+(on?'3px solid #2A1C10':'1.5px solid rgba(0,0,0,.25)')+(on?'':';opacity:.8'), text: k === 'ALL' ? 'All groups' : k, onclick:function(){ state.group = k; state.groupTouched = true; state.selNode = null; renderPlan(); }}));
     });
     mc.appendChild(pills);
     var keys = state.group === 'ALL' ? ['L1','L2','L3','L4','L5','L6','SF','RT1','RT2'] : [state.group];
@@ -853,6 +896,7 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     if (state.group !== 'ALL') mc.appendChild(orderCard(ev, state.group, p, home));
     else mc.appendChild(el('p',{cls:'muted small',style:'margin:10px 2px 0',text:'Pick a group above to see its route and orders for each phase.'}));
     body.appendChild(mc);
+    body.appendChild(tld);
 
     // roster
     body.appendChild(rosterCard(p, ev, home));
@@ -868,7 +912,7 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     body.appendChild(el('button',{cls:'btn',text:'Copy full order for chat',onclick:function(){ copyText(fullOrder(ev), 'Full order copied'); }}));
   }
 
-  function selectGroup(k){ state.group = k; state.selNode = null; renderPlan(); var mc = $('mapCard'); if (mc) mc.scrollIntoView({behavior:'smooth', block:'start'}); }
+  function selectGroup(k){ state.group = k; state.groupTouched = true; state.selNode = null; renderPlan(); var mc = $('mapCard'); if (mc) mc.scrollIntoView({behavior:'smooth', block:'start'}); }
 
   function orderCard(ev, key, p, home){
     var g = TA_GROUPS[key], ms = membersOf(p, key);
@@ -1128,44 +1172,73 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     if (!hits.length){ listNode.appendChild(el('div',{cls:'empty small',text:'No player found. Ask R4/R5 to add you.'})); return; }
     hits.forEach(function(m){ listNode.appendChild(el('button',{cls:'pick', onclick:function(){ onPick(m); }},[ el('span',{cls:'nm',text:m.name}), el('span',{cls:'tag',text:m.rank + (m.mt? ' · MT '+m.mt : '')}) ])); });
   }
+  function sealCard(seal, sealCls, title, lead, leadCls, lines, linkText, go){
+    var body = el('div',{style:'min-width:0;flex:1'},[ el('h2',{text:title}), lead ? el('div',{cls:'lead '+(leadCls||''),text:lead}) : null ]);
+    lines.forEach(function(t){ if (t) body.appendChild(el('p',{text:t})); });
+    if (linkText) body.appendChild(el('button',{cls:'link',style:'padding:6px 0 0;font-size:15px',text:linkText,onclick:go}));
+    return el('article',{cls:'card ocard'},[ el('div',{cls:'seal '+sealCls},[ el('small',{text:seal[0]}), el('b',{text:seal[1]}) ]), body ]);
+  }
+  function bearRank(m){
+    var all = bearAll().filter(function(x){ return !x.est; }).sort(function(a,b){ return b.score-a.score; });
+    for (var i = 0; i < all.length; i++) if (all[i].m.name === m.name) return {pos:i+1, of:all.length};
+    return null;
+  }
+  function bearHomeNode(m){
+    var plan = bearPlan(), st = bearStats(m), id = plan.placed[m.name], sl = id ? slotById(id) : null, ses = plan.session[m.name];
+    var signed = ['14','19','Both'].indexOf(st.pref) >= 0;
+    var open = function(){ setTab('bear'); if (!sl){ $('bearFormBox').open = true; setTimeout(function(){ $('bearFormBox').scrollIntoView({behavior:'smooth'}); }, 50); } };
+    if (!sl) return sealCard(['PLACE','–'], 'blank', 'Bear Hunt', signed ? 'No place yet' : 'Not signed up yet', null,
+      [ signed ? 'R4/R5 publish the places before the hunt.' : 'Pick 14:00, 19:00 or both, and add your rally hits.' ], signed ? 'Open Bear Hunt' : 'Sign up for Bear Hunt', open);
+    var rk = bearRank(m), row = ['', 'First row', 'Second row', 'Third row', 'Fourth row', 'Outer row'][sl.ring] || 'Outer row';
+    var mv = st.row && st.row.placed && st.row.placed !== id ? 'Moved: you were on place ' + st.row.placed + '.' : null;
+    var score = st.entries ? 'Rally score ' + fmtDmg(st.score) + (rk ? ', ' + ordinal(rk.pos) + ' of ' + rk.of : '') + '.' : 'No rally hits yet: your place is a guess from Mystic Trial.';
+    return sealCard(['PLACE', String(id)], ses === '19' ? '' : 'red', 'Bear Hunt', (ses === '19' ? 'Trap 1 at 19:00' : 'Trap 2 at 14:00') + (st.pref === 'Both' ? ' (you said both)' : ''),
+      ses === '19' ? 'blue' : 'red', [ row + ' from the trap. ' + score, mv ], 'Show me on the map', function(){ state.bearView = 'all'; state.bearSel = id; setTab('bear'); });
+  }
+  function ordinal(n){ var s = ['th','st','nd','rd'], v = n % 100; return n + (s[(v-20)%10] || s[v] || s[0]); }
+  function firstSentence(t){ var m = String(t).match(/^.*?[.!?](\s|$)/); return m ? m[0].trim() : t; }
   function renderMyRoles(name){
     var box = $('myRoles'); clear(box);
+    var head = $('ordersHead'); clear(head);
     var m = byName(name); if (!m) return;
-    box.appendChild(el('div',{cls:'who',style:'margin-top:10px'},[el('b',{text:m.name}), el('span',null,[
-      el('button',{cls:'link',text:'Copy my link',onclick:function(){ copyText(meLink(m.name), 'Link copied ✓ Save it or pin it'); }}), ' · ',
-      el('button',{cls:'link',text:'Clear',onclick:function(){ store('haz_find',null); $('findMe').value=''; clear(box); try { history.replaceState(null,'',location.pathname); } catch(e){} }}) ])]));
-    box.appendChild(bearHomeNode(m));
+    var d = new Date();
+    head.appendChild(el('div',{cls:'pagehead'},[ el('h1',{text:'Your orders'}), el('p',{text: d.toLocaleDateString('en-GB',{weekday:'long', day:'numeric', month:'long', timeZone:'UTC'}) + '. Times in UTC.'}) ]));
+    head.appendChild(bearHomeNode(m));
     var any = false;
     EVENTS.forEach(function(ev){
       if (m.s[ev.k] !== 'Yes') return; any = true;
-      var r = roleOf(ev.k, m.name), home = sectorOf(ev.k);
-      var c = el('div',{cls:'card grp',style:'--c:'+(r && r.key ? TA_GROUPS[r.key].color : 'var(--line)')+';margin:10px 0 0'},[ el('div',{cls:'small muted',text:ev.label + ' · sector ' + home}) ]);
-      if (!r){ c.appendChild(el('h3',{text:'Signed up'})); box.appendChild(c); return; }
-      if (!r.key){ c.appendChild(el('h3',{text:r.role})); c.appendChild(el('div',{cls:'small',text: r.role === 'Substitute' ? 'Be online at the start. If a place is empty you play.' : 'No place this time. Watch chat in case someone drops out.'})); box.appendChild(c); return; }
+      var r = roleOf(ev.k, m.name), home = sectorOf(ev.k), leg = ev.k === 'ta14' ? 'Legion 1 at 14:00' : 'Legion 2 at 19:00';
+      var go = function(){ state.ev = ev.k; setTab('ta','plan'); if (r && r.key) selectGroup(r.key); };
+      if (!r){ head.appendChild(sealCard(['TA','–'], 'blank', 'Tri-Alliance Clash', leg, 'red', ['Signed up. Your role appears when the plan is ready.'], 'Open the plan', go)); return; }
+      if (!r.key){ head.appendChild(sealCard(['TA', r.role === 'Substitute' ? 'SUB' : 'RES'], 'blank', 'Tri-Alliance Clash', leg + ', ' + r.role, 'red',
+        [ r.role === 'Substitute' ? 'Be online at the start. If a place is empty you play.' : 'No place this time. Watch chat in case someone drops out.' ], 'Open the plan', go)); return; }
       var g = TA_GROUPS[r.key];
-      var gn = resolveText(g.name, home);
-      c.appendChild(el('h3',null,[ r.key === 'CMD' ? 'Commander' : (r.role === g.name ? gn : gn + ' · ' + r.role), null ]));
-      c.appendChild(el('div',{cls:'small muted',style:'margin-bottom:4px',text:resolveText(g.job, home)}));
-      if (r.mates && r.mates.length) c.appendChild(el('div',{cls:'small muted',text:(r.mateLabel||'With you') + ': ' + r.mates.map(function(x){ return x.name; }).join(', ')}));
-      [2,3,4].forEach(function(n){
-        c.appendChild(el('div',{cls:'order'},[ el('div',{cls:'ph',text:TA_PHASE_LABEL[n]+' · '+TA_PHASE_NAME[n]}),
-          r.key === 'CMD' ? null : el('div',{cls:'rt',text:routeText(r.key, n, home)}), el('div',{cls:'small',text:orderText(r.key, n, home)}) ]));
-      });
-      if (r.key !== 'CMD') c.appendChild(el('button',{cls:'link small',style:'margin-top:6px',text:'Show my route on the map',onclick:function(){ state.ev = ev.k; setTab('ta','plan'); selectGroup(r.key); }}));
-      box.appendChild(c);
+      var role = r.key === 'CMD' ? 'Commander' : (r.role === 'Main Player' ? 'Main' : r.role === 'Supporter' ? 'Supporter' : '');
+      var mates = r.mates && r.mates.length ? (r.mateLabel || 'With you') + ': ' + r.mates.map(function(x){ return x.name; }).join(', ') + '.' : null;
+      head.appendChild(sealCard(['GROUP', g.short], 'red', 'Tri-Alliance Clash', leg + (role ? ', ' + g.short + ' ' + role : ''), 'red',
+        [ firstSentence(resolveText(g.job, home)), mates ], r.key === 'CMD' ? 'Open the plan' : 'Open my route', go));
     });
     if (m.s.viking === 'Online' || m.s.viking === 'Offline'){
       any = true;
-      box.appendChild(el('div',{cls:'card grp',style:'--c:var(--yes);margin:10px 0 0'},[el('div',{cls:'small muted',text:'Vikings'}), el('h3',{text:m.s.viking + (m.s.vtroops==='Send' ? ' · sends troops' : '')})]));
+      head.appendChild(sealCard(['VIKINGS', m.s.viking === 'Online' ? 'ON' : 'OFF'], 'plum', 'Vikings', m.s.viking + (m.s.vtroops === 'Send' ? ', sends troops' : ''), null, [], null));
     }
-    if (!any) box.appendChild(el('div',{cls:'empty small',text:'Not in Tri-Alliance Clash this week.'}));
+    // still to do
+    var todo = el('section',{cls:'todo'},[ el('h2',{text:'Still to do'}) ]), n = 0;
+    var st = bearStats(m);
+    if (!st.entries || st.stale){ n++; todo.appendChild(el('button',{cls:'btn ghost',style:'margin-top:6px;text-align:left',text: st.stale ? 'Update your rally hits: the last ones are over a month old' : 'Add your rally hits from the last Bear Hunt',onclick:function(){ setTab('bear'); $('bearFormBox').open = true; setTimeout(function(){ $('bearFormBox').scrollIntoView({behavior:'smooth'}); }, 50); }})); }
+    if (!any){ n++; todo.appendChild(el('p',{cls:'small muted',style:'margin:4px 0',text:'You are not in Tri-Alliance Clash this week. Ask R4/R5 if you want to play.'})); }
+    if (n) head.appendChild(todo);
+    box.appendChild(el('div',{cls:'who',style:'margin-top:4px'},[ el('span',{cls:'small muted',text:'Not you? Tap your name at the top.'}),
+      el('button',{cls:'link small',text:'Copy my link',onclick:function(){ copyText(meLink(m.name), 'Link copied ✓ Save it or pin it'); }}) ]));
   }
   function renderFind(){
-    var q = $('findMe').value;
-    if (!q && load('haz_find')){ clear($('findList')); renderMyRoles(load('haz_find')); return; }
-    renderPicker($('findList'), q, function(m){ store('haz_find', m.name); $('findMe').value=''; clear($('findList')); $('bfName').value = m.name; state.bfPref = null; renderAll(); });
+    var q = $('findMe').value, me = load('haz_find');
+    $('whoCard').classList.toggle('hide', !!me && !state.pickMe && !q);
+    if (!q && me){ clear($('findList')); renderMyRoles(me); return; }
+    if (!me) clear($('ordersHead'));
+    renderPicker($('findList'), q, function(m){ store('haz_find', m.name); state.pickMe = false; $('findMe').value=''; clear($('findList')); $('bfName').value = m.name; state.bfPref = null; renderAll(); });
   }
-  $('findMe').addEventListener('input', function(){ store('haz_find', null); clear($('myRoles')); renderFind(); });
+  $('findMe').addEventListener('input', function(){ clear($('myRoles')); renderFind(); });
 
   /* ---------- PREP ---------- */
   var PREP = ['3 squads set: 1 whale + 2 utility, no Diana or blue heroes', 'Working buffs on: pet, position, territory, outpost, city combat',
@@ -1220,11 +1293,27 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     return line;
   }
 
+  function renderAdmToday(){
+    var box = $('admToday'); clear(box);
+    var p14 = taPlan('ta14'), p19 = taPlan('ta19'), bp = bearPlan();
+    var withDmg = bearAll().filter(function(x){ return !x.est; }).length, free = BEAR_GRID.slots.length - Object.keys(bp.taken).length;
+    var moves = bearMoves(bp).length, noPin = state.members.filter(function(m){ return !m.hasPin; }).length;
+    var go = function(sec){ return function(){ state.admSec = sec; showAdmSec(); $('admSecs').scrollIntoView({behavior:'smooth'}); }; };
+    var row = function(title, txt, btn, fn, warn){ return el('div',{cls:'hevt'},[ el('div',null,[ el('b',{style:'font-size:16px',text:title}), el('div',{cls:'small',style:'color:'+(warn?'var(--no)':'var(--muted)'),text:txt}) ]),
+      el('button',{cls:'btn ghost',style:'width:auto;min-height:44px;margin:0;padding:8px 14px;flex:none',text:btn,onclick:fn}) ]); };
+    box.appendChild(el('div',{cls:'card'},[ el('h2',{text:'What needs you today'}),
+      row('Tri-Alliance Clash', 'Legion 1: ' + p14.fighting + ' of 30. Legion 2: ' + p19.fighting + ' of 30.', 'Groups', go('ta')),
+      row('Bear Hunt', withDmg + ' of ' + state.members.length + ' have rally hits. ' + free + ' places free.' + (moves ? ' ' + moves + ' moves not published yet.' : ''), 'Layout', go('bear'), moves > 0),
+      row('Players', state.members.length + ' members. ' + (noPin ? noPin + ' have no PIN yet.' : 'Everyone has a PIN.'), 'Players', go('roster')),
+      row('New week', 'Clears sign-ups and groups. Players, PINs and Bear scores stay.', 'Open', go('week'))
+    ]));
+  }
   function renderAdmin(){
     var on = state.admPass !== null;
     $('loginCard').classList.toggle('hide', on);
     $('admPanel').classList.toggle('hide', !on);
     if (!on) return;
+    renderAdmToday();
     renderChips($('admChips'), state.admEv, function(k){ state.admEv = k; renderAdmin(); }, true);
     var ev = state.admEv;
     // sector
@@ -1480,35 +1569,28 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     document.querySelectorAll('#admSecs button').forEach(function(x){ x.classList.toggle('on', x.getAttribute('data-sec') === state.admSec); });
   }
   showAdmSec();
-  function bearHomeNode(m){
-    var plan = bearPlan(), st = bearStats(m), id = plan.placed[m.name], sl = id ? slotById(id) : null, ses = plan.session[m.name];
-    var txt = sl ? 'Place #' + id + ' · Ring ' + sl.ring + ' · ' + ses + ':00 UTC · ' + (ses === '19' ? 'Trap 1' : 'Trap 2')
-      : (['14','19','Both'].indexOf(st.pref) < 0 ? 'Not signed up yet.' : 'No place yet.');
-    var mv = sl && st.row && st.row.placed && st.row.placed !== id ? ' · move from #' + st.row.placed : '';
-    return el('div',{cls:'card grp',style:'--c:#b8741f;margin:10px 0 0'},[
-      el('div',{cls:'small muted',text:'Bear Hunt'}), el('h3',{style:'margin:2px 0',text: txt + mv}),
-      el('button',{cls:'link small',text: sl ? 'Open Bear Hunt' : 'Sign up for Bear Hunt',onclick:function(){ setTab('bear'); if (!sl){ $('bearFormBox').open = true; setTimeout(function(){ $('bearFormBox').scrollIntoView({behavior:'smooth'}); }, 50); } }})
-    ]);
-  }
   function renderHome(){
     var box = $('homeEvents'); if (!box) return; clear(box);
     var p14 = taPlan('ta14'), p19 = taPlan('ta19'), bp = bearPlan();
-    var c = el('div',{cls:'card'},[ el('h2',null,['Events']) ]);
-    var row = function(title, sub, btn, go){ return el('div',{cls:'hevt'},[ el('div',null,[ el('b',{text:title}), el('div',{cls:'small muted',text:sub}) ]), el('button',{cls:'btn ghost',style:'width:auto;margin:0;padding:8px 14px',text:btn,onclick:go}) ]); };
-    c.appendChild(row('Tri-Alliance Clash', 'Legion 1 14:00 UTC: ' + p14.fighting + '/30 · Legion 2 19:00 UTC: ' + p19.fighting + '/30', 'Open', function(){ setTab('ta','plan'); }));
-    c.appendChild(row('Bear Hunt', '14:00 UTC: ' + bp.cnt['14'] + ' players · 19:00 UTC: ' + bp.cnt['19'] + ' players', 'Open', function(){ setTab('bear'); }));
+    var c = el('div',{cls:'card'},[ el('h2',{text:'This week in HAZ'}) ]);
+    var row = function(title, sub, btn, go){ return el('div',{cls:'hevt'},[ el('div',null,[ el('b',{style:'font-size:16px',text:title}), el('div',{cls:'small muted',text:sub}) ]), el('button',{cls:'btn ghost',style:'width:auto;min-height:44px;margin:0;padding:8px 14px',text:btn,onclick:go}) ]); };
+    c.appendChild(row('Tri-Alliance Clash', 'Legion 1 at 14:00: ' + p14.fighting + ' of 30. Legion 2 at 19:00: ' + p19.fighting + ' of 30.', 'Open', function(){ setTab('ta','plan'); }));
+    c.appendChild(row('Bear Hunt', '14:00: ' + bp.cnt['14'] + ' players. 19:00: ' + bp.cnt['19'] + ' players.', 'Open', function(){ setTab('bear'); }));
     box.appendChild(c);
-    var me = load('haz_find');
-    if (me) box.appendChild(el('button',{cls:'btn ghost',text:'Copy my personal link',onclick:function(){ copyText(meLink(me), 'Link copied ✓ Save it or pin it'); }}));
   }
   function renderTaMe(){
     var box = $('taMe'); if (!box) return; clear(box);
     var me = load('haz_find'), m = me ? byName(me) : null;
-    if (!m){ box.appendChild(el('div',{cls:'note',style:'margin-bottom:10px'},['Pick your name on ', el('button',{cls:'link',text:'Home',onclick:function(){ setTab('home'); }}), ' to see your role and orders.'])); return; }
-    var bits = [];
-    EVENTS.forEach(function(ev){ var r = roleOf(ev.k, m.name); if (r) bits.push(ev.short + ': ' + (r.key === 'CMD' ? 'Commander' : r.key + (r.role ? ' ' + r.role : ''))); });
-    box.appendChild(el('div',{cls:'note',style:'margin-bottom:10px'},[ el('b',{text:m.name}), ' · ' + (bits.join(' · ') || 'not in TA this week') + ' · ', el('button',{cls:'link',text:'my orders',onclick:function(){ setTab('home'); }}) ]));
+    if (!m){ box.appendChild(el('div',{cls:'note',style:'margin-bottom:10px'},['Tap ', el('b',{text:'Pick your name'}), ' at the top to see your group and orders.'])); return; }
+    if (state.ev === 'viking') return;
+    var ev = state.ev, r = roleOf(ev, m.name), home = sectorOf(ev);
+    if (!r){ box.appendChild(el('div',{cls:'note',style:'margin-bottom:10px',text: m.s[ev] === 'Yes' ? 'You are signed up. Your group appears when the plan is ready.' : 'You are not in this legion. Check the other one.'})); return; }
+    if (!r.key){ box.appendChild(sealCard(['TA', r.role === 'Substitute' ? 'SUB' : 'RES'], 'blank', r.role, null, null, [ r.role === 'Substitute' ? 'Be online at the start. If a place is empty you play.' : 'No place this time. Watch chat in case someone drops out.' ], null)); return; }
+    var g = TA_GROUPS[r.key];
+    var title = r.key === 'CMD' ? 'Commander' : (resolveText(g.name, home).split(' · ')[0] + (r.role === 'Main Player' ? ', Main' : r.role === 'Supporter' ? ', Supporter' : ''));
+    box.appendChild(sealCard(['YOU', g.short], 'red', title, null, null, [ resolveText(g.job, home) ], null));
   }
+
 
   /* ---------- BEAR HUNT ---------- */
   var BEAR_RING = {0:1, 1:2, 2:2, 3:3, 4:3, 5:4, 6:4, 7:5};
@@ -1606,23 +1688,29 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     var G = BEAR_GRID, C = 30, c0 = G.cols[0], r0 = G.rows[0], W = (G.cols[1]-c0+1)*C, H = (G.rows[1]-r0+2)*C;
     var x = function(c){ return (c-c0)*C; }, y = function(r){ return (r-r0)*C; };
     var esc = function(t){ return String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;'); };
-    var out = ['<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" font-family="system-ui,sans-serif">'];
-    G.traps.forEach(function(t){ out.push('<rect x="'+x(t.c)+'" y="'+y(t.r)+'" width="'+t.w*C+'" height="'+t.h*C+'" rx="6" fill="#c0392b"/><text x="'+(x(t.c)+t.w*C/2)+'" y="'+(y(t.r)+t.h*C/2-4)+'" fill="#fff" font-size="15" font-weight="700" text-anchor="middle">Trap '+t.n+'</text><text x="'+(x(t.c)+t.w*C/2)+'" y="'+(y(t.r)+t.h*C/2+14)+'" fill="#fff" font-size="13" text-anchor="middle">'+t.t+' UTC</text>'); });
-    G.nodes.forEach(function(n){ out.push('<rect x="'+x(n.c)+'" y="'+y(n.r)+'" width="'+n.w*C+'" height="'+n.h*C+'" rx="5" fill="#6b5a3a"/><text x="'+(x(n.c)+n.w*C/2)+'" y="'+(y(n.r)+n.h*C/2+4)+'" fill="#f1dcae" font-size="12" text-anchor="middle">'+n.n+'</text>'); });
-    G.banners.forEach(function(b){ out.push('<rect x="'+(x(b.c)+3)+'" y="'+(y(b.r)+3)+'" width="'+(C-6)+'" height="'+(C-6)+'" rx="3" fill="#4a86e8"/><text x="'+(x(b.c)+C/2)+'" y="'+(y(b.r)+C/2+4)+'" fill="#fff" font-size="11" text-anchor="middle">X</text>'); });
+    var SH = { '14':['#9E4A37','#C9806F','#DBA595','#E8C5B9'], '19':['#3F6699','#7F9CC4','#A7BBD8','#C9D5E7'], both:['#5E4180','#8C6FA8','#B3A0C6','#D6CBE3'] };
+    var lvl = function(d){ return d <= 1 ? 0 : d <= 3 ? 1 : d <= 6 ? 2 : 3; };
+    var out = ['<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'" font-family="Alegreya Sans,system-ui,sans-serif">',
+      '<defs><pattern id="bh" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#EADAB3"/><rect width="3" height="6" fill="#CDB58A"/></pattern></defs>',
+      '<rect width="'+W+'" height="'+H+'" fill="#E3CFA2"/>'];
+    G.traps.forEach(function(t){ var dim = state.bearView !== 'all' && state.bearView !== (t.n === 1 ? '19' : '14');
+      out.push('<g opacity="'+(dim?0.35:1)+'"><rect x="'+(x(t.c)+2)+'" y="'+(y(t.r)+2)+'" width="'+(t.w*C-4)+'" height="'+(t.h*C-4)+'" rx="9" fill="'+(t.n === 1 ? '#163A66' : '#7E241E')+'" stroke="#D9A93A" stroke-width="3"/><text x="'+(x(t.c)+t.w*C/2)+'" y="'+(y(t.r)+t.h*C/2-2)+'" fill="#F6EBD0" font-family="Alegreya SC,Georgia,serif" font-size="17" font-weight="800" text-anchor="middle">Trap '+t.n+'</text><text x="'+(x(t.c)+t.w*C/2)+'" y="'+(y(t.r)+t.h*C/2+16)+'" fill="#F6EBD0" font-size="13" font-weight="700" text-anchor="middle">'+t.t+' UTC</text></g>'); });
+    G.nodes.forEach(function(n){ out.push('<ellipse cx="'+(x(n.c)+n.w*C/2)+'" cy="'+(y(n.r)+n.h*C/2)+'" rx="'+(n.w*C/2-3)+'" ry="'+(n.h*C/2-3)+'" fill="#CDB58A"/><text x="'+(x(n.c)+n.w*C/2)+'" y="'+(y(n.r)+n.h*C/2+4)+'" fill="#4A3826" font-size="12" font-weight="700" text-anchor="middle">'+n.n+'</text>'); });
+    G.banners.forEach(function(b){ out.push('<rect x="'+(x(b.c)+2)+'" y="'+(y(b.r)+2)+'" width="'+(C-4)+'" height="'+(C-4)+'" rx="4" fill="url(#bh)"><title>Banner: no city here</title></rect>'); });
     G.slots.forEach(function(sl){
       var p = plan.taken[sl.id], ses = p ? plan.session[p.m.name] : '';
       var dim = p && state.bearView !== 'all' && ses !== state.bearView;
-      var fill = !p ? '#1a2233' : ses === '19' ? '#2f6fb5' : '#b8741f';
-      var stroke = p && p.pref === 'Both' ? '#c9a7ff' : '#33405a', dash = p && p.pref === 'Both' ? ' stroke-dasharray="5 3"' : '';
       var isMe = p && me && p.m.name === me, sel = state.bearSel === sl.id;
-      if (isMe || sel){ stroke = '#f5b83d'; dash = ''; }
-      var nm = p ? p.m.name : 'free'; if (nm.length > 10) nm = nm.slice(0,9) + '…';
-      out.push('<g data-slot="'+sl.id+'" style="cursor:pointer" opacity="'+(dim?0.25:1)+'"><rect x="'+(x(sl.c)+2)+'" y="'+(y(sl.r)+2)+'" width="'+(2*C-4)+'" height="'+(2*C-4)+'" rx="7" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+(isMe||sel?3:1.5)+'"'+dash+'/>'+
-        '<text x="'+(x(sl.c)+6)+'" y="'+(y(sl.r)+14)+'" fill="#e9edf5" opacity=".75" font-size="10">'+sl.id+'</text>'+
-        '<text x="'+(x(sl.c)+2*C-6)+'" y="'+(y(sl.r)+14)+'" fill="#e9edf5" opacity=".75" font-size="10" text-anchor="end">R'+sl.ring+'</text>'+
-        '<text x="'+(x(sl.c)+C)+'" y="'+(y(sl.r)+C+5)+'" fill="'+(p?'#fff':'#5d6b85')+'" font-size="10.5" font-weight="'+(p?600:400)+'" text-anchor="middle">'+esc(nm)+'</text>'+
-        (p ? '<text x="'+(x(sl.c)+C)+'" y="'+(y(sl.r)+2*C-9)+'" fill="#fff" opacity=".8" font-size="9.5" text-anchor="middle">'+(p.est?'~':'')+fmtDmg(p.score)+(p.tg?' · TG'+p.tg:'')+'</text>' : '')+'</g>');
+      var fill, ink, stroke = 'none', sw = 0, dash = '';
+      if (!p){ fill = '#F6EBD0'; ink = '#8C6B43'; stroke = '#A88B5F'; sw = 1.5; dash = ' stroke-dasharray="5 3"'; }
+      else { var lv = lvl(ses === '19' ? sl.d1 : sl.d2); fill = SH[p.pref === 'Both' ? 'both' : ses][lv]; ink = lv <= 1 ? '#FFF8EA' : '#2A1C10'; }
+      if (isMe || sel){ stroke = '#D9A93A'; sw = 4; dash = ''; }
+      var nm = p ? p.m.name : 'free'; if (nm.length > 9) nm = nm.slice(0,8) + '…';
+      var tag = p && p.pref === 'Both' ? ' →' + ses : '';
+      out.push('<g data-slot="'+sl.id+'" style="cursor:pointer" opacity="'+(dim?0.28:1)+'"><title>'+esc('Place ' + sl.id + (p ? ': ' + p.m.name + (p.pref === 'Both' ? ', can play both, this time ' : ', plays ') + ses + ':00' : ' is free'))+'</title><rect x="'+(x(sl.c)+2)+'" y="'+(y(sl.r)+2)+'" width="'+(2*C-4)+'" height="'+(2*C-4)+'" rx="7" fill="'+fill+'" stroke="'+stroke+'" stroke-width="'+sw+'"'+dash+'/>'+
+        '<text x="'+(x(sl.c)+C)+'" y="'+(y(sl.r)+15)+'" fill="'+ink+'" opacity=".85" font-size="10" font-weight="800" text-anchor="middle">#'+sl.id+(isMe?' You':tag)+'</text>'+
+        '<text x="'+(x(sl.c)+C)+'" y="'+(y(sl.r)+C+5)+'" fill="'+ink+'" font-size="10.5" font-weight="'+(p?700:500)+'" text-anchor="middle">'+esc(nm)+'</text>'+
+        (p ? '<text x="'+(x(sl.c)+C)+'" y="'+(y(sl.r)+2*C-9)+'" fill="'+ink+'" opacity=".85" font-size="9.5" text-anchor="middle">'+(p.est?'~':'')+fmtDmg(p.score)+(p.tg?' TG'+p.tg:'')+'</text>' : '')+'</g>');
     });
     out.push('</svg>');
     return out.join('');
@@ -1631,22 +1719,23 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
   function renderBearMe(plan){
     var box = $('bearMe'); clear(box);
     var name = load('haz_find'), m = name ? byName(name) : null;
-    if (!m){ box.appendChild(el('div',{cls:'note'},['Pick your name on ', el('button',{cls:'link',text:'Home',onclick:function(){ setTab('home'); }}), ' to see your place.'])); return; }
+    if (!m){ box.appendChild(el('div',{cls:'note',style:'margin-bottom:10px'},['Tap ', el('b',{text:'Pick your name'}), ' at the top to see your place.'])); return; }
     var st = bearStats(m), slot = plan.placed[m.name], ses = plan.session[m.name], sl = slot ? slotById(slot) : null;
-    var row = st.row;
-    box.appendChild(el('div',{cls:'who',style:'margin-top:10px'},[el('b',{text:m.name}), el('button',{cls:'link',text:'Change',onclick:function(){ setTab('home'); }})]));
+    var row = st.row, form = function(){ $('bearFormBox').open = true; setTimeout(function(){ $('bearFormBox').scrollIntoView({behavior:'smooth'}); }, 50); };
     if (!sl){
-      box.appendChild(el('div',{cls:'note',style:'margin-top:8px',text: ['14','19','Both'].indexOf(st.pref) < 0 ? 'You are not signed up for Bear Hunt. Open "My session & rally damage" below and pick when you play.' : 'No free place for you yet. R4/R5 will place you.'}));
-    } else {
-      var trap = ses === '19' ? 'Trap 1 (right)' : 'Trap 2 (left)';
-      box.appendChild(el('div',{cls:'card',style:'margin:8px 0 0;background:var(--panel2)'},[
-        el('div',{style:'font-size:18px;font-weight:800',text:'Place #' + sl.id + ' · Ring ' + sl.ring}),
-        el('div',{cls:'small',style:'margin-top:4px',text:'Play at ' + (ses === '19' ? '19:00' : '14:00') + ' UTC · ' + trap + (st.pref === 'Both' ? ' · this cycle (you are "Both")' : '')}),
-        el('div',{cls:'small muted',style:'margin-top:4px',text:'Score ' + (st.est ? '~' : '') + fmtDmg(st.score) + (st.est ? ' (estimate: add your rally damage below)' : ' · ' + st.entries + ' entr' + (st.entries > 1 ? 'ies' : 'y') + ' · updated ' + st.updated) + (st.stale ? ' · old data, please update' : '')}),
-        row && row.placed && row.placed !== sl.id ? el('div',{cls:'ck warn',text:'Move your city: from place #' + row.placed + ' to place #' + sl.id + '.'}) : null,
-        el('button',{cls:'link small',style:'margin-top:6px',text:'Show on map',onclick:function(){ state.bearSel = sl.id; renderBear(); $('bearMapCard').scrollIntoView({behavior:'smooth'}); }})
-      ]));
+      var signed = ['14','19','Both'].indexOf(st.pref) >= 0;
+      box.appendChild(sealCard(['PLACE','–'], 'blank', signed ? 'No place yet' : 'Not signed up', null, null,
+        [ signed ? 'R4/R5 will place you before the hunt.' : 'Pick when you play and add your rally hits.' ], signed ? null : 'Sign up now', form));
+      return;
     }
+    var rowTxt = ['', 'First row', 'Second row', 'Third row', 'Fourth row', 'Outer row'][sl.ring] || 'Outer row';
+    var rk = bearRank(m);
+    var score = st.est ? 'No rally hits yet, so your place is a guess.' : 'Rally score ' + fmtDmg(st.score) + (rk ? ', ' + ordinal(rk.pos) + ' of ' + rk.of : '') + '.' + (st.stale ? ' Over a month old: please update.' : '');
+    var c = sealCard(['PLACE', String(sl.id)], ses === '19' ? '' : 'red', 'You are at place ' + sl.id,
+      (ses === '19' ? 'Trap 1 at 19:00' : 'Trap 2 at 14:00') + (st.pref === 'Both' ? ' (you said both)' : ''), ses === '19' ? 'blue' : 'red',
+      [ rowTxt + ' from the trap. ' + score ], 'Show me on the map', function(){ state.bearSel = sl.id; state.bearView = ses; state.bearJump = ses; renderBear(); $('bearMapCard').scrollIntoView({behavior:'smooth'}); });
+    if (row && row.placed && row.placed !== sl.id) c.lastChild.appendChild(el('div',{cls:'ck warn',text:'Move your city from place ' + row.placed + ' to place ' + sl.id + '.'}));
+    box.appendChild(c);
   }
   function renderBearSlot(plan){
     var box = $('bearSlot'); clear(box);
@@ -1777,21 +1866,27 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     if (!$('tab-bear') || !window.BEAR_GRID) return;
     var plan = bearPlan(), me = load('haz_find');
     // chips
-    var ch = $('bearChips'); clear(ch);
-    [['all','Whole map'],['19','19:00 · Trap 1'],['14','14:00 · Trap 2']].forEach(function(o){
+    var ch = $('bearChips'); clear(ch); ch.className = 'legions bses';
+    [['14','14:00','Trap 2','red'],['19','19:00','Trap 1','blue'],['all','Both traps','whole map','']].forEach(function(o){
       var n = o[0] === 'all' ? plan.playing.length : plan.cnt[o[0]];
-      ch.appendChild(el('button',{cls:'chip' + (state.bearView === o[0] ? ' on' : ''), onclick:function(){ state.bearView = o[0]; renderBear(); }},[o[1], el('span',{cls:'n',text:String(n)})]));
+      ch.appendChild(el('button',{cls:'legion ' + o[3] + (state.bearView === o[0] ? ' on' : ''), onclick:function(){ state.bearView = o[0]; state.bearJump = o[0]; renderBear(); }},[ el('b',{text:o[1]}), el('span',{text:o[2] + ', ' + n})]));
     });
     var mapBox = $('bearMap'), keep = mapBox.scrollLeft;
     mapBox.innerHTML = bearMapSvg(plan, me);
-    if (!state.bearScrolled){ mapBox.scrollLeft = (mapBox.scrollWidth - mapBox.clientWidth) / 2; state.bearScrolled = true; } else mapBox.scrollLeft = keep;
+    var trapX = function(n){ var t = BEAR_GRID.traps.filter(function(t){ return t.n === n; })[0]; return (t.c - BEAR_GRID.cols[0] + t.w/2) * 30 * (mapBox.scrollWidth / ((BEAR_GRID.cols[1]-BEAR_GRID.cols[0]+1)*30)); };
+    var mySl = me && plan.placed[me] ? slotById(plan.placed[me]) : null;
+    if (state.bearJump || !state.bearScrolled){
+      var j = state.bearJump || (mySl ? (plan.session[me] === '19' ? '19' : '14') : 'all');
+      mapBox.scrollLeft = j === 'all' ? (mapBox.scrollWidth - mapBox.clientWidth) / 2 : trapX(j === '19' ? 1 : 2) - mapBox.clientWidth / 2;
+      state.bearJump = null; state.bearScrolled = true;
+    } else mapBox.scrollLeft = keep;
     renderBearSlot(plan); renderBearMe(plan); renderBearLists(plan); renderBearRank(plan); renderBearAdmin(plan);
     // form defaults
     if (!state.bfInit){ state.bfInit = true; if (me) $('bfName').value = me; }
     var fm = byName($('bfName').value.trim());
     if (!state.bfPref && fm) state.bfPref = bearStats(fm).pref || '';
     var fp = $('bfPref'); clear(fp);
-    fp.appendChild(seg([{v:'14',t:'14:00',c:'mid'},{v:'19',t:'19:00',c:'yes'},{v:'Both',t:'Both',c:''},{v:'No',t:'No',c:'no'}], state.bfPref || '', function(v){ state.bfPref = v; renderBear(); }));
+    fp.appendChild(seg([{v:'14',t:'14:00',c:'c14'},{v:'19',t:'19:00',c:'c19'},{v:'Both',t:'Both',c:'cboth'},{v:'No',t:'Not playing',c:''}], state.bfPref || '', function(v){ state.bfPref = v; renderBear(); }));
     if (fm && !$('bfTg').value && bearStats(fm).tg) $('bfTg').value = bearStats(fm).tg;
   }
   $('bearMap').addEventListener('click', function(e){
@@ -1826,7 +1921,9 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
   });
 
   /* ---------- boot ---------- */
-  function renderAll(){ renderPlan(); renderAdmin(); renderFind(); renderBear(); renderHome(); renderTaMe(); }
+  function renderMeChip(){ var me = load('haz_find'); $('meChipName').textContent = me || 'Pick your name'; }
+  $('meChip').addEventListener('click', function(){ setTab('home'); state.pickMe = true; renderFind(); setTimeout(function(){ var f = $('findMe'); if (f){ f.focus(); f.scrollIntoView({block:'center'}); } }, 60); });
+  function renderAll(){ renderPlan(); renderAdmin(); renderFind(); renderBear(); renderHome(); renderTaMe(); renderMeChip(); }
   renderPrep();
   if ('serviceWorker' in navigator && location.protocol === 'https:' && /github\.io$/.test(location.hostname)){
     try { navigator.serviceWorker.register('sw.js').catch(function(){}); } catch(e){}
