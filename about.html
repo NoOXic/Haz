@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HAZ · Kingdom 745 · Kingshot alliance</title>
+<meta name="description" content="HAZ, a top 3 alliance in Kingshot Kingdom 745. Bear Hunt, Swordland and Tri-Alliance Clash at 14:00 and 19:00 UTC. All languages welcome.">
+<meta property="og:title" content="HAZ · Kingdom 745">
+<meta property="og:description" content="Top 3 alliance in Kingdom 745. Organised, together, every event planned. Join us on Discord.">
+<meta name="theme-color" content="#2B1D12">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@700;800&family=Alegreya+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --wood:#2B1D12; --wood2:#3A2818; --cream:#F2E4C2; --tan:#CDB98F;
+    --bg:#EADAB3; --panel:#F6EBD0; --panel2:#EFE0BC; --line:#C9AE7C; --edge:#8C6B43;
+    --text:#2A1C10; --muted:#5E4A33; --gold:#8A5F12; --gold2:#D9A93A;
+    --blue:#1F4E86; --red:#A3322A; --plum:#6E4F8C;
+    --serif:'Alegreya SC',Georgia,serif;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--wood);color:var(--text);font:17px/1.5 'Alegreya Sans',system-ui,sans-serif;-webkit-text-size-adjust:100%}
+  a{color:var(--blue)}
+  :focus-visible{outline:3px solid var(--gold2);outline-offset:3px}
+  .page{max-width:720px;margin:0 auto;background:var(--bg);min-height:100vh}
+
+  /* banner: the one loud thing on the page */
+  .banner{position:relative;background:var(--wood);color:var(--cream);padding:34px 24px 64px;text-align:center;overflow:hidden}
+  .banner::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:40px;background:var(--bg);clip-path:polygon(0 100%,0 40%,8% 75%,16% 35%,25% 70%,33% 30%,42% 72%,50% 38%,58% 72%,67% 30%,75% 70%,84% 35%,92% 75%,100% 40%,100% 100%)}
+  .crest{display:block;margin:0 auto 10px;width:96px;height:113px;filter:drop-shadow(0 6px 10px rgba(0,0,0,.35))}
+  .banner h1{font-family:var(--serif);font-weight:800;font-size:64px;line-height:.9;margin:0;letter-spacing:.04em;color:#F2C766}
+  .banner .kd{margin:8px 0 0;font-family:var(--serif);font-size:21px;color:var(--cream)}
+  .banner .tag{margin:12px auto 0;max-width:30ch;color:var(--tan);font-size:17px}
+  .rank{display:inline-flex;align-items:center;gap:8px;margin-top:18px;padding:8px 16px;border:1.5px solid var(--gold2);border-radius:999px;font-weight:800;color:var(--cream);background:var(--wood2)}
+  .rank b{font-family:var(--serif);font-size:20px;color:#F2C766}
+
+  main{padding:4px 18px 40px}
+  section{margin:22px 0}
+  h2{font-family:var(--serif);font-weight:800;font-size:26px;line-height:1.1;margin:0 0 10px}
+  .lead{margin:0 0 12px;color:var(--muted)}
+  .card{background:var(--panel);border:1.5px solid var(--edge);border-radius:14px;padding:16px;box-shadow:0 2px 0 var(--line)}
+
+  .join{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:56px;padding:12px 18px;border-radius:14px;border:1.5px solid #163A66;background:var(--blue);color:#F6EBD0;font-weight:800;font-size:19px;text-decoration:none}
+  .join svg{flex:none}
+  .join:hover{filter:brightness(1.08)}
+  .ingame{margin:14px 0 0;text-align:center;color:var(--muted)}
+  .ingame b{color:var(--text)}
+
+  /* schedule */
+  .sched{width:100%;border-collapse:collapse}
+  .sched th,.sched td{padding:11px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+  .sched tr:last-child td{border-bottom:0}
+  .sched th{font-size:13px;color:var(--muted);font-weight:700}
+  .sched td.ev{font-weight:800;font-size:17px}
+  .sched td.ev small{display:block;font-weight:500;font-size:13px;color:var(--muted)}
+  .t{display:inline-block;min-width:62px;padding:4px 8px;border-radius:9px;font-weight:800;text-align:center;font-variant-numeric:tabular-nums;color:#F6EBD0}
+  .t.a{background:var(--red)} .t.b{background:var(--blue)}
+  .loc{display:block;font-size:12.5px;color:var(--muted);margin-top:3px;text-align:center;min-width:62px}
+  .note{font-size:14px;color:var(--muted);margin:10px 0 0}
+
+  /* why us */
+  .why{display:grid;gap:10px}
+  .why div{background:var(--panel2);border-left:4px solid var(--gold2);border-radius:10px;padding:11px 14px}
+  .why b{display:block;font-size:17.5px}
+  .why span{color:var(--muted);font-size:15.5px}
+
+  .facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}
+  .facts div{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:12px 6px}
+  .facts b{display:block;font-family:var(--serif);font-size:26px;line-height:1.05;color:var(--gold)}
+  .facts span{font-size:13.5px;color:var(--muted)}
+
+  .tools a{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--line);text-decoration:none;color:var(--text)}
+  .tools a:last-child{border-bottom:0}
+  .tools a b{display:block}
+  .tools a span{font-size:14.5px;color:var(--muted)}
+  .tools a i{font-style:normal;color:var(--blue);font-weight:800;flex:none}
+
+  footer{text-align:center;color:var(--muted);font-size:14px;padding:6px 18px 34px}
+  @media (min-width:700px){ .banner h1{font-size:84px} main{padding:4px 32px 48px} .why{grid-template-columns:1fr 1fr} }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="banner">
+    <svg class="crest" viewBox="0 0 34 40" aria-hidden="true"><path d="M17 1 L32 6 V19 C32 29 25 35 17 39 C9 35 2 29 2 19 V6 Z" fill="#1F4E86" stroke="#D9A93A" stroke-width="1.6"/><text x="17" y="24" text-anchor="middle" font-family="Alegreya SC, Georgia, serif" font-weight="800" font-size="10.5" fill="#F2E4C2">HAZ</text></svg>
+    <h1>HAZ</h1>
+    <p class="kd">Kingshot · Kingdom 745</p>
+    <p class="tag">An organised alliance that plays every event together. All languages welcome.</p>
+    <div class="rank"><b>Top 3</b> alliance in Kingdom 745</div>
+  </header>
+
+  <main>
+    <section>
+      <a class="join" href="https://discord.gg/Fn68gZEcx" target="_blank" rel="noopener">
+        <svg width="26" height="20" viewBox="0 0 26 20" aria-hidden="true"><path fill="currentColor" d="M22 1.7A21 21 0 0 0 16.8 0l-.7 1.4a19.6 19.6 0 0 0-6.2 0L9.2 0A21 21 0 0 0 4 1.7C.7 6.6-.2 11.4.2 16.1A21 21 0 0 0 6.6 19.3l1.3-2.1a13.6 13.6 0 0 1-2.1-1l.5-.4a15 15 0 0 0 13.4 0l.5.4c-.7.4-1.4.7-2.1 1l1.3 2.1a21 21 0 0 0 6.4-3.2c.5-5.4-.9-10.2-3.8-14.4ZM8.7 13.2c-1.3 0-2.3-1.2-2.3-2.6s1-2.6 2.3-2.6 2.3 1.2 2.3 2.6-1 2.6-2.3 2.6Zm8.6 0c-1.3 0-2.3-1.2-2.3-2.6s1-2.6 2.3-2.6 2.3 1.2 2.3 2.6-1 2.6-2.3 2.6Z"/></svg>
+        Join us on Discord
+      </a>
+      <p class="ingame">In the game, write to <b>Szeptucha</b>, <b>Dejw</b> or <b>ImVaria</b>.</p>
+    </section>
+
+    <section>
+      <h2>When we play</h2>
+      <p class="lead">Every big event runs twice, so every time zone can join one of them.</p>
+      <div class="card" style="padding:6px 14px">
+        <table class="sched">
+          <tr><th>Event</th><th style="text-align:center">First</th><th style="text-align:center">Second</th></tr>
+          <tr><td class="ev">Bear Hunt<small>Rallies on the bear</small></td><td style="text-align:center"><span class="t a">14:00</span><span class="loc" data-utc="14"></span></td><td style="text-align:center"><span class="t b">19:00</span><span class="loc" data-utc="19"></span></td></tr>
+          <tr><td class="ev">Swordland Showdown<small>Alliance PvP, 1 hour</small></td><td style="text-align:center"><span class="t a">14:00</span><span class="loc" data-utc="14"></span></td><td style="text-align:center"><span class="t b">19:00</span><span class="loc" data-utc="19"></span></td></tr>
+          <tr><td class="ev">Tri-Alliance Clash<small>3 alliances, 1 map</small></td><td style="text-align:center"><span class="t a">14:00</span><span class="loc" data-utc="14"></span></td><td style="text-align:center"><span class="t b">19:00</span><span class="loc" data-utc="19"></span></td></tr>
+        </table>
+      </div>
+      <p class="note" id="tzNote">Times are UTC.</p>
+    </section>
+
+    <section>
+      <h2>Why HAZ</h2>
+      <div class="why">
+        <div><b>Every event is planned</b><span>Before each battle, every member knows their group, their route and their job.</span></div>
+        <div><b>We fight together</b><span>Nobody is left alone on the map. Strong players lead, everyone has a place.</span></div>
+        <div><b>Our own alliance app</b><span>Type your name and see your role for the Clash and your city place at the Bear trap.</span></div>
+        <div><b>Room to grow</b><span>No power minimum. Be active, follow the plan, ask when you are not sure.</span></div>
+      </div>
+    </section>
+
+    <section>
+      <div class="facts">
+        <div><b>Top 3</b><span>in Kingdom 745</span></div>
+        <div><b id="mCount">2×</b><span id="mLabel">time slots per event</span></div>
+        <div><b>Any</b><span>language welcome</span></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Our tools</h2>
+      <div class="card tools">
+        <a href="./"><div><b>HAZ alliance app</b><span>Your orders, Clash plan and Bear Hunt places</span></div><i>Open</i></a>
+        <a href="https://nooxic.github.io/FlameDragonTyrant/"><div><b>Flamedragon Tyrant manual</b><span>Our full guide to the Tyrant event</span></div><i>Open</i></a>
+      </div>
+    </section>
+  </main>
+
+  <footer>HAZ · Kingdom 745 · Kingshot</footer>
+</div>
+<script>
+(function(){
+  // local time next to each UTC slot
+  try {
+    var tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    var off = -new Date().getTimezoneOffset();
+    if (off !== 0){
+      document.querySelectorAll('.loc').forEach(function(s){
+        var d = new Date(); d.setUTCHours(+s.getAttribute('data-utc'), 0, 0, 0);
+        s.textContent = d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', hour12:false}) + ' yours';
+      });
+      document.getElementById('tzNote').textContent = 'Times are UTC. Under each one: the same time in your zone' + (tz ? ' (' + tz.replace(/_/g,' ') + ')' : '') + '.';
+    }
+  } catch(e){}
+  // live member count from the alliance app
+  var API = "https://script.google.com/macros/s/AKfycbxa6wQw18kR753QNDlCTdvJKP019cvhN3o-K2HL1i6_cVqd7Cr5ksq6bQolszozpYiWUg/exec";
+  try {
+    fetch(API + '?t=' + Date.now()).then(function(r){ return r.json(); }).then(function(d){
+      if (d && d.ok && d.members && d.members.length){
+        document.getElementById('mCount').textContent = d.members.length;
+        document.getElementById('mLabel').textContent = 'members';
+      }
+    }).catch(function(){});
+  } catch(e){}
+})();
+</script>
+</body>
+</html>
