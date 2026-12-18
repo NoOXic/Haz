@@ -1,0 +1,157 @@
+import { API_URL } from './data.js';
+import { state, hooks, $, store, load, toast, clearPin } from './state.js';
+
+export function apiGet(){
+  return fetch(API_URL + (API_URL.indexOf('?') < 0 ? '?' : '&') + 't=' + Date.now()).then(r => r.json());
+}
+
+export function apiPost(body){
+  return fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(body)
+  }).then(r => r.json());
+}
+
+export function estimateMt(ms){
+  const r = ms.filter(m => m.mt > 0 && m.power > 0).map(m => m.mt / m.power).sort((a,b) => a - b);
+  const ratio = r.length ? r[r.length >> 1] : 0;
+  ms.forEach(m => {
+    m.mtEst = !m.mt && m.power > 0 && ratio > 0;
+    m.mtSort = m.mt || (m.mtEst ? Math.round(m.power * ratio) : 0);
+  });
+}
+
+export function mtTxt(m){ return m.mt ? String(m.mt) : (m.mtEst ? '~' + m.mtSort : '–'); }
+
+export function byName(n){
+  for (let i = 0; i < state.members.length; i++) if (state.members[i].name === n) return state.members[i];
+  return null;
+}
+
+export function byGid(g){
+  if (!g) return null;
+  for (let i = 0; i < state.members.length; i++) if (state.members[i].gid && state.members[i].gid === g) return state.members[i];
+  return null;
+}
+
+export function saveMe(m){
+  if (!m){ store('haz_find', null); store('haz_find_gid', null); return; }
+  store('haz_find', m.name);
+  store('haz_find_gid', m.gid || null);
+}
+
+export function reconcileMe(){
+  const saved = load('haz_find');
+  if (!saved || !state.members.length) return;
+  const m = byName(saved);
+  if (m){ if (m.gid) store('haz_find_gid', m.gid); return; }
+  const gid = load('haz_find_gid'), found = gid ? byGid(gid) : null;
+  if (found){
+    saveMe(found);
+    if ($('bfName') && $('bfName').value === saved) $('bfName').value = found.name;
+    if ($('kfName') && $('kfName').value === saved) $('kfName').value = found.name;
+    toast('Name updated to ' + found.name);
+    return;
+  }
+  saveMe(null);
+  clearPin();
+  if ($('bfName') && $('bfName').value === saved) $('bfName').value = '';
+  if ($('kfName') && $('kfName').value === saved) $('kfName').value = '';
+  toast('"' + saved + '" is no longer in the roster — pick your name again', true);
+}
+
+export function updateSyncedLabel(ts, mode){
+  const sa = $('syncedAt'); if (!sa) return;
+  const t = new Date(ts || Date.now());
+  const hhmm = ('0' + t.getHours()).slice(-2) + ':' + ('0' + t.getMinutes()).slice(-2);
+  if (mode === 'updating') sa.textContent = 'Saved ' + hhmm + ' · updating…';
+  else if (mode === 'cached') sa.textContent = 'Saved ' + hhmm;
+  else sa.textContent = 'Synced ' + hhmm;
+}
+
+export function showOffline(){
+  const b = $('offlineBar'); if (!b) return;
+  if (!state.offlineAt){ b.classList.add('hide'); return; }
+  const d = new Date(state.offlineAt);
+  b.textContent = 'Offline: showing saved data from ' + d.toLocaleDateString() + ' ' + d.toTimeString().slice(0,5) + '. Changes need internet. Tap ↻ to try again.';
+  b.classList.remove('hide');
+}
+
+export function setData(d, opts){
+  if (!d || !d.ok) return;
+  const fromCache = !!(opts && opts.fromCache) || !!d.cached;
+  const silentSwr = !!(opts && opts.silentSwr);
+  state.members = d.members || [];
+  state.reviews = d.reviews || state.reviews || [];
+  state.bear = d.bear || state.bear || [];
+  state.kvk = d.kvk || state.kvk || [];
+  estimateMt(state.members);
+  if (!fromCache){
+    try { localStorage.setItem('haz_cache', JSON.stringify({ at: Date.now(), d })); } catch(e){}
+    state.offlineAt = 0;
+    state.syncingBg = false;
+    showOffline();
+    updateSyncedLabel(Date.now(), 'live');
+  } else {
+    const at = (opts && opts.cachedAt) || state.offlineAt || Date.now();
+    if (silentSwr){
+      state.offlineAt = 0;
+      state.syncingBg = true;
+      showOffline();
+      updateSyncedLabel(at, 'updating');
+    } else {
+      state.offlineAt = at;
+      state.syncingBg = false;
+      showOffline();
+      updateSyncedLabel(at, 'cached');
+    }
+  }
+  state.settings = d.settings || state.settings;
+  if (!state.settings.sector) state.settings.sector = { ta14: 'B', ta19: 'B' };
+  reconcileMe();
+}
+
+export function cached(){
+  try {
+    const c = JSON.parse(localStorage.getItem('haz_cache') || 'null');
+    return c && c.d && c.d.ok ? c : null;
+  } catch(e){ return null; }
+}
+
+export function useCache(c, silentSwr){
+  const d = JSON.parse(JSON.stringify(c.d));
+  setData(d, { fromCache: true, cachedAt: c.at, silentSwr: !!silentSwr });
+  hooks.renderAll();
+}
+
+export function refresh(){
+  return apiGet().then(d => {
+    if (!d.ok) throw new Error(d.error || 'Error');
+    setData(d);
+    hooks.renderAll();
+  }, e => {
+    const c = cached();
+    if (c){ useCache(c, false); throw new Error('No connection — showing saved data'); }
+    throw e;
+  });
+}
+
+let admInFlight = 0;
+export function admin(op, extra){
+  const cred = state.admPass && typeof state.admPass === 'object'
+    ? { ownerName: state.admPass.name, ownerPin: state.admPass.pin, password: state.admPass.pass || '' }
+    : { password: state.admPass };
+  const body = Object.assign({ action: 'admin', op }, cred, extra || {});
+  admInFlight++;
+  return apiPost(body).then(r => {
+    admInFlight--;
+    if (!r.ok) throw new Error(r.error);
+    if (admInFlight === 0){ setData(r.data); hooks.renderAll(); }
+    return r;
+  }, e => { admInFlight--; throw e; });
+}
+
+export function run(p, okMsg){
+  return p.then(() => { if (okMsg) toast(okMsg); }).catch(e => { toast(e.message || 'Error', true); });
+}
