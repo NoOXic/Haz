@@ -40,18 +40,22 @@ export function kvkStats(m){
 
 function tchip(label, x){ return x ? el('span',{cls:'tchip' + (x.t >= 11 ? ' t11' : ''),text: label + ' ' + x.txt}) : null; }
 function heroTxt(h){ return h.n + (h.st ? ' ' + h.st + '★' : '') + (h.w ? ' W' + h.w : ''); }
-function joinerLevel(v){
-  if (v == null) return null;
+// a hero entry is stars (old) or {s: stars, k: first expedition skill level (S1)}
+function jv(v){
+  if (v == null || v === '') return null;
   if (typeof v === 'object'){
-    const n = v.st != null ? v.st : v.stars != null ? v.stars : v.lv != null ? v.lv : v.level != null ? v.level : v.s;
-    return n == null || isNaN(+n) ? null : +n;
+    const s = +(v.s != null ? v.s : v.st != null ? v.st : v.stars != null ? v.stars : 0) || 0;
+    return { s, k: +v.k || 0 };
   }
   const n = +v;
-  return isNaN(n) ? null : n;
+  return isNaN(n) ? null : { s: n, k: 0 };
 }
+// skill level first (the game picks joiners by it), then stars
+function jrank(o){ return o ? (o.k || 0) * 10 + o.s : -1; }
+function jlabel(o){ return o ? o.s + '★' + (o.k ? ' S1 ' + o.k : '') : ''; }
 function joinTxt(j){
-  const items = Object.keys(j || {}).map(h => ({h, lv: joinerLevel(j[h])})).filter(x => x.lv != null);
-  return items.length ? items.sort((a,b) => b.lv - a.lv).map(x => x.h + ' ' + x.lv + '★').join(', ') : '';
+  const items = Object.keys(j || {}).map(h => ({h, o: jv(j[h])})).filter(x => x.o);
+  return items.length ? items.sort((a,b) => jrank(b.o) - jrank(a.o)).map(x => x.h + ' ' + jlabel(x.o)).join(', ') : '';
 }
 function recipe(txt){ return String(txt || '').split(',').map(x => x.split('/').map(y => y.trim()).filter(Boolean)).filter(a => a.length).slice(0, 4); }
 
@@ -68,11 +72,11 @@ export function kvkPlan(){
       all.forEach(x => {
         if (used[x.m.name]) return;
         slot.alts.forEach(h => {
-          const lv = joinerLevel(x.st.joiners[h]); if (lv == null) return;
-          if (!best || lv > best.lv || (lv === best.lv && x.st.best > best.x.st.best)) best = {x, h, lv};
+          const o = jv(x.st.joiners[h]); if (!o) return; const lv = jrank(o);
+          if (!best || lv > best.lv || (lv === best.lv && x.st.best > best.x.st.best)) best = {x, h, lv, o};
         });
       });
-      if (best){ slot.who = best.x.m; slot.hero = best.h; slot.lv = best.lv; used[best.x.m.name] = 1; }
+      if (best){ slot.who = best.x.m; slot.hero = best.h; slot.lv = best.lv; slot.o = best.o; used[best.x.m.name] = 1; }
     });
     out[role] = rallies;
   });
@@ -85,7 +89,7 @@ export function kvkMyPlace(plan, name){
   const res = [];
   ['ATK','DEF'].forEach(role => (plan[role] || []).forEach((ra, i) => {
     if (ra.lead.name === name) res.push({role, lead: true, n: i + 1, ra});
-    ra.slots.forEach(sl => { if (sl.who && sl.who.name === name) res.push({role, lead: false, n: i + 1, ra, hero: sl.hero, lv: sl.lv}); });
+    ra.slots.forEach(sl => { if (sl.who && sl.who.name === name) res.push({role, lead: false, n: i + 1, ra, hero: sl.hero, lv: sl.lv, o: sl.o}); });
   }));
   return res;
 }
@@ -96,7 +100,7 @@ function rallyNode(ra, role, n, meName){
   ]);
   const ol = el('ol',{});
   ra.slots.forEach(sl => {
-    ol.appendChild(sl.who ? el('li',{style: meName && sl.who.name === meName ? 'font-weight:800' : null, text: sl.who.name + ': ' + sl.hero + ' ' + sl.lv + '★'})
+    ol.appendChild(sl.who ? el('li',{style: meName && sl.who.name === meName ? 'font-weight:800' : null, text: sl.who.name + ': ' + sl.hero + ' ' + jlabel(sl.o)})
       : el('li',{cls:'miss',text:'Missing: ' + sl.alts.join(' or ')}));
   });
   box.appendChild(ol);
@@ -155,10 +159,10 @@ export function drawKf(){
   kvkCfg().heroes.forEach(h => {
     const gname = HERO_GEN[h] || 'Other';
     if (gname !== lastG){ box.appendChild(el('div',{cls:'kgen',text:gname})); lastG = gname; }
-    const s = el('select',{},[ el('option',{value:'',text:'—'}) ].concat([0,1,2,3,4,5].map(n => el('option',{value:String(n),text:n + '★'}))));
-    const lv = joinerLevel(cur[h]);
-    s.value = lv != null ? String(lv) : '';
-    const lab = el('label',{cls: lv != null ? 'has' : null},[ h, s ]);
+    const s = el('select',{},[ el('option',{value:'',text:'—'}) ].concat([0,0.5,1,1.5,2,2.5,3,3.5,4,4.5,5].map(n => el('option',{value:String(n),text:n + '★'}))));
+    const o = jv(cur[h]);
+    s.value = o ? String(o.s) : '';
+    const lab = el('label',{cls: o ? 'has' : null},[ h, s ]);
     s.addEventListener('change', () => lab.classList.toggle('has', s.value !== ''));
     kfSel[h] = s; box.appendChild(lab);
   });
@@ -251,8 +255,8 @@ export function renderKvkAdmin(){
   const hc = el('div',{cls:'card'},[ el('h2',{text:'Heroes in HAZ'}) ]);
   const t = el('table',{cls:'ktbl'},[ el('tr',{},[ el('th',{text:'Hero'}), el('th',{text:'Players (stars)'}) ]) ]);
   cfg.heroes.forEach(h => {
-    const who = state.members.map(m => { const lv = joinerLevel(kvkStats(m).joiners[h]); return {m, lv: lv == null ? -1 : lv}; }).filter(x => x.lv >= 0).sort((a,b) => b.lv - a.lv);
-    t.appendChild(el('tr',{},[ el('td',{style:'font-weight:700',text:h + ' (' + who.length + ')'}), el('td',{text: who.map(x => x.m.name + ' ' + x.lv + '★').join(', ') || '—'}) ]));
+    const who = state.members.map(m => { const o = jv(kvkStats(m).joiners[h]); return {m, o, lv: jrank(o)}; }).filter(x => x.lv >= 0).sort((a,b) => b.lv - a.lv);
+    t.appendChild(el('tr',{},[ el('td',{style:'font-weight:700',text:h + ' (' + who.length + ')'}), el('td',{text: who.map(x => x.m.name + ' ' + jlabel(x.o)).join(', ') || '—'}) ]));
   });
   hc.appendChild(t); box.appendChild(hc);
 }
@@ -278,7 +282,13 @@ export function initKvkEvents(){
     const m = byName(nm);
     if (!m) return toast('Pick your name from the list', true);
     if (!/^\d{4}$/.test(pin)) return toast('PIN must be 4 digits', true);
-    const j = {}; Object.keys(kfSel).forEach(h => { if (kfSel[h].value !== '') j[h] = +kfSel[h].value; });
+    // keep the S1 skill level from the kvkscheduler import: the form only edits stars
+    const old = kvkStats(m).joiners || {};
+    const j = {}; Object.keys(kfSel).forEach(h => {
+      if (kfSel[h].value === '') return;
+      const o = jv(old[h]);
+      j[h] = o && o.k ? {s: +kfSel[h].value, k: o.k} : {s: +kfSel[h].value};
+    });
     const remember = !!($('kfRememberPin') && $('kfRememberPin').checked);
     const b = this; b.disabled = true;
     apiPost({action:'joiners', name: nm, pin, joiners: j}).then(r => {
