@@ -29,7 +29,7 @@
   header p{margin:2px 0 0;color:var(--tan);font-size:13px}
   .mechip{margin-left:auto;flex:none;display:flex;align-items:center;gap:6px;min-height:44px;max-width:44%;padding:0 12px;border-radius:22px;border:1px solid #6B5236;background:var(--wood2);color:var(--cream);font-weight:700;font-size:15px;cursor:pointer}
   .mechip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:15;background:var(--wood);padding:8px max(10px,calc(50% - 370px)) calc(10px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;box-shadow:0 -4px 16px rgba(0,0,0,.25)}
+  nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:15;background:var(--wood);padding:8px max(10px,calc(50% - 370px)) calc(10px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;box-shadow:0 -4px 16px rgba(0,0,0,.25)}
   nav.tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:56px;padding:4px;border-radius:12px;border:0;background:transparent;color:var(--tan);font-weight:700;font-size:13px;cursor:pointer}
   nav.tabs button svg{width:22px;height:22px}
   nav.tabs button.on{background:#4A3420;color:#F2C766}
@@ -135,6 +135,21 @@
   .seal{flex:none;width:78px;height:78px;border-radius:50%;border:3px solid var(--gold2);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#F6EBD0;background:var(--blue);text-align:center}
   .seal small{font-size:11px;font-weight:800;letter-spacing:.04em}
   .seal b{font-family:var(--serif);font-weight:800;font-size:32px;line-height:.95}
+  .khero{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:12px 0}
+  .khero .kgen{grid-column:1/-1;font-family:var(--serif);font-weight:800;font-size:15px;color:var(--muted);margin:6px 0 -2px}
+  .khero label{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;font-weight:700}
+  .khero select{width:auto;min-width:72px;flex:none;padding:6px 8px;margin:0}
+  .khero label.has{border-color:var(--gold);background:#F4E2B0}
+  .ktbl{width:100%;border-collapse:collapse;font-size:14.5px}
+  .ktbl td,.ktbl th{padding:7px 5px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  .ktbl th{font-size:12.5px;color:var(--muted)}
+  .tchip{display:inline-block;padding:1px 6px;border-radius:7px;font-weight:800;font-size:12.5px;background:var(--panel2);border:1px solid var(--line);margin:0 3px 3px 0;white-space:nowrap}
+  .tchip.t11{background:#F2C766;border-color:var(--gold)}
+  .rally{border-left:4px solid var(--red);padding:8px 12px;margin:10px 0;background:var(--panel2);border-radius:10px}
+  .rally.def{border-left-color:var(--blue)}
+  .rally b.lead{font-size:16.5px}
+  .rally ol{margin:6px 0 0;padding-left:20px}
+  .miss{color:var(--no);font-weight:700}
   .seal.red{background:var(--red)} .seal.wood{background:var(--wood2)} .seal.plum{background:var(--plum)} .seal.blank{background:#B99A6A}
   .ocard h2{margin:0;font-size:21px}
   .ocard .lead{margin:2px 0 0;font-size:16px;font-weight:800}
@@ -182,7 +197,7 @@
   @media (min-width: 1000px){
     .wrap{max-width:1200px;padding:0 24px 48px}
     header{margin:0 -24px;border-radius:0;padding:14px 24px 10px}
-    nav.tabs{position:sticky;top:0;left:auto;right:auto;bottom:auto;margin:0 -24px 18px;padding:6px 24px 10px;grid-template-columns:repeat(4,max-content);justify-content:start;gap:6px;border-radius:0 0 22px 22px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+    nav.tabs{position:sticky;top:0;left:auto;right:auto;bottom:auto;margin:0 -24px 18px;padding:6px 24px 10px;grid-template-columns:repeat(5,max-content);justify-content:start;gap:6px;border-radius:0 0 22px 22px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
     nav.tabs button{flex-direction:row;gap:8px;min-height:44px;padding:0 18px;font-size:15px}
     .toast{bottom:24px}
     #tab-home:not(.hide),#tab-bear:not(.hide),#planBody,#bearAdmin{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:20px;align-items:start;grid-auto-flow:row dense}
@@ -224,6 +239,7 @@
     <button data-tab="home" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5z M9 9h7 M9 13h7 M9 17h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Orders</button>
     <button data-tab="ta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 L14 10 M14 10 L17 4 L20 7 L14 10 M20 20 L10 10 M10 10 L7 4 L4 7 L10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>Clash</button>
     <button data-tab="bear"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="6.5" cy="6.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17.5" cy="6.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Bear</button>
+    <button data-tab="kvk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21 V9 L7 9 V6 L10 6 V9 L14 9 V6 L17 6 V9 L20 9 V21 Z M10 21 V16 C10 14.5 14 14.5 14 16 V21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>KvK</button>
     <button data-tab="admin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 L20 6 V12 C20 17 16 20 12 21 C8 20 4 17 4 12 V6 Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>R4/R5</button>
   </nav>
   <div id="taSub" class="seg subnav hide"><button data-sub="plan" class="on">Battle plan</button><button data-sub="prep">Prep</button></div>
@@ -282,6 +298,22 @@
     </details>
     <div class="card" id="bearRank"></div>
     </div>
+  </section>
+
+  <!-- ============ KVK ============ -->
+  <section id="tab-kvk" class="hide">
+    <div class="pagehead"><h1>KvK</h1><p>Your troops and heroes, and your place in our rallies.</p></div>
+    <div id="kvkMe"></div>
+    <div id="kvkRallies"></div>
+    <details class="card" id="kvkFormBox">
+      <summary style="cursor:pointer;font-weight:700">My heroes</summary>
+      <p class="muted small" style="margin:8px 0">Mark the heroes you have and their stars. Leave "—" for heroes you don't have. We use it to pick rally leaders and to put the right joiners in each rally.</p>
+      <label class="f">Governor</label><input id="kfName" type="search" autocomplete="off" placeholder="Your governor name…">
+      <div id="kfList" class="list"></div>
+      <label class="f">PIN (4 digits)</label><input id="kfPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off">
+      <div id="kfHeroes" class="khero"></div>
+      <button class="btn" id="kfSave">Save my heroes</button>
+    </details>
   </section>
 
   <!-- ============ PREP ============ -->
@@ -355,7 +387,7 @@
 
     <div id="admPanel" class="hide">
       <div id="admToday"></div>
-      <div class="seg subnav" id="admSecs"><button data-sec="ta" class="on">TA</button><button data-sec="bear">Bear</button><button data-sec="roster">Players</button><button data-sec="week">New week</button></div>
+      <div class="seg subnav" id="admSecs"><button data-sec="ta" class="on">TA</button><button data-sec="bear">Bear</button><button data-sec="kvk">KvK</button><button data-sec="roster">Players</button><button data-sec="week">New week</button></div>
       <div id="admSec-ta">
       <div class="chips" id="admChips"></div>
       <div id="admSector"></div>
@@ -375,6 +407,7 @@
       </div>
 
       <div id="admSec-bear" class="hide"><div id="bearAdmin"></div></div>
+      <div id="admSec-kvk" class="hide"><div id="kvkAdmin"></div></div>
 
       <div id="admSec-roster" class="hide">
       <div class="card">
@@ -641,6 +674,7 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     state.members = d.members || [];
     state.reviews = d.reviews || state.reviews || [];
     state.bear = d.bear || state.bear || [];
+    state.kvk = d.kvk || state.kvk || [];
     estimateMt(state.members);
     if (!d.cached){ try { localStorage.setItem('haz_cache', JSON.stringify({at: Date.now(), d: d})); } catch(e){} state.offlineAt = 0; showOffline(); }
     var sa = $('syncedAt'); if (sa){ var t = d.cached ? new Date(state.offlineAt || Date.now()) : new Date(); sa.textContent = (d.cached ? 'Saved ' : 'Synced ') + ('0'+t.getHours()).slice(-2) + ':' + ('0'+t.getMinutes()).slice(-2); }
@@ -685,7 +719,7 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     b.addEventListener('click', function(){ setTab('ta', b.getAttribute('data-sub')); });
   });
   function showTab(){
-    var vis = {home: tab === 'home', plan: tab === 'ta' && taSub === 'plan', prep: tab === 'ta' && taSub === 'prep', bear: tab === 'bear', admin: tab === 'admin'};
+    var vis = {home: tab === 'home', plan: tab === 'ta' && taSub === 'plan', prep: tab === 'ta' && taSub === 'prep', bear: tab === 'bear', kvk: tab === 'kvk', admin: tab === 'admin'};
     Object.keys(vis).forEach(function(k){ $('tab-'+k).classList.toggle('hide', !vis[k]); });
     $('taSub').classList.toggle('hide', tab !== 'ta');
     document.querySelectorAll('#taSub button').forEach(function(x){ x.classList.toggle('on', x.getAttribute('data-sub') === taSub); });
@@ -1252,6 +1286,7 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     var d = new Date();
     head.appendChild(el('div',{cls:'pagehead'},[ el('h1',{text:'Your orders'}), el('p',{text: d.toLocaleDateString('en-GB',{weekday:'long', day:'numeric', month:'long', timeZone:'UTC'}) + '. Times in UTC.'}) ]));
     head.appendChild(bearHomeNode(m));
+    var kn = kvkHomeNode(m); if (kn) head.appendChild(kn);
     var any = false;
     EVENTS.forEach(function(ev){
       if (m.s[ev.k] !== 'Yes') return; any = true;
@@ -1636,7 +1671,7 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     b.addEventListener('click', function(){ state.admSec = b.getAttribute('data-sec'); showAdmSec(); });
   });
   function showAdmSec(){
-    ['ta','bear','roster','week'].forEach(function(k){ $('admSec-'+k).classList.toggle('hide', k !== state.admSec); });
+    ['ta','bear','kvk','roster','week'].forEach(function(k){ $('admSec-'+k).classList.toggle('hide', k !== state.admSec); });
     document.querySelectorAll('#admSecs button').forEach(function(x){ x.classList.toggle('on', x.getAttribute('data-sec') === state.admSec); });
   }
   showAdmSec();
@@ -2119,7 +2154,199 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
   /* ---------- boot ---------- */
   function renderMeChip(){ var me = load('haz_find'); $('meChipName').textContent = me || 'Pick your name'; }
   $('meChip').addEventListener('click', function(){ setTab('home'); state.pickMe = true; renderFind(); setTimeout(function(){ var f = $('findMe'); if (f){ f.focus(); f.scrollIntoView({block:'center'}); } }, 60); });
-  function renderAll(){ renderPlan(); renderAdmin(); renderFind(); renderBear(); renderHome(); renderTaMe(); renderMeChip(); }
+  /* ---------- KvK ---------- */
+  // troops + arena heroes come from MightPulse (daily); joiner heroes are typed by players; lead roles are set by R4/R5
+  function kvkCfg(){ var k = (state.settings && state.settings.kvk) || {};
+    return { heroes: k.heroes || Object.keys(HERO_GEN),
+      attack: k.attack || 'Chenko/Rosa, Chenko/Rosa, Amane/Margot, Amane/Margot', defence: k.defence || 'Saul, Saul, Hilde, Hilde' }; }
+  var HERO_GEN = {'Ava':'Gen 7','Charles':'Gen 7','Wee & Woo':'Gen 7','Yang':'Gen 6','Triton':'Gen 6','Sophia':'Gen 6',
+    'Vivian':'Gen 5','Long Fei':'Gen 5','Thrud':'Gen 5','Rosa':'Gen 4','Alcar':'Gen 4','Margot':'Gen 4','Jaeger':'Gen 3','Eric':'Gen 3','Petra':'Gen 3',
+    'Hilde':'Gen 2','Zoe':'Gen 2','Marlin':'Gen 2','Jabel':'Gen 1','Amadeus':'Gen 1','Helga':'Gen 1','Saul':'Gen 1',
+    'Amane':'Epic','Yeonwoo':'Epic','Fahd':'Epic','Chenko':'Epic','Gordon':'Epic','Diana':'Epic','Howard':'Epic','Quinn':'Epic'};
+  function kvkRow(m){ var k = state.kvk || [];
+    for (var i = 0; i < k.length; i++) if (m.gid && k[i].gid === m.gid) return k[i];
+    for (var j = 0; j < k.length; j++) if (!k[j].gid && norm(k[j].name) === norm(m.name)) return k[j];
+    return null; }
+  function troopOf(txt){ var mm = /T(\d+)(?:\s*TG(\d+))?/.exec(txt || ''); return mm ? {t: +mm[1], tg: mm[2] ? +mm[2] : 0, txt: txt} : null; }
+  function kvkStats(m){
+    var r = kvkRow(m) || {}, ty = {Inf: troopOf(r.inf), Cav: troopOf(r.cav), Arc: troopOf(r.arc)};
+    var sc = function(x){ return x ? x.t * 10 + x.tg : 0; };
+    var best = 0, main = '';
+    Object.keys(ty).forEach(function(k){ if (sc(ty[k]) > best){ best = sc(ty[k]); main = k; } });
+    var heroes = r.heroes || [], hp = 0, red = 0, w = 0;
+    heroes.forEach(function(h){ hp += h.pw || 0; red += h.red || 0; w = Math.max(w, h.w || 0); });
+    return { row: r, ty: ty, best: best, main: main, inf: sc(ty.Inf), heroes: heroes, heroPow: hp, red: red, widget: w,
+      joiners: r.joiners || {}, role: r.role || '', has: !!(r.inf || r.cav || r.arc || heroes.length) };
+  }
+  function tchip(label, x){ return x ? el('span',{cls:'tchip' + (x.t >= 11 ? ' t11' : ''),text: label + ' ' + x.txt}) : null; }
+  function heroTxt(h){ return h.n + (h.st ? ' ' + h.st + '★' : '') + (h.w ? ' W' + h.w : ''); }
+  function fmtPow(n){ return n >= 1e6 ? (n/1e6).toFixed(1) + 'M' : n >= 1e3 ? Math.round(n/1e3) + 'K' : String(n || 0); }
+  function joinTxt(j){ var k = Object.keys(j || {}); return k.length ? k.sort(function(a,b){ return j[b]-j[a]; }).map(function(h){ return h + ' ' + j[h] + '★'; }).join(', ') : ''; }
+  // recipe "Chenko/Rosa, Chenko/Rosa, Amane/Margot, Amane/Margot" -> [[Chenko,Rosa],...]
+  function recipe(txt){ return String(txt || '').split(',').map(function(x){ return x.split('/').map(function(y){ return y.trim(); }).filter(Boolean); }).filter(function(a){ return a.length; }).slice(0, 4); }
+  function kvkPlan(){
+    var cfg = kvkCfg(), all = state.members.map(function(m){ return {m: m, st: kvkStats(m)}; });
+    var out = {};
+    [['ATK', cfg.attack], ['DEF', cfg.defence]].forEach(function(p){
+      var role = p[0], rec = recipe(p[1]);
+      var leaders = all.filter(function(x){ return x.st.role === role; }).sort(function(a,b){ return (b.st.best - a.st.best) || (b.st.heroPow - a.st.heroPow); });
+      var rallies = leaders.map(function(x){ return {lead: x.m, slots: rec.map(function(alts){ return {alts: alts, who: null, hero: '', lv: 0}; })}; });
+      var used = {}; leaders.forEach(function(x){ used[x.m.name] = 1; });
+      // fill slot by slot across rallies, so every rally gets its share of the best skills
+      for (var si = 0; si < rec.length; si++) rallies.forEach(function(ra){
+        var slot = ra.slots[si], best = null;
+        all.forEach(function(x){
+          if (used[x.m.name]) return;
+          slot.alts.forEach(function(h){ var v = x.st.joiners[h]; if (v == null) return; var lv = +v;
+            if (!best || lv > best.lv || (lv === best.lv && x.st.best > best.x.st.best)) best = {x: x, h: h, lv: lv}; });
+        });
+        if (best){ slot.who = best.x.m; slot.hero = best.h; slot.lv = best.lv; used[best.x.m.name] = 1; }
+      });
+      out[role] = rallies;
+    });
+    out.reported = all.filter(function(x){ return Object.keys(x.st.joiners).length; }).length;
+    out.withMp = all.filter(function(x){ return x.st.has; }).length;
+    return out;
+  }
+  function kvkMyPlace(plan, name){
+    var res = [];
+    ['ATK','DEF'].forEach(function(role){ (plan[role] || []).forEach(function(ra, i){
+      if (ra.lead.name === name) res.push({role: role, lead: true, n: i + 1, ra: ra});
+      ra.slots.forEach(function(sl){ if (sl.who && sl.who.name === name) res.push({role: role, lead: false, n: i + 1, ra: ra, hero: sl.hero, lv: sl.lv}); });
+    }); });
+    return res;
+  }
+  function rallyNode(ra, role, n, meName){
+    var box = el('div',{cls:'rally' + (role === 'DEF' ? ' def' : '')},[
+      el('div',{},[ el('span',{cls:'small muted',text:(role === 'ATK' ? 'Attack rally ' : 'Defence ') + n + ' · lead '}), el('b',{cls:'lead',text:ra.lead.name}) ]) ]);
+    var ol = el('ol',{});
+    ra.slots.forEach(function(sl){
+      ol.appendChild(sl.who ? el('li',{style: meName && sl.who.name === meName ? 'font-weight:800' : null, text: sl.who.name + ': ' + sl.hero + ' ' + sl.lv + '★'})
+        : el('li',{cls:'miss',text:'Missing: ' + sl.alts.join(' or ')}));
+    });
+    box.appendChild(ol);
+    return box;
+  }
+  function kvkHomeNode(m){
+    var plan = kvkPlan(), mine = kvkMyPlace(plan, m.name);
+    if (!mine.length) return null;
+    var x = mine[0], lines = [];
+    mine.forEach(function(p){
+      lines.push(p.lead ? 'You lead ' + (p.role === 'ATK' ? 'attack rally ' : 'defence ') + p.n + '.'
+        : (p.role === 'ATK' ? 'Attack: join ' : 'Defence: reinforce ') + p.ra.lead.name + ' with ' + p.hero + ' as your first hero.');
+    });
+    return sealCard(['KVK', x.lead ? 'LEAD' : x.role], x.role === 'DEF' ? '' : 'red', 'KvK', x.lead ? 'Rally leader' : 'Set joiner', x.role === 'DEF' ? 'blue' : 'red', lines, 'Open KvK', function(){ setTab('kvk'); });
+  }
+  function renderKvk(){
+    var me = byName(load('haz_find') || ''), box = $('kvkMe'); clear(box);
+    var plan = kvkPlan();
+    if (me){
+      var st = kvkStats(me), c = el('div',{cls:'card'},[ el('h2',{text: me.name}) ]);
+      if (st.has){
+        c.appendChild(el('div',{},[ tchip('Inf', st.ty.Inf), tchip('Cav', st.ty.Cav), tchip('Arc', st.ty.Arc) ]));
+        if (st.heroes.length) c.appendChild(el('p',{cls:'small',style:'margin:6px 0 0',text:'Arena team: ' + st.heroes.map(heroTxt).join(', ')}));
+        c.appendChild(el('p',{cls:'small muted',style:'margin:4px 0 0',text:'From MightPulse' + (st.row.mp ? ', ' + st.row.mp : '') + '.'}));
+      } else c.appendChild(el('p',{cls:'small muted',text:'No troop data from MightPulse yet. It updates once a day.'}));
+      var jt = joinTxt(st.joiners);
+      c.appendChild(el('p',{style:'margin:8px 0 0'},[ el('b',{text:'My heroes: '}), (jt ? jt + '. ' : 'not set yet. '), el('button',{cls:'link',style:'padding:0',text: jt ? 'Change' : 'Add them',onclick:function(){ $('kvkFormBox').open = true; $('kfName').value = me.name; drawKf(); $('kfPin').focus(); }}) ]));
+      kvkMyPlace(plan, me.name).forEach(function(p){ c.appendChild(rallyNode(p.ra, p.role, p.n, me.name)); });
+      box.appendChild(c);
+    }
+    var rb = $('kvkRallies'); clear(rb);
+    if ((plan.ATK || []).length || (plan.DEF || []).length){
+      var card = el('div',{cls:'card'},[ el('h2',{text:'Rallies'}), el('p',{cls:'small muted',style:'margin:0 0 4px',text:'Set joiners: put this hero first, with its first skill as high as you can. Everyone else joins with troops and no hero, or a hero with a weaker first skill, so you do not push the set joiners out.'}) ]);
+      ['ATK','DEF'].forEach(function(role){ plan[role].forEach(function(ra, i){ card.appendChild(rallyNode(ra, role, i + 1, me && me.name)); }); });
+      rb.appendChild(card);
+    }
+    if (!$('kvkFormBox').open || !$('kfHeroes').firstChild) drawKf();
+  }
+  // player form: joiner heroes
+  var kfSel = {};
+  function drawKf(){
+    var m = byName($('kfName').value.trim()), box = $('kfHeroes'); clear(box);
+    var cur = m ? kvkStats(m).joiners : {};
+    kfSel = {}; var lastG = null;
+    kvkCfg().heroes.forEach(function(h){
+      var gname = HERO_GEN[h] || 'Other';
+      if (gname !== lastG){ box.appendChild(el('div',{cls:'kgen',text:gname})); lastG = gname; }
+      var s = el('select',{},[ el('option',{value:'',text:'—'}) ].concat([0,1,2,3,4,5].map(function(n){ return el('option',{value:String(n),text:n + '★'}); })));
+      s.value = cur[h] != null ? String(cur[h]) : '';
+      var lab = el('label',{cls: cur[h] != null ? 'has' : null},[ h, s ]);
+      s.addEventListener('change', function(){ lab.classList.toggle('has', s.value !== ''); });
+      kfSel[h] = s; box.appendChild(lab);
+    });
+  }
+  $('kfName').addEventListener('input', function(){
+    var v = this.value;
+    if (byName(v.trim())){ clear($('kfList')); drawKf(); return; }
+    renderPicker($('kfList'), v, function(m){ $('kfName').value = m.name; clear($('kfList')); drawKf(); $('kfPin').focus(); });
+  });
+  $('kfSave').addEventListener('click', function(){
+    var nm = $('kfName').value.trim(), pin = $('kfPin').value.trim();
+    if (!byName(nm)) return toast('Pick your name from the list', true);
+    if (!/^\d{4}$/.test(pin)) return toast('PIN must be 4 digits', true);
+    var j = {}; Object.keys(kfSel).forEach(function(h){ if (kfSel[h].value !== '') j[h] = +kfSel[h].value; });
+    var b = this; b.disabled = true;
+    apiPost({action:'joiners', name: nm, pin: pin, joiners: j}).then(function(r){
+      if (!r.ok) throw new Error(r.error);
+      setData(r.data); store('haz_find', nm); $('kfPin').value = ''; toast(r.created ? 'Saved. This PIN is now yours ✓' : 'Heroes saved ✓'); renderAll();
+    }).catch(function(e){ toast(e.message || 'Error', true); }).then(function(){ b.disabled = false; });
+  });
+  // R4/R5
+  function renderKvkAdmin(){
+    var box = $('kvkAdmin'); if (!box) return; clear(box);
+    var plan = kvkPlan(), cfg = kvkCfg();
+    var sync = el('div',{cls:'card'},[ el('h2',{text:'Data'}),
+      el('p',{cls:'small muted',style:'margin:0 0 8px',text: plan.withMp + ' of ' + state.members.length + ' players have troop data from MightPulse. ' + plan.reported + ' told us their heroes. MightPulse updates by itself once a day (needs the daily trigger), or tap below.'}) ]);
+    var sb = el('button',{cls:'btn ghost',text:'Update troops & heroes now',onclick:function(){
+      sb.disabled = true;
+      var step = function(b){ sb.textContent = 'Updating part ' + (b + 1) + '…';
+        return admin('kvkSync',{batch: b}).then(function(r){
+          if (b + 1 < r.batches){ var left = 62; var tm = setInterval(function(){ left--; sb.textContent = 'MightPulse limit: next part in ' + left + ' s'; if (left <= 0){ clearInterval(tm); step(b + 1); } }, 1000); return; }
+          sb.disabled = false; sb.textContent = 'Update troops & heroes now'; toast('Troops & heroes updated ✓');
+        }).catch(function(e){ sb.disabled = false; sb.textContent = 'Update troops & heroes now'; toast(e.message || 'Error', true); });
+      };
+      step(0);
+    }});
+    sync.appendChild(sb); box.appendChild(sync);
+    // suggestions
+    var all = state.members.map(function(m){ return {m: m, st: kvkStats(m)}; }).filter(function(x){ return x.st.has; });
+    var setRole = function(m, role){ admin('kvkSet',{name: m.name, role: role}).catch(function(e){ toast(e.message || 'Error', true); }); };
+    var sug = function(title, note, sorter, role){
+      var c = el('div',{cls:'card'},[ el('h2',{text:title}), el('p',{cls:'small muted',style:'margin:0 0 6px',text:note}) ]);
+      all.slice().sort(sorter).slice(0, 10).forEach(function(x){
+        var r = x.st.role;
+        c.appendChild(el('div',{cls:'brow'},[
+          el('div',{style:'min-width:0;flex:1'},[ el('div',{style:'font-weight:700',text:x.m.name}),
+            el('div',{},[ tchip('Inf', x.st.ty.Inf), tchip('Cav', x.st.ty.Cav), tchip('Arc', x.st.ty.Arc) ]),
+            el('div',{cls:'small muted',text: x.st.heroes.map(heroTxt).join(', ') + (x.st.heroPow ? ' · heroes ' + fmtPow(x.st.heroPow) : '') + (x.st.red ? ' · ' + x.st.red + ' red gear' : '')}) ]),
+          el('button',{cls:'chip' + (r === role ? ' on' : ''),text: r === role ? (role === 'ATK' ? 'Attack lead ✓' : 'Defence lead ✓') : (r ? (r === 'ATK' ? 'Attack lead' : 'Defence lead') : 'Make lead'),
+            onclick:function(){ setRole(x.m, r === role ? '' : role); }}) ]));
+      });
+      return c;
+    };
+    box.appendChild(sug('Attack rally leaders', 'Suggested by best troop tier and Truegold, then arena hero power. Tap to make someone an attack lead.',
+      function(a,b){ return (b.st.best - a.st.best) || (b.st.heroPow - a.st.heroPow); }, 'ATK'));
+    box.appendChild(sug('Defence / garrison leaders', 'Suggested by infantry tier first (defence formation is infantry and cavalry), then arena hero power.',
+      function(a,b){ return (b.st.inf - a.st.inf) || (b.st.heroPow - a.st.heroPow); }, 'DEF'));
+    // rallies
+    var rc = el('div',{cls:'card'},[ el('h2',{text:'Rallies and set joiners'}),
+      el('p',{cls:'small muted',style:'margin:0 0 4px',text:'Attack joiners: ' + cfg.attack + '. Defence: ' + cfg.defence + '. Change them in the Settings sheet ("KvK attack joiners", "KvK defence joiners"); "/" means either hero.'}) ]);
+    ['ATK','DEF'].forEach(function(role){ plan[role].forEach(function(ra, i){ rc.appendChild(rallyNode(ra, role, i + 1)); }); });
+    if (!plan.ATK.length && !plan.DEF.length) rc.appendChild(el('p',{cls:'empty small',text:'Pick leaders above, then the joiners fill in by themselves.'}));
+    var miss = 0; ['ATK','DEF'].forEach(function(role){ plan[role].forEach(function(ra){ ra.slots.forEach(function(sl){ if (!sl.who) miss++; }); }); });
+    if (miss) rc.appendChild(el('p',{cls:'small',style:'color:var(--no);font-weight:700',text: miss + ' joiner places are empty: not enough players told us their heroes. Ask them to fill "My heroes" on the KvK tab.'}));
+    box.appendChild(rc);
+    // who has which joiner heroes
+    var hc = el('div',{cls:'card'},[ el('h2',{text:'Heroes in HAZ'}) ]), t = el('table',{cls:'ktbl'},[ el('tr',{},[ el('th',{text:'Hero'}), el('th',{text:'Players (stars)'}) ]) ]);
+    cfg.heroes.forEach(function(h){
+      var who = state.members.map(function(m){ var v = kvkStats(m).joiners[h]; return {m: m, lv: v == null ? -1 : +v}; }).filter(function(x){ return x.lv >= 0; }).sort(function(a,b){ return b.lv - a.lv; });
+      t.appendChild(el('tr',{},[ el('td',{style:'font-weight:700',text:h + ' (' + who.length + ')'}), el('td',{text: who.map(function(x){ return x.m.name + ' ' + x.lv + '★'; }).join(', ') || '—'}) ]));
+    });
+    hc.appendChild(t); box.appendChild(hc);
+  }
+
+  function renderAll(){ renderPlan(); renderAdmin(); renderKvkAdmin(); renderFind(); renderBear(); renderKvk(); renderHome(); renderTaMe(); renderMeChip(); }
   renderPrep();
   if ('serviceWorker' in navigator && location.protocol === 'https:' && /github\.io$/.test(location.hostname)){
     try { navigator.serviceWorker.register('sw.js').catch(function(){}); } catch(e){}
@@ -2139,7 +2366,7 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     var q; try { q = new URLSearchParams(location.search); } catch(e){ return false; }
     var ev = q.get('ev'), g = (q.get('g') || '').toUpperCase(), tb = q.get('tab');
     if (tb === 'plan' || tb === 'prep'){ tab = 'ta'; taSub = tb; }
-    else if (tb && ['home','ta','bear','admin'].indexOf(tb) >= 0) tab = tb;
+    else if (tb && ['home','ta','bear','kvk','admin'].indexOf(tb) >= 0) tab = tb;
     else if (ev || g) tab = 'ta';
     showTab();
     if (ev && ['ta14','ta19','viking'].indexOf(ev) >= 0) state.ev = ev;

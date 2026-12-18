@@ -12,6 +12,11 @@ var REVIEWS = 'Reviews';
 var BEAR = 'Bear';
 var BEAR_COLS = ['Governor ID', 'Governor', 'Session', 'TG', 'Pinned slot', 'Placed slot', 'Updated', 'Damage 1', 'Damage 2', 'Damage 3'];
 var BEAR_SLOTS = 83;
+var KVK = 'KvK';
+var KVK_COLS = ['Governor ID', 'Governor', 'Infantry', 'Cavalry', 'Archers', 'Arena heroes', 'MightPulse updated', 'Joiner heroes', 'Joiners updated', 'Lead role'];
+var KVK_HEROES = 'Ava, Charles, Wee & Woo, Yang, Triton, Sophia, Vivian, Long Fei, Thrud, Rosa, Alcar, Margot, Jaeger, Eric, Petra, Hilde, Zoe, Marlin, Jabel, Amadeus, Helga, Saul, Amane, Yeonwoo, Fahd, Chenko, Gordon, Diana, Howard, Quinn';
+var KVK_ATTACK = 'Chenko/Rosa, Chenko/Rosa, Amane/Margot, Amane/Margot';
+var KVK_DEFENCE = 'Saul, Saul, Hilde, Hilde';
 var REVIEW_COLS = ['Date', 'Event', 'Sector', 'Place', 'Temple', 'Enemy crossings taken', 'Our crossings lost', 'Note', 'Saved'];
 var EVENTS = ['sl14', 'sl19', 'ta14', 'ta19'];
 var COLS = {
@@ -46,6 +51,7 @@ function doPost(e) {
     var res;
     if (req.action === 'signup') res = signup_(req);
     else if (req.action === 'bear') res = bearSave_(req);
+    else if (req.action === 'joiners') res = kvkJoinersSave_(req);
     else if (req.action === 'admin') res = admin_(req);
     else res = { ok: false, error: 'Unknown action' };
     if (res.ok && !res.data) res.data = publicData_();
@@ -101,8 +107,17 @@ function settings_() {
     password: String(map['Admin password'] || ''),
     slGroups: clampInt_(map['SL groups'], 4),
     taGroups: clampInt_(map['TA groups'], 3),
-    sector: { ta14: sector_(map['Sector TA 14:00']), ta19: sector_(map['Sector TA 19:00']) }
+    sector: { ta14: sector_(map['Sector TA 14:00']), ta19: sector_(map['Sector TA 19:00']) },
+    kvk: {
+      heroes: listSetting_(map['KvK joiner heroes'], KVK_HEROES),
+      attack: String(map['KvK attack joiners'] || KVK_ATTACK),
+      defence: String(map['KvK defence joiners'] || KVK_DEFENCE)
+    }
   };
+}
+
+function listSetting_(v, d) {
+  return String(v || d).split(',').map(function (x) { return x.trim(); }).filter(function (x) { return x; }).slice(0, 40);
 }
 
 // Tri-Alliance Clash start sector on the map: A, B or C (default B)
@@ -160,7 +175,8 @@ function publicData_() {
     m.s.vtroops = String(row[t.idx.vtroops]);
     members.push(m);
   }
-  return { ok: true, members: members, reviews: reviews_(), bear: bearRows_(), settings: { slGroups: s.slGroups, taGroups: s.taGroups, sector: s.sector, open: !s.password } };
+  return { ok: true, members: members, reviews: reviews_(), bear: bearRows_(), kvk: kvkRows_(),
+    settings: { slGroups: s.slGroups, taGroups: s.taGroups, sector: s.sector, open: !s.password, kvk: s.kvk } };
 }
 
 /* ---------- MightPulse (key lives in Script Properties: MIGHTPULSE_KEY) ---------- */
@@ -224,6 +240,9 @@ function settingsMap_() {
 function mpDailyUpdate() {
   var list = mpRoster_();
   syncList_(table_(), list, false);
+  // KvK: troops + arena heroes, 50 players per call (each id counts as 1 request, limit 60 a minute)
+  var b = 0, n = 0;
+  do { if (b) Utilities.sleep(62000); var res = kvkSync_(b); n = res.batches; b++; } while (b < n && b < 4);
 }
 
 // Bulk update: changes are made in memory, then written with a few setValues calls (one per changed column)
@@ -268,6 +287,113 @@ function syncList_(t, list, addNew) {
     newRows.forEach(function (row) { t.values.push(row); });
   }
   return { added: added, updated: updated };
+}
+
+/* ---------- KvK: troops + arena heroes from MightPulse, joiner heroes from players ---------- */
+
+function kvkSheet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet() || SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName(KVK);
+  if (!sh) { sh = ss.insertSheet(KVK); sh.appendRow(KVK_COLS); }
+  return { sh: sh, values: sh.getDataRange().getValues() };
+}
+
+function kvkRows_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet() || SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName(KVK);
+  if (!sh) return [];
+  var v = sh.getDataRange().getValues(), out = [];
+  for (var r = 1; r < v.length; r++) {
+    if (!v[r][0] && !v[r][1]) continue;
+    var heroes = [], joiners = {};
+    try { heroes = JSON.parse(String(v[r][5] || '[]')); } catch (x) {}
+    try { joiners = JSON.parse(String(v[r][7] || '{}')); } catch (x2) {}
+    out.push({ gid: String(v[r][0]).trim(), name: String(v[r][1]), inf: String(v[r][2] || ''), cav: String(v[r][3] || ''), arc: String(v[r][4] || ''),
+      heroes: heroes, mp: String(v[r][6] || '').slice(0, 16), joiners: joiners, jUpdated: String(v[r][8] || '').slice(0, 10), role: String(v[r][9] || '') });
+  }
+  return out;
+}
+
+function kvkRowFor_(kt, gid, name) {
+  for (var r = 1; r < kt.values.length; r++) if (gid && String(kt.values[r][0]).trim() === gid) return r;
+  for (var r2 = 1; r2 < kt.values.length; r2++) if (!String(kt.values[r2][0]).trim() && norm_(kt.values[r2][1]) === norm_(name)) return r2;
+  var row = [gid, name, '', '', '', '', '', '', '', ''];
+  kt.sh.appendRow(row); kt.values.push(row);
+  return kt.values.length - 1;
+}
+
+function kvkSet_(kt, r, col, v) { kt.values[r][col] = v; kt.sh.getRange(r + 1, col + 1).setValue(v); }
+
+// "T11 TG4" / "T10" / ""
+function troopTxt_(o) {
+  if (!o || !Number(o.tier)) return '';
+  var t = Number(o.tier), tg = Number(o.truegold_level) || 0;
+  return 'T' + t + (o.truegold || t >= 11 ? ' TG' + tg : '');
+}
+
+function heroList_(h) {
+  var list = firstArray_(h, ['heroes', 'team', 'defense', 'defence', 'list']);
+  return list.slice(0, 6).map(function (x) {
+    var gear = firstArray_(x.gear, ['items', 'pieces']), enh = 0, red = 0;
+    gear.forEach(function (g) { enh += Number(g.enhancement_level) || 0; if (g.red) red++; });
+    return { n: String(x.name || x.id || '?').slice(0, 24), st: Number(x.stars || x.star) || 0, lv: Number(x.level) || 0, pw: Number(x.power) || 0,
+      w: Number(x.exclusive_gear_level) || (x.exclusive_gear && Number(x.exclusive_gear.level)) || 0,
+      g: gear.length ? Math.round(enh / gear.length) : 0, red: red };
+  });
+}
+
+// one batch of up to 50 roster players (batch 0, 1, ...). Returns how many batches there are.
+function kvkSync_(batch) {
+  var t = table_(), ids = [], names = {};
+  for (var r = 1; r < t.values.length; r++) {
+    var gid = String(t.values[r][t.idx.gid] || '').trim();
+    if (/^\d+$/.test(gid)) { ids.push(gid); names[gid] = String(t.values[r][t.idx.name]); }
+  }
+  var batches = Math.ceil(ids.length / 50) || 1;
+  var part = ids.slice(batch * 50, batch * 50 + 50);
+  if (!part.length) return { ok: true, batches: batches, updated: 0, pending: 0 };
+  var res = mpGet_('/players?ids=' + part.join(',') + '&include=base,troops,heroes');
+  var players = firstArray_(res, ['players']);
+  var kt = kvkSheet_(), updated = 0;
+  players.forEach(function (p) {
+    var gid2 = String(p.governor_id || p.fid || p.id || '').trim();
+    if (!names[gid2]) return;
+    var tr = p.troops || {};
+    var row = kvkRowFor_(kt, gid2, names[gid2]);
+    kt.values[row][0] = gid2; kt.values[row][1] = names[gid2];
+    if (p.troops) { kt.values[row][2] = troopTxt_(tr.infantry); kt.values[row][3] = troopTxt_(tr.cavalry); kt.values[row][4] = troopTxt_(tr.archer || tr.archers); }
+    if (p.heroes) kt.values[row][5] = JSON.stringify(heroList_(p.heroes));
+    kt.values[row][6] = stamp_();
+    updated++;
+  });
+  if (kt.values.length > 1) kt.sh.getRange(2, 1, kt.values.length - 1, 7).setValues(kt.values.slice(1).map(function (x) { return x.slice(0, 7); }));
+  var pending = (firstArray_(res && res.pending, ['players', 'ids'])).length;
+  return { ok: true, batches: batches, updated: updated, pending: pending };
+}
+
+function joinersClean_(j, heroes) {
+  var out = {};
+  Object.keys(j || {}).forEach(function (k) {
+    var h = heroes.filter(function (x) { return norm_(x) === norm_(k); })[0];
+    var lv = parseInt(j[k], 10);
+    if (h && lv >= 0 && lv <= 5) out[h] = lv;   // hero stars 0-5
+  });
+  return JSON.stringify(out);
+}
+
+function kvkJoinersSave_(req) {
+  var t = table_();
+  var r = findRow_(t, req.name);
+  if (r < 0) return { ok: false, error: 'Player not found. Ask R4/R5 to add you.' };
+  var name = String(t.values[r][t.idx.name]);
+  var pin = String(req.pin || '');
+  if (!/^\d{4}$/.test(pin)) return { ok: false, error: 'PIN must be 4 digits.' };
+  var chk = checkPin_(t, r, name, pin);
+  if (!chk.ok) return chk;
+  var kt = kvkSheet_(), kr = kvkRowFor_(kt, String(t.values[r][t.idx.gid] || '').trim(), name);
+  kvkSet_(kt, kr, 7, joinersClean_(req.joiners, settings_().kvk.heroes));
+  kvkSet_(kt, kr, 8, stamp_());
+  return { ok: true, created: chk.created };
 }
 
 /* ---------- post-battle reviews ---------- */
@@ -682,6 +808,20 @@ function admin_(req) {
   if (op === 'bearClearPins') {
     var bt3 = bearTable_();
     if (bt3.values.length > 1) bt3.sh.getRange(2, 5, bt3.values.length - 1, 1).clearContent();
+    return { ok: true };
+  }
+
+  if (op === 'kvkSync') {
+    var res9 = kvkSync_(Math.max(0, parseInt(req.batch, 10) || 0));
+    return { ok: true, batches: res9.batches, updated: res9.updated, pending: res9.pending };
+  }
+
+  if (op === 'kvkSet') {
+    // R4/R5: lead role (ATK / DEF / '') and/or joiner heroes for a player
+    var rk = mustRow_(t, req.name), kt9 = kvkSheet_();
+    var kr9 = kvkRowFor_(kt9, String(t.values[rk][t.idx.gid] || '').trim(), String(t.values[rk][t.idx.name]));
+    if (req.role !== undefined) kvkSet_(kt9, kr9, 9, oneOf_(req.role, ['ATK', 'DEF', '']));
+    if (req.joiners !== undefined) { kvkSet_(kt9, kr9, 7, joinersClean_(req.joiners, settings_().kvk.heroes)); kvkSet_(kt9, kr9, 8, stamp_()); }
     return { ok: true };
   }
 
