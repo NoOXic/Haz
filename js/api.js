@@ -141,12 +141,18 @@ export function refresh(){
   });
 }
 
-let admInFlight = 0;
-export function admin(op, extra){
-  const cred = state.admPass && typeof state.admPass === 'object'
+// R4/R5 logged in on this device (an empty password means the site runs in open mode)
+export function isAdm(){ return state.admPass !== null && state.admPass !== undefined; }
+
+export function admCred(){
+  return state.admPass && typeof state.admPass === 'object'
     ? { ownerName: state.admPass.name, ownerPin: state.admPass.pin, password: state.admPass.pass || '' }
     : { password: state.admPass };
-  const body = Object.assign({ action: 'admin', op }, cred, extra || {});
+}
+
+let admInFlight = 0;
+export function admin(op, extra){
+  const body = Object.assign({ action: 'admin', op }, admCred(), extra || {});
   admInFlight++;
   return apiPost(body).then(r => {
     admInFlight--;

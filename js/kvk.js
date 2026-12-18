@@ -3,7 +3,7 @@ import {
   state, hooks, $, el, clear, isEditing, norm, load, savePin, loadPin, clearPin, hasSavedPinFor,
   toast, copyText
 } from './state.js';
-import { apiPost, setData, byName, saveMe, admin } from './api.js';
+import { apiPost, setData, byName, saveMe, admin, isAdm, admCred } from './api.js';
 
 export function kvkCfg(){
   const k = (state.settings && state.settings.kvk) || {};
@@ -143,6 +143,11 @@ export function syncKvkPinField(){
   const saved = loadPin(m);
   const pinEl = $('kfPin'), chk = $('kfRememberPin'), fgt = $('kfForgetPin');
   if (!pinEl) return;
+  // R4/R5 logged in: no player PIN needed
+  const adm = isAdm();
+  if ($('kfPinWrap')) $('kfPinWrap').classList.toggle('hide', adm);
+  if ($('kfAdmNote')) $('kfAdmNote').classList.toggle('hide', !adm);
+  if (adm) return;
   if (saved){
     if (!pinEl.value) pinEl.value = saved;
     if (chk) chk.checked = true;
@@ -319,7 +324,8 @@ export function initKvkEvents(){
     const nm = $('kfName').value.trim(), pin = $('kfPin').value.trim();
     const m = byName(nm);
     if (!m) return toast('Pick your name from the list', true);
-    if (!/^\d{4}$/.test(pin)) return toast('PIN must be 4 digits', true);
+    const adm = isAdm();
+    if (!adm && !/^\d{4}$/.test(pin)) return toast('PIN must be 4 digits', true);
     // keep the S1 skill level from the kvkscheduler import: the form only edits stars
     const old = kvkStats(m).joiners || {};
     const j = {}; Object.keys(kfSel).forEach(h => {
@@ -329,13 +335,18 @@ export function initKvkEvents(){
     });
     const remember = !!($('kfRememberPin') && $('kfRememberPin').checked);
     const b = this; b.disabled = true;
-    apiPost({action:'joiners', name: nm, pin, joiners: j}).then(r => {
+    const body = {action:'joiners', name: nm, joiners: j};
+    Object.assign(body, adm ? Object.assign({adm: true}, admCred()) : {pin});
+    apiPost(body).then(r => {
       if (!r.ok) throw new Error(r.error);
       setData(r.data);
       const updatedM = byName(nm) || m;
-      saveMe(updatedM);
-      if (remember) savePin(updatedM, pin); else { clearPin(); $('kfPin').value = ''; }
-      toast(r.created ? 'Saved. This PIN is now yours ✓' : 'Heroes saved ✓');
+      if (!adm){
+        // R4/R5 saving for someone else must not change "me" or the saved PIN on this device
+        saveMe(updatedM);
+        if (remember) savePin(updatedM, pin); else { clearPin(); $('kfPin').value = ''; }
+      }
+      toast(adm ? 'Heroes saved for ' + nm + ' ✓' : r.created ? 'Saved. This PIN is now yours ✓' : 'Heroes saved ✓');
       hooks.renderAll();
     }).catch(e => {
       const msg = (e && e.message) || 'Error';

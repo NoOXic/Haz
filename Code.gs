@@ -108,6 +108,8 @@ function settings_() {
     slGroups: clampInt_(map['SL groups'], 4),
     taGroups: clampInt_(map['TA groups'], 3),
     sector: { ta14: sector_(map['Sector TA 14:00']), ta19: sector_(map['Sector TA 19:00']) },
+    bearDate: date_(map['Bear date']),     // any Bear Hunt day (repeats every 2 days)
+    taDate: date_(map['Clash date']),      // next Tri-Alliance Clash day
     kvk: {
       heroes: listSetting_(map['KvK joiner heroes'], KVK_HEROES),
       attack: String(map['KvK attack joiners'] || KVK_ATTACK),
@@ -176,7 +178,8 @@ function publicData_() {
     members.push(m);
   }
   return { ok: true, members: members, reviews: reviews_(), bear: bearRows_(), kvk: kvkRows_(),
-    settings: { slGroups: s.slGroups, taGroups: s.taGroups, sector: s.sector, open: !s.password, kvk: s.kvk } };
+    settings: { slGroups: s.slGroups, taGroups: s.taGroups, sector: s.sector, open: !s.password, kvk: s.kvk,
+      bearDate: s.bearDate, taDate: s.taDate } };
 }
 
 /* ---------- MightPulse (key lives in Script Properties: MIGHTPULSE_KEY) ---------- */
@@ -404,9 +407,7 @@ function kvkJoinersSave_(req) {
   var r = findRow_(t, req.name);
   if (r < 0) return { ok: false, error: 'Player not found. Ask R4/R5 to add you.' };
   var name = String(t.values[r][t.idx.name]);
-  var pin = String(req.pin || '');
-  if (!/^\d{4}$/.test(pin)) return { ok: false, error: 'PIN must be 4 digits.' };
-  var chk = checkPin_(t, r, name, pin);
+  var chk = playerAuth_(req, t, r, name);
   if (!chk.ok) return chk;
   var kt = kvkSheet_(), kr = kvkRowFor_(kt, String(t.values[r][t.idx.gid] || '').trim(), name);
   kvkSet_(kt, kr, 7, joinersClean_(req.joiners, settings_().kvk.heroes));
@@ -568,9 +569,7 @@ function bearSave_(req) {
   var r = findRow_(t, req.name);
   if (r < 0) return { ok: false, error: 'Player not found. Ask R4/R5 to add you.' };
   var name = String(t.values[r][t.idx.name]);
-  var pin = String(req.pin || '');
-  if (!/^\d{4}$/.test(pin)) return { ok: false, error: 'PIN must be 4 digits.' };
-  var chk = checkPin_(t, r, name, pin);
+  var chk = playerAuth_(req, t, r, name);
   if (!chk.ok) return chk;
   var bt = bearTable_();
   var br = bearRowFor_(bt, String(t.values[r][t.idx.gid] || '').trim(), name);
@@ -604,8 +603,9 @@ function oneOf_(v, list) {
 
 /* ---------- R4/R5 tools ---------- */
 
-function admin_(req) {
-  var s = settings_();
+// R4/R5 login check: R4/R5 password, or the owner's name + own PIN. Returns {ok:true} or an error.
+function adminAuth_(req, s) {
+  s = s || settings_();
   if (fails_('fail:admin') >= MAX_ADMIN_FAILS) {
     return { ok: false, error: 'Too many wrong passwords. Try again in 15 minutes.' };
   }
@@ -628,6 +628,21 @@ function admin_(req) {
     return { ok: false, error: 'Wrong R4/R5 password.' };
   }
   clearFails_('fail:admin');
+  return { ok: true };
+}
+
+// Player forms (Bear, KvK heroes): a logged-in R4/R5 saves for anyone without the player's PIN.
+function playerAuth_(req, t, r, name) {
+  if (req.adm) return adminAuth_(req);
+  var pin = String(req.pin || '');
+  if (!/^\d{4}$/.test(pin)) return { ok: false, error: 'PIN must be 4 digits.' };
+  return checkPin_(t, r, name, pin);
+}
+
+function admin_(req) {
+  var s = settings_();
+  var auth = adminAuth_(req, s);
+  if (!auth.ok) return auth;
 
   var t = table_();
   var op = req.op;
@@ -638,6 +653,17 @@ function admin_(req) {
     var evS = oneOf_(req.ev, ['ta14', 'ta19']);
     var sec = oneOf_(String(req.sector || ''), ['A', 'B', 'C']);
     setSetting_(evS === 'ta14' ? 'Sector TA 14:00' : 'Sector TA 19:00', sec);
+    return { ok: true };
+  }
+
+  if (op === 'setDates') {
+    // shared countdown dates for everyone; '' clears. Stored as text so the sheet does not shift the day.
+    ['bearDate', 'taDate'].forEach(function (k) {
+      if (req[k] === undefined) return;
+      var d = String(req[k] || '').trim();
+      if (d && !date_(d)) throw new Error('Date must look like 2026-12-20');
+      setSetting_(k === 'bearDate' ? 'Bear date' : 'Clash date', d ? "'" + d : '');
+    });
     return { ok: true };
   }
 
@@ -911,6 +937,12 @@ function mustRow_(t, name) {
 function num_(v) { return Number(String(v == null ? '' : v).replace(/[^0-9.]/g, '')) || 0; }
 
 /* ---------- security helpers ---------- */
+
+function date_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  var x = String(v || '').trim();
+  return /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : '';
+}
 
 function hash_(key, pin) {
   var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'haz745|' + norm_(key) + '|' + pin);
