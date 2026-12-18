@@ -4,7 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HAZ · Server 745</title>
+<meta name="description" content="HAZ (Kingdom 745) alliance orders, Tri-Alliance Clash battle plan, Bear Hunt trap layout, and KvK rally planner.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="HAZ · Server 745">
+<meta property="og:description" content="Personal orders, Tri-Alliance Clash routes, Bear Hunt places, and KvK rallies for alliance HAZ (Kingdom 745).">
+<meta property="og:url" content="https://nooxic.github.io/Haz/">
 <meta name="theme-color" content="#2B1D12">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Alegreya+SC:wght@700;800&family=Alegreya+Sans:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -17,15 +23,16 @@
   }
   *{box-sizing:border-box;min-width:0}
   html,body{margin:0;background:var(--wood);color:var(--text);font:16px/1.45 'Alegreya Sans',system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
-  h1,h2,h3{font-family:var(--serif);font-weight:800;letter-spacing:.01em}
+  h1,h2,h3,.brand{font-family:var(--serif);font-weight:800;letter-spacing:.01em}
   a{color:var(--blue)}
   :focus-visible{outline:3px solid var(--gold2);outline-offset:2px}
+  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);clip-path:inset(50%);white-space:nowrap;border:0}
   button,input,select{font:inherit;color:inherit}
   button{touch-action:manipulation}
   .wrap{max-width:760px;margin:0 auto;padding:0 14px 110px;background:var(--bg);min-height:100vh;box-sizing:border-box}
   header{margin:0 -14px 14px;padding:14px 16px 16px;display:flex;align-items:center;gap:10px;background:var(--wood);color:var(--cream);border-radius:0 0 22px 22px}
   .crest{flex:none;display:block}
-  header h1{margin:0;font-size:21px;line-height:1.1;color:var(--cream)}
+  header .brand{margin:0;font-size:21px;line-height:1.1;color:var(--cream)}
   header p{margin:2px 0 0;color:var(--tan);font-size:13px}
   .mechip{margin-left:auto;flex:none;display:flex;align-items:center;gap:6px;min-height:44px;max-width:44%;padding:0 12px;border-radius:22px;border:1px solid #6B5236;background:var(--wood2);color:var(--cream);font-weight:700;font-size:15px;cursor:pointer}
   .mechip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -67,7 +74,7 @@
   .chk{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
   .chk label{display:flex;align-items:center;gap:5px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:6px 9px;font-size:13px;cursor:pointer}
   .chk input{width:auto;margin:0}
-  .ck{padding:7px 10px;border-radius:10px;font-size:13.5px;margin:6px 0;border:1px solid var(--line)}
+  .ck{padding:8px 11px;border-radius:10px;font-size:13.5px;margin:6px 0;border:1px solid var(--line)}
   .ck.bad{background:#F3D6CF;border-color:#C9806F;color:#6E1D17}
   .ck.warn{background:#F4E2B0;border-color:#C9A040;color:#5A3F0A}
   .ck.ok{background:#D9EBDD;border-color:#7FB291;color:#1E4D31}
@@ -85,7 +92,8 @@
   .btab td,.btab th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}
   .btab th{color:var(--muted);font-weight:600;font-size:12px}
   .btab tr.me td{background:#F4E2B0}
-  .btab td.n{text-align:right;white-space:nowrap}
+  .btab th.n,.btab td.n{text-align:right;white-space:nowrap}
+  .btab tr[tabindex]:hover td{background:var(--panel2)}
   .stale{color:var(--no)}
   .subnav{display:flex;margin:0 0 10px}
   .subnav button{flex:1}
@@ -116,6 +124,7 @@
   .toast.err{background:var(--no);color:#fff}
   .note{background:#F4E2B0;border:1px solid #C9A040;color:#4A3408;border-radius:11px;padding:10px 12px;font-size:13.5px;margin-top:10px}
   .hide{display:none!important}
+  .desk-only{display:none!important}
   .legions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:4px 0 6px}
   .legion{min-height:56px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer;background:var(--panel);color:var(--text);border:1.5px solid #B99A6A}
   .legion b{font-family:var(--serif);font-size:18px;line-height:1}
@@ -182,17 +191,19 @@
   .mapinfo{font-size:13px;color:var(--muted);padding:8px 10px;border-top:1px solid var(--line);min-height:36px}
   .legend{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--muted);padding:6px 10px 10px}
   .mkey{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
-  .mkey span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+  .mkey>span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+  #bearMapTip{white-space:normal}
   .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
   .order{background:var(--panel2);border-radius:11px;padding:10px 12px;margin-top:8px}
   .order .ph{font-size:12.5px;color:var(--gold);font-weight:700}
   .order .rt{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums;margin:2px 0 4px;word-break:break-word}
   ul.clean{margin:6px 0 0;padding-left:18px} ul.clean li{margin:4px 0}
-  .ck{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--line);cursor:pointer}
-  .ck:last-child{border-bottom:0}
-  .ck span.box{flex:none;width:22px;height:22px;border-radius:6px;border:1.5px solid var(--muted);display:grid;place-items:center;font-size:13px;font-weight:800;color:#fff}
-  .ck.on span.box{background:var(--yes);border-color:var(--yes)}
-  .ck.on .txt{color:var(--muted)}
+  .prep-ck{display:flex;width:100%;gap:10px;align-items:flex-start;padding:9px 4px;border:0;border-bottom:1px solid var(--line);border-radius:6px;background:transparent;text-align:left;cursor:pointer}
+  .prep-ck:last-child{border-bottom:0}
+  .prep-ck:hover{background:var(--panel2)}
+  .prep-ck span.box{flex:none;width:22px;height:22px;border-radius:6px;border:1.5px solid var(--muted);display:grid;place-items:center;font-size:13px;font-weight:800;color:#fff}
+  .prep-ck.on span.box{background:var(--yes);border-color:var(--yes)}
+  .prep-ck.on .txt{color:var(--muted);text-decoration:line-through}
   /* ===== laptop / desktop ===== */
   @media (min-width: 1000px){
     .wrap{max-width:1200px;padding:0 24px 48px}
@@ -200,6 +211,8 @@
     nav.tabs{position:sticky;top:0;left:auto;right:auto;bottom:auto;margin:0 -24px 18px;padding:6px 24px 10px;grid-template-columns:repeat(5,max-content);justify-content:start;gap:6px;border-radius:0 0 22px 22px;box-shadow:0 4px 14px rgba(0,0,0,.18)}
     nav.tabs button{flex-direction:row;gap:8px;min-height:44px;padding:0 18px;font-size:15px}
     .toast{bottom:24px}
+    .mob-only{display:none!important}
+    .desk-only{display:inline!important}
     #tab-home:not(.hide),#tab-bear:not(.hide),#planBody,#bearAdmin{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:20px;align-items:start;grid-auto-flow:row dense}
     #tab-home>*,#tab-bear>*,#planBody>*{grid-column:1/-1}
     #tab-home>#whoCard,#tab-home>#ordersHead,#tab-home>#myRoles{grid-column:1}
@@ -215,6 +228,8 @@
     #mapCard>*{grid-column:1/-1}
     #mapCard>.mapbox{grid-column:1}
     #mapCard>.mapbox+*{grid-column:2;margin-top:10px!important}
+    #mapCard.overview{grid-template-columns:minmax(0,1fr)}
+    #mapCard.overview>.mapbox+*{grid-column:1}
     #planBody>.card.grp{grid-column:auto}
     #bearAdmin>.card:nth-child(2){grid-column:2;grid-row:span 2}
     #bearAdmin>.card{grid-column:1}
@@ -227,32 +242,34 @@
   <header>
     <svg class="crest" width="34" height="40" viewBox="0 0 34 40" aria-hidden="true"><path d="M17 1 L32 6 V19 C32 29 25 35 17 39 C9 35 2 29 2 19 V6 Z" fill="#1F4E86" stroke="#D9A93A" stroke-width="2"/><text x="17" y="24" text-anchor="middle" font-family="Alegreya SC, Georgia, serif" font-weight="800" font-size="11" fill="#F2E4C2">HAZ</text></svg>
     <div style="min-width:0;flex:1">
-      <h1>HAZ</h1>
+      <div class="brand">HAZ</div>
       <p>Kingdom 745 <span id="syncedAt" class="synced"></span></p>
     </div>
     <button id="meChip" class="mechip" type="button"><span id="meChipName">Pick your name</span><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4 L6 8 L10 4" fill="none" stroke="#D9A93A" stroke-width="1.8" stroke-linecap="round"/></svg></button>
-    <button id="refreshBtn" class="refresh" title="Refresh" aria-label="Refresh">↻</button>
+    <button id="refreshBtn" class="refresh" type="button" title="Refresh" aria-label="Refresh">↻</button>
   </header>
   <div id="offlineBar" class="offline hide"></div>
 
   <nav class="tabs" aria-label="Sections">
-    <button data-tab="home" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5z M9 9h7 M9 13h7 M9 17h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Orders</button>
-    <button data-tab="ta"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 L14 10 M14 10 L17 4 L20 7 L14 10 M20 20 L10 10 M10 10 L7 4 L4 7 L10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>Clash</button>
-    <button data-tab="bear"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="6.5" cy="6.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17.5" cy="6.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Bear</button>
-    <button data-tab="kvk"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21 V9 L7 9 V6 L10 6 V9 L14 9 V6 L17 6 V9 L20 9 V21 Z M10 21 V16 C10 14.5 14 14.5 14 16 V21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>KvK</button>
-    <button data-tab="admin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 L20 6 V12 C20 17 16 20 12 21 C8 20 4 17 4 12 V6 Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>R4/R5</button>
+    <button data-tab="home" type="button" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5z M9 9h7 M9 13h7 M9 17h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Orders</button>
+    <button data-tab="ta" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 L14 10 M14 10 L17 4 L20 7 L14 10 M20 20 L10 10 M10 10 L7 4 L4 7 L10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>Clash</button>
+    <button data-tab="bear" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="6.5" cy="6.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17.5" cy="6.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Bear</button>
+    <button data-tab="kvk" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21 V9 L7 9 V6 L10 6 V9 L14 9 V6 L17 6 V9 L20 9 V21 Z M10 21 V16 C10 14.5 14 14.5 14 16 V21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>KvK</button>
+    <button data-tab="admin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 L20 6 V12 C20 17 16 20 12 21 C8 20 4 17 4 12 V6 Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>R4/R5</button>
   </nav>
-  <div id="taSub" class="seg subnav hide"><button data-sub="plan" class="on">Battle plan</button><button data-sub="prep">Prep</button></div>
+  <main>
+  <div id="taSub" class="seg subnav hide"><button data-sub="plan" type="button" class="on">Battle plan</button><button data-sub="prep" type="button">Prep</button></div>
 
   <div id="loading" class="card empty"><span class="spin"></span> Loading…</div>
   <div id="fatal" class="card hide"></div>
 
   <!-- ============ PLAN ============ -->
   <section id="tab-home" class="hide">
+    <h1 class="sr-only" id="homeFallbackH1">Orders</h1>
     <div class="card" id="whoCard">
       <div class="who"><h2>Who are you?</h2><button class="link hide" id="whoClose" type="button">Close</button></div>
       <p class="muted small" style="margin:0 0 10px">Type your name once. Then every tab shows your role and your place.</p>
-      <input id="findMe" type="search" placeholder="Your governor name…" autocomplete="off">
+      <input id="findMe" type="search" aria-label="Your governor name" placeholder="Your governor name…" autocomplete="off">
       <div id="findList" class="list"></div>
     </div>
     <div id="ordersHead"></div>
@@ -261,6 +278,7 @@
   </section>
 
   <section id="tab-plan" class="hide">
+    <h1 class="sr-only">Tri-Alliance Clash · Battle plan</h1>
     <div class="chips" id="evChips"></div>
     <div id="taMe"></div>
     <div id="planBody"></div>
@@ -277,7 +295,7 @@
       <div id="bearMap" class="bmap"></div>
       <div class="mkey small" style="margin-top:8px">
         <span><i class="bsw" style="background:#C9806F"></i>Plays 14:00</span><span><i class="bsw" style="background:#7F9CC4"></i>Plays 19:00</span>
-        <span><i class="bsw" style="background:#8C6FA8"></i>Can play both</span><span><i class="bsw" style="background:#F6EBD0;border:1.5px dashed #A88B5F"></i>Free</span><span id="bearMapTip">Darker = closer to its trap. Drag to see the whole map.</span>
+        <span><i class="bsw" style="background:#8C6FA8"></i>Can play both</span><span><i class="bsw" style="background:#F6EBD0;border:1.5px dashed #A88B5F"></i>Free</span><span id="bearMapTip">Darker = closer to its trap. <span class="mob-only" id="bearMobTip">Drag to see the whole map.</span><span class="desk-only">Tap a place for details.</span></span>
       </div>
       <div id="bearSlot"></div>
     </div>
@@ -286,15 +304,15 @@
     <details class="card" id="bearFormBox">
       <summary style="cursor:pointer;font-weight:700">My session &amp; rally damage</summary>
       <p class="muted small" style="margin:8px 0">Pick when you play. Add the damage of your rallies from the Bear Hunt battle reports (up to 5), e.g. <b>750M</b> or <b>1.2B</b>. You don't have to do it every hunt: add it once, then again when you get stronger. Your score = average of your 3 best rallies, over your last 3 entries.</p>
-      <label class="f">Governor</label><input id="bfName" type="search" autocomplete="off" placeholder="Your governor name…">
+      <label class="f" for="bfName">Governor</label><input id="bfName" type="search" autocomplete="off" placeholder="Your governor name…">
       <div id="bfList" class="list"></div>
-      <div class="grid2"><div><label class="f">PIN (4 digits)</label><input id="bfPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></div>
-        <div><label class="f">True Gold (TG)</label><input id="bfTg" type="number" inputmode="numeric" min="0" max="8" placeholder="0–8"></div></div>
+      <div class="grid2"><div><label class="f" for="bfPin">PIN (4 digits)</label><input id="bfPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></div>
+        <div><label class="f" for="bfTg">True Gold (TG)</label><input id="bfTg" type="number" inputmode="numeric" min="0" max="8" placeholder="0–8"></div></div>
       <label class="f">When do you play?</label><div id="bfPref"></div>
-      <label class="f">Rally damage (optional)</label>
-      <div class="bdmg"><input id="bfD1" type="text" inputmode="decimal" autocomplete="off" placeholder="1st"><input id="bfD2" type="text" inputmode="decimal" autocomplete="off" placeholder="2nd"><input id="bfD3" type="text" inputmode="decimal" autocomplete="off" placeholder="3rd"><input id="bfD4" type="text" inputmode="decimal" autocomplete="off" placeholder="4th"><input id="bfD5" type="text" inputmode="decimal" autocomplete="off" placeholder="5th"></div>
+      <label class="f" for="bfD1">Rally damage (optional)</label>
+      <div class="bdmg"><input id="bfD1" type="text" inputmode="decimal" autocomplete="off" placeholder="1st" aria-label="1st rally damage"><input id="bfD2" type="text" inputmode="decimal" autocomplete="off" placeholder="2nd" aria-label="2nd rally damage"><input id="bfD3" type="text" inputmode="decimal" autocomplete="off" placeholder="3rd" aria-label="3rd rally damage"><input id="bfD4" type="text" inputmode="decimal" autocomplete="off" placeholder="4th" aria-label="4th rally damage"><input id="bfD5" type="text" inputmode="decimal" autocomplete="off" placeholder="5th" aria-label="5th rally damage"></div>
       <p class="muted small" id="bfDHint" style="margin:6px 0 0">Type 5.4B, 750M, or the full number 5,400,000,000.</p>
-      <button class="btn" id="bfSave">Save</button>
+      <button class="btn" id="bfSave" type="button">Save</button>
     </details>
     <div class="card" id="bearRank"></div>
     </div>
@@ -308,21 +326,22 @@
     <details class="card" id="kvkFormBox">
       <summary style="cursor:pointer;font-weight:700">My heroes</summary>
       <p class="muted small" style="margin:8px 0">Mark the heroes you have and their stars. Leave "—" for heroes you don't have. We use it to pick rally leaders and to put the right joiners in each rally.</p>
-      <label class="f">Governor</label><input id="kfName" type="search" autocomplete="off" placeholder="Your governor name…">
+      <label class="f" for="kfName">Governor</label><input id="kfName" type="search" autocomplete="off" placeholder="Your governor name…">
       <div id="kfList" class="list"></div>
-      <label class="f">PIN (4 digits)</label><input id="kfPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off">
+      <label class="f" for="kfPin">PIN (4 digits)</label><input id="kfPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off">
       <div id="kfHeroes" class="khero"></div>
-      <button class="btn" id="kfSave">Save my heroes</button>
+      <button class="btn" id="kfSave" type="button">Save my heroes</button>
     </details>
   </section>
 
   <!-- ============ PREP ============ -->
   <section id="tab-prep" class="hide">
+    <h1 class="sr-only">Tri-Alliance Clash · Prep</h1>
     <div class="card">
       <h2>Before you enter</h2>
       <p class="muted small" style="margin:0 0 6px">Tick each item 10 minutes before the battle. Saved on this phone only.</p>
       <div id="checklist"></div>
-      <button class="link small" id="ckReset" style="margin-top:6px">Reset ticks</button>
+      <button class="link small" id="ckReset" type="button" style="margin-top:6px">Reset ticks</button>
     </div>
     <div class="card">
       <h2>3 squads: 1 whale + 2 utility</h2>
@@ -343,7 +362,8 @@
     </div>
     <div class="card">
       <h2>Key rules</h2>
-      <ul class="clean small">
+      <p class="muted small" id="prepSectorNote" style="margin:0 0 4px"></p>
+      <ul class="clean small" id="prepRules">
         <li><b>Main goal until 40:00: the enemy crossings.</b> Our crossings are 18, 19, 27, 28, 30, 31. Opposite them are the enemy crossings L19, U18, L28, U27, L30, U31.</li>
         <li><b>1 march home, 2 marches out.</b> Every player keeps 1 march on our crossing and attacks the enemy crossing opposite with the other 2.</li>
         <li><b>Do not go deeper</b> than the enemy crossing. Do not fight for <b>enemy</b> buildings inside, including the <b>enemy</b> Garrison 24. Our own 24: RT1 holds it after 20:00.</li>
@@ -358,7 +378,7 @@
     </div>
     <div class="card grp" style="--c:var(--gold)">
       <h2>Commanders (CMD) playbook</h2>
-      <ul class="clean small">
+      <ul class="clean small" id="prepCmd">
         <li>Captain slots: Orange first, then Purple, then Blue. One slot per player.</li>
         <li>Crown Lanes 1 and 2 and the Special Force first. Enemy crossings cost them extra energy.</li>
         <li>Move a crown at once when someone types <b>energy</b> or <b>fuel</b>.</li>
@@ -370,31 +390,32 @@
 
   <!-- ============ ADMIN ============ -->
   <section id="tab-admin" class="hide">
+    <h1 class="sr-only">R4/R5</h1>
     <div id="loginCard" class="card">
       <h2>R4/R5 login</h2>
       <p class="muted small" style="margin:0 0 10px">Manage players, the TA plan and the Bear Hunt layout.</p>
-      <input id="admPass" type="password" placeholder="R4/R5 password" autocomplete="off">
-      <button class="btn" id="loginBtn">Log in</button>
+      <input id="admPass" type="password" aria-label="R4/R5 password" placeholder="R4/R5 password" autocomplete="off">
+      <button class="btn" id="loginBtn" type="button">Log in</button>
       <details style="margin-top:14px">
         <summary style="cursor:pointer;font-weight:800">Owner login</summary>
         <p class="muted small" style="margin:8px 0">For the alliance owner only: your governor name and your own 4-digit PIN. The first time, also type the R4/R5 password: that sets your PIN.</p>
-        <div class="grid2"><div><label class="f">Governor</label><input id="ownName" type="text" autocomplete="username"></div>
-          <div><label class="f">PIN (4 digits)</label><input id="ownPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></div></div>
-        <label class="f">R4/R5 password (first time only)</label><input id="ownPass" type="password" autocomplete="off">
-        <button class="btn ghost" id="ownBtn">Log in as owner</button>
+        <div class="grid2"><div><label class="f" for="ownName">Governor</label><input id="ownName" type="text" autocomplete="username"></div>
+          <div><label class="f" for="ownPin">PIN (4 digits)</label><input id="ownPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></div></div>
+        <label class="f" for="ownPass">R4/R5 password (first time only)</label><input id="ownPass" type="password" autocomplete="off">
+        <button class="btn ghost" id="ownBtn" type="button">Log in as owner</button>
       </details>
     </div>
 
     <div id="admPanel" class="hide">
       <div id="admToday"></div>
-      <div class="seg subnav" id="admSecs"><button data-sec="ta" class="on">TA</button><button data-sec="bear">Bear</button><button data-sec="kvk">KvK</button><button data-sec="roster">Players</button><button data-sec="week">New week</button></div>
+      <div class="seg subnav" id="admSecs"><button data-sec="ta" type="button" class="on">TA</button><button data-sec="bear" type="button">Bear</button><button data-sec="kvk" type="button">KvK</button><button data-sec="roster" type="button">Players</button><button data-sec="week" type="button">New week</button></div>
       <div id="admSec-ta">
       <div class="chips" id="admChips"></div>
       <div id="admSector"></div>
       <details id="admWhoBox" class="card">
         <summary id="admWhoSum" style="cursor:pointer;font-weight:700"></summary>
         <p class="muted small" style="margin:8px 0">Tap a player to add or remove them. Sorted by Mystic Trial.</p>
-        <input id="admWhoSearch" type="search" placeholder="Filter by name…" autocomplete="off">
+        <input id="admWhoSearch" type="search" aria-label="Filter players by name" placeholder="Filter by name…" autocomplete="off">
         <div id="admWhoFilter" style="margin:8px 0"></div>
         <div id="admWhoList" class="list" style="max-height:420px"></div>
       </details>
@@ -414,33 +435,33 @@
         <h2>Players</h2>
         <p class="muted small" style="margin:0 0 8px">Edit one player's events, or remove a player.</p>
         <div id="admRosterF" class="chips" style="margin:0 0 8px"></div>
-        <input id="admSearch" type="search" placeholder="Search governor…" autocomplete="off">
+        <input id="admSearch" type="search" aria-label="Search governor" placeholder="Search governor…" autocomplete="off">
         <div id="admPickList" class="list"></div>
         <div id="admEdit" class="hide" style="margin-top:12px"></div>
       </div>
 
       <div class="card">
         <h2>Add a player</h2>
-        <label class="f">Governor name</label>
+        <label class="f" for="addName">Governor name</label>
         <input id="addName" type="text" maxlength="40">
         <div class="grid2">
-          <div><label class="f">Rank</label>
+          <div><label class="f" for="addRank">Rank</label>
             <select id="addRank"><option>R1</option><option>R2</option><option>R3</option><option>R4</option></select></div>
-          <div><label class="f">Mystic Trial</label><input id="addMt" type="number" inputmode="numeric"></div>
-          <div><label class="f">Power</label><input id="addPower" type="number" inputmode="numeric"></div>
-          <div><label class="f">TC level</label><input id="addTc" type="number" inputmode="numeric"></div>
+          <div><label class="f" for="addMt">Mystic Trial</label><input id="addMt" type="number" inputmode="numeric"></div>
+          <div><label class="f" for="addPower">Power</label><input id="addPower" type="number" inputmode="numeric"></div>
+          <div><label class="f" for="addTc">TC level</label><input id="addTc" type="number" inputmode="numeric"></div>
         </div>
-        <button class="btn ghost" id="addBtn">Add player</button>
+        <button class="btn ghost" id="addBtn" type="button">Add player</button>
       </div>
 
       <details class="card" id="rosterBox">
         <summary style="cursor:pointer;font-weight:700">Update roster</summary>
-        <button class="btn" id="mpBtn" style="margin-top:10px">Load from MightPulse</button>
+        <button class="btn" id="mpBtn" type="button" style="margin-top:10px">Load from MightPulse</button>
         <p class="muted small" style="margin:6px 0 12px">Takes the whole alliance from MightPulse: names, power, TC, rank, Mystic Trial (if the player is in the kingdom's top 100). You see the changes before anything is saved.</p>
         <div class="small muted" style="margin:4px 0">Or paste a list by hand:</div>
         <p class="muted small" style="margin:8px 0">Paste the alliance list, one player per line: <b>Name, Power, MT, Rank</b> (Rank optional). Copying rows from Google Sheets or Excel also works. New players are added, Power/MT/Rank are updated. Nobody is removed unless you tick them.</p>
-        <textarea id="syncText" rows="7" placeholder="Élikkise, 312000000, 1480, R5&#10;Miss Power, 298.5M, 1796, R4&#10;NewGuy, 85M, 1210"></textarea>
-        <button class="btn ghost" id="syncCheck">Check list</button>
+        <textarea id="syncText" rows="7" aria-label="Alliance roster list" placeholder="Élikkise, 312000000, 1480, R5&#10;Miss Power, 298.5M, 1796, R4&#10;NewGuy, 85M, 1210"></textarea>
+        <button class="btn ghost" id="syncCheck" type="button">Check list</button>
         <div id="syncPreview"></div>
       </details>
 
@@ -450,12 +471,13 @@
       <div class="card">
         <h2>New week</h2>
         <p class="muted small" style="margin:0">Clears all sign-ups and Commanders. Players stay.</p>
-        <button class="btn danger" id="weekBtn">Start new week</button>
+        <button class="btn danger" id="weekBtn" type="button">Start new week</button>
       </div>
       </div>
-      <button class="btn ghost" id="logoutBtn">Log out</button>
+      <button class="btn ghost" id="logoutBtn" type="button">Log out</button>
     </div>
   </section>
+  </main>
 </div>
 
 <div id="toast" class="toast"></div>
@@ -649,7 +671,7 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     return e;
   }
   function clear(n){ while(n.firstChild) n.removeChild(n.firstChild); }
-  function fmtPow(p){ if(!p) return ''; if(p>=1e9) return (p/1e9).toFixed(2)+'B'; if(p>=1e6) return Math.round(p/1e6)+'M'; return String(p); }
+  function fmtPow(p){ if(!p) return '0'; if(p>=1e9) return (p/1e9).toFixed(2)+'B'; if(p>=1e6) return (p/1e6).toFixed(1)+'M'; if(p>=1e3) return Math.round(p/1e3)+'K'; return String(p); }
   function norm(s){ return String(s||'').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g,''); }
   function store(k,v){ try{ if(v==null) localStorage.removeItem(k); else localStorage.setItem(k,v);}catch(e){} }
   function load(k){ try{ return localStorage.getItem(k);}catch(e){ return null; } }
@@ -680,6 +702,7 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     var sa = $('syncedAt'); if (sa){ var t = d.cached ? new Date(state.offlineAt || Date.now()) : new Date(); sa.textContent = (d.cached ? 'Saved ' : 'Synced ') + ('0'+t.getHours()).slice(-2) + ':' + ('0'+t.getMinutes()).slice(-2); }
     state.settings = d.settings || state.settings;
     if (!state.settings.sector) state.settings.sector = {ta14:'B', ta19:'B'};
+    reconcileMe();
   }
   // players without Mystic Trial (e.g. new recruits) get an estimate from power, using our own alliance's MT/power ratio
   function estimateMt(ms){
@@ -689,6 +712,30 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
   }
   function mtTxt(m){ return m.mt ? String(m.mt) : (m.mtEst ? '~' + m.mtSort : '–'); }
   function byName(n){ for (var i=0;i<state.members.length;i++) if (state.members[i].name === n) return state.members[i]; return null; }
+  function byGid(g){ if (!g) return null; for (var i=0;i<state.members.length;i++) if (state.members[i].gid && state.members[i].gid === g) return state.members[i]; return null; }
+  function saveMe(m){
+    if (!m){ store('haz_find', null); store('haz_find_gid', null); return; }
+    store('haz_find', m.name);
+    store('haz_find_gid', m.gid || null);
+  }
+  function reconcileMe(){
+    var saved = load('haz_find');
+    if (!saved || !state.members.length) return;
+    var m = byName(saved);
+    if (m){ if (m.gid) store('haz_find_gid', m.gid); return; }
+    var gid = load('haz_find_gid'), found = gid ? byGid(gid) : null;
+    if (found){
+      saveMe(found);
+      if ($('bfName') && $('bfName').value === saved) $('bfName').value = found.name;
+      if ($('kfName') && $('kfName').value === saved) $('kfName').value = found.name;
+      toast('Name updated to ' + found.name);
+      return;
+    }
+    saveMe(null);
+    if ($('bfName') && $('bfName').value === saved) $('bfName').value = '';
+    if ($('kfName') && $('kfName').value === saved) $('kfName').value = '';
+    toast('"' + saved + '" is no longer in the roster — pick your name again', true);
+  }
   function refresh(){ return apiGet().then(function(d){ if (!d.ok) throw new Error(d.error||'Error'); setData(d); renderAll(); }, function(e){
     var c = cached(); if (c){ useCache(c); throw new Error('No connection — showing saved data'); } throw e; }); }
   function cached(){ try { var c = JSON.parse(localStorage.getItem('haz_cache')||'null'); return c && c.d && c.d.ok ? c : null; } catch(e){ return null; } }
@@ -874,7 +921,11 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     routes.forEach(function(r){ (tags[r.target] = tags[r.target] || []).push(r); });
     if (!overview){
       var r0 = routes[0], t = xy(r0.target);
-      if (r0.anchor !== r0.target){ var an = xy(r0.anchor); out.push('<circle cx="'+an[0]+'" cy="'+an[1]+'" r="'+(40*k)+'" fill="none" stroke="#fff" stroke-width="'+(5*k)+'" stroke-dasharray="'+(10*k)+' '+(8*k)+'"/>'); }
+      if (r0.anchor !== r0.target){
+        var an = xy(r0.anchor), ar = 24*k, ay = an[1] + 9*k;
+        out.push('<circle cx="'+an[0]+'" cy="'+ay+'" r="'+ar+'" fill="none" stroke="#0a0e16" stroke-opacity=".7" stroke-width="'+(7*k)+'" pointer-events="none"/>');
+        out.push('<circle cx="'+an[0]+'" cy="'+ay+'" r="'+ar+'" fill="none" stroke="#fff" stroke-width="'+(4*k)+'" stroke-dasharray="'+(7*k)+' '+(5*k)+'" pointer-events="none"/>');
+      }
       out.push('<circle class="pulse" cx="'+t[0]+'" cy="'+t[1]+'" r="'+(46*k)+'" fill="none" stroke="'+r0.color+'" stroke-width="'+(8*k)+'"/>');
       var lab = 'TARGET ' + (r0.target === 'T0' ? 'TEMPLE' : r0.target), tw = (lab.length*14+30)*k;
       out.push('<g pointer-events="none"><rect x="'+(t[0]-tw/2)+'" y="'+(t[1]-104*k)+'" width="'+tw+'" height="'+(40*k)+'" rx="'+(20*k)+'" fill="'+r0.color+'" stroke="#0a0e16" stroke-width="'+(3*k)+'"/>' +
@@ -918,13 +969,13 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     var lg0 = $('evChips'); clear(lg0); lg0.className = 'legions';
     [['ta14','Legion 1, 14:00'],['ta19','Legion 2, 19:00']].forEach(function(x){
       var pp = taPlan(x[0]);
-      lg0.appendChild(el('button',{cls:'legion'+(state.ev===x[0]?' on':''), onclick:function(){ state.ev = x[0]; state.group = 'ALL'; state.groupTouched = false; state.selNode = null; renderPlan(); renderTaMe(); }},[ el('b',{text:x[1]}), el('span',{text: pp.fighting + ' of 30 in the plan'}) ]));
+      lg0.appendChild(el('button',{cls:'legion'+(state.ev===x[0]?' on':''), onclick:function(){ state.ev = x[0]; state.group = 'ALL'; state.groupTouched = false; state.selNode = null; renderPlan(); renderTaMe(); renderPrep(); }},[ el('b',{text:x[1]}), el('span',{text: pp.fighting + ' of 30 in the plan'}) ]));
     });
     var body = $('planBody'); clear(body);
     writeUrl();
     var vk = state.members.filter(function(m){ return m.s.viking==='Online'||m.s.viking==='Offline'; }).length;
     if (state.ev === 'viking'){
-      body.appendChild(el('button',{cls:'link',text:'Back to Tri-Alliance Clash',onclick:function(){ state.ev = 'ta14'; renderPlan(); renderTaMe(); }}));
+      body.appendChild(el('button',{cls:'link',text:'Back to Tri-Alliance Clash',onclick:function(){ state.ev = 'ta14'; renderPlan(); renderTaMe(); renderPrep(); }}));
       renderVikings(body); return;
     }
     var ev = state.ev, p = taPlan(ev), home = sectorOf(ev);
@@ -943,7 +994,7 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     tld.appendChild(tl);
 
     // map card
-    var mc = el('div',{cls:'card',id:'mapCard'});
+    var mc = el('div',{cls:'card' + (state.group === 'ALL' ? ' overview' : ''), id:'mapCard'});
     var phs = el('div',{cls:'seg',style:'width:100%'});
     [2,3,4].forEach(function(n){ phs.appendChild(el('button',{cls: state.phase===n?'on':null, style:'flex:1;padding:7px 4px;line-height:1.2', onclick:function(){ state.phase = n; state.selNode = null; renderPlan(); }},[ el('div',{text:TA_PHASE_NAME[n]}), el('div',{style:'font-size:11.5px;font-weight:500;opacity:.8',text:TA_PHASE_LABEL[n]}) ])); });
     mc.appendChild(phs);
@@ -960,15 +1011,15 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     mb.appendChild(info);
     mb.addEventListener('click', function(e){
       var g = e.target.closest && e.target.closest('.node'); if (!g) return;
-      if (g.getAttribute('data-g')){ state.group = g.getAttribute('data-g'); state.selNode = null; renderPlan(); return; }
+      if (g.getAttribute('data-g')){ state.group = g.getAttribute('data-g'); state.groupTouched = true; state.selNode = null; renderPlan(); return; }
       state.selNode = g.getAttribute('data-n'); renderPlan();
     });
     var lg = el('div',{cls:'legend'});
-    if (state.group !== 'ALL') lg.appendChild(el('button',{cls:'link small',text:'← All groups',onclick:function(){ state.group = 'ALL'; state.selNode = null; renderPlan(); }}));
+    if (state.group !== 'ALL') lg.appendChild(el('button',{cls:'link small',text:'← All groups',onclick:function(){ state.group = 'ALL'; state.groupTouched = true; state.selNode = null; renderPlan(); }}));
     var key = el('span',{cls:'mkey'});
-    key.innerHTML = '<span><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="#2A1C10" stroke-width="2" stroke-dasharray="3 2"/></svg>Our crossing (1 march stays)</span>' +
-      '<span><svg width="16" height="16" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5" fill="none" stroke="#f5b83d" stroke-width="2.5"><animate attributeName="r" values="4;7;4" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;.35;1" dur="1.6s" repeatCount="indefinite"/></circle></svg>Attack target</span>' +
-      '<span><svg width="22" height="12" viewBox="0 0 22 12"><defs><marker id="lgA" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="#2A1C10"/></marker></defs><line x1="2" y1="6" x2="17" y2="6" stroke="#2A1C10" stroke-width="2" marker-end="url(#lgA)"/></svg>March route</span>';
+    key.innerHTML = '<span><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="#2A1C10" stroke-width="2" stroke-dasharray="3 2"/></svg>Our crossing (1 march stays)</span>' +
+      '<span><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="#2A1C10" stroke-width="3.6" opacity=".8"/><circle cx="8" cy="8" r="5.5" fill="none" stroke="#D98A16" stroke-width="2"><animate attributeName="r" values="4;6.5;4" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;.45;1" dur="1.6s" repeatCount="indefinite"/></circle></svg>Attack target</span>' +
+      '<span><svg width="22" height="12" viewBox="0 0 22 12" aria-hidden="true"><defs><marker id="lgA" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="#2A1C10"/></marker></defs><line x1="2" y1="6" x2="17" y2="6" stroke="#2A1C10" stroke-width="2" marker-end="url(#lgA)"/></svg>March route</span>';
     lg.appendChild(key);
     lg.appendChild(el('button',{cls:'link small',style:'margin-left:auto',text: state.whole ? 'Zoom in' : 'Whole map', onclick:function(){ state.whole = !state.whole; renderPlan(); }}));
     mb.appendChild(lg);
@@ -984,9 +1035,9 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     body.appendChild(rosterCard(p, ev, home));
     body.appendChild(el('button',{cls:'btn',text:'Export plan as PNG',onclick:function(){ exportPng(ev); }}));
     body.appendChild(groupCard('CMD', p.cmd, ev, false));
+    body.appendChild(groupCard('SF', p.force, ev, false));
     body.appendChild(lanesCard('strike', p, ev, home));
     body.appendChild(lanesCard('hold', p, ev, home));
-    body.appendChild(groupCard('SF', p.force, ev, false));
     body.appendChild(groupCard('RT1', p.rt1, ev, false));
     body.appendChild(groupCard('RT2', p.rt2, ev, false));
     if (p.subs.length) body.appendChild(simpleCard('Substitutes', p.subs, 'Online at the start. You fill an empty place.'));
@@ -1315,12 +1366,14 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
       el('button',{cls:'link small',text:'Copy my link',onclick:function(){ copyText(meLink(m.name), 'Link copied ✓ Save it or pin it'); }}) ]));
   }
   function renderFind(){
-    var q = $('findMe').value, me = load('haz_find');
-    $('whoCard').classList.toggle('hide', !!me && !state.pickMe && !q);
-    $('whoClose').classList.toggle('hide', !(me && state.pickMe));
-    if (!q && me){ clear($('findList')); renderMyRoles(me); return; }
-    if (!me) clear($('ordersHead'));
-    renderPicker($('findList'), q, function(m){ store('haz_find', m.name); state.pickMe = false; $('findMe').value=''; clear($('findList')); $('bfName').value = m.name; state.bfPref = null; renderAll(); });
+    var q = $('findMe').value, me = load('haz_find'), mObj = me ? byName(me) : null;
+    var hasMe = !!mObj;
+    $('whoCard').classList.toggle('hide', hasMe && !state.pickMe && !q);
+    $('whoClose').classList.toggle('hide', !(hasMe && state.pickMe));
+    if ($('homeFallbackH1')) $('homeFallbackH1').classList.toggle('hide', hasMe && !q);
+    if (!q && hasMe){ clear($('findList')); renderMyRoles(mObj.name); return; }
+    if (!hasMe){ clear($('ordersHead')); clear($('myRoles')); }
+    renderPicker($('findList'), q, function(m){ saveMe(m); state.pickMe = false; $('findMe').value=''; clear($('findList')); $('bfName').value = m.name; if ($('kfName')) $('kfName').value = m.name; state.bfPref = null; renderAll(); });
   }
   $('findMe').addEventListener('input', function(){ clear($('myRoles')); renderFind(); });
   $('whoClose').addEventListener('click', function(){ state.pickMe = false; $('findMe').value = ''; clear($('findList')); renderFind(); });
@@ -1332,7 +1385,15 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     var box = $('checklist'); clear(box); var st = {};
     try { st = JSON.parse(load('haz_prep') || '{}'); } catch(e){}
     PREP.forEach(function(t, i){
-      box.appendChild(el('div',{cls:'ck'+(st[i]?' on':''), onclick:function(){ st[i] = !st[i]; store('haz_prep', JSON.stringify(st)); renderPrep(); }},[ el('span',{cls:'box',text: st[i] ? '✓' : ''}), el('span',{cls:'txt small',text:t}) ]));
+      box.appendChild(el('button',{type:'button', role:'checkbox', 'aria-checked': st[i] ? 'true' : 'false', cls:'prep-ck'+(st[i]?' on':''), onclick:function(){ st[i] = !st[i]; store('haz_prep', JSON.stringify(st)); renderPrep(); }},[ el('span',{cls:'box','aria-hidden':'true',text: st[i] ? '✓' : ''}), el('span',{cls:'txt small',text:t}) ]));
+    });
+    var ev = state.ev === 'viking' ? 'ta14' : state.ev, home = sectorOf(ev);
+    var note = $('prepSectorNote');
+    if (note) note.textContent = 'Crossing codes match ' + evLabel(ev) + ' — our sector ' + home + ' (upper rival ' + SECTOR_U[home] + ', lower rival ' + SECTOR_L[home] + ').';
+    ['prepRules','prepCmd'].forEach(function(id){
+      var ul = $(id); if (!ul) return;
+      if (!ul.dataset.tpl) ul.dataset.tpl = ul.innerHTML;
+      ul.innerHTML = resolveText(ul.dataset.tpl, home);
     });
   }
   $('refreshBtn').addEventListener('click', function(){
@@ -1519,7 +1580,6 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
   });
 
   /* ---------- plan check for R4 ---------- */
-  function fmtPow(n){ return n >= 1e9 ? (n/1e9).toFixed(2)+'B' : n >= 1e6 ? (n/1e6).toFixed(1)+'M' : String(n||0); }
   function planChecks(ev, p){
     var out = [], home = sectorOf(ev);
     if (!p.total){ out.push(['warn','Nobody selected yet.']); return out; }
@@ -1881,7 +1941,12 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
       ppl.forEach(function(x){
         var id = plan.placed[x.m.name], sl = id ? slotById(id) : null;
         var tr = el('tr',{cls: x.m.name === load('haz_find') ? 'me' : null},[ el('td',{text: id ? String(id) : '—'}), el('td',{text: x.m.name + (x.pref === 'Both' ? ' ⇄' : '') + (x.row && x.row.pin ? ' 📌' : '')}), el('td',{text: sl ? 'R' + sl.ring : '—'}), el('td',{cls:'n' + (x.stale ? ' stale' : ''), text:(x.est?'~':'') + fmtDmg(x.score)}) ]);
-        if (id){ tr.style.cursor = 'pointer'; tr.addEventListener('click', function(){ state.bearSel = id; state.bearJump = ses; renderBear(); $('bearMapCard').scrollIntoView({behavior:'smooth', block:'start'}); }); }
+        if (id){
+          var pickSlot = function(){ state.bearSel = id; state.bearJump = ses; renderBear(); $('bearMapCard').scrollIntoView({behavior:'smooth', block:'start'}); };
+          tr.style.cursor = 'pointer'; tr.setAttribute('tabindex','0'); tr.setAttribute('role','button'); tr.setAttribute('aria-label', 'Show ' + x.m.name + ' at place ' + id + ' on the map');
+          tr.addEventListener('click', pickSlot);
+          tr.addEventListener('keydown', function(ev){ if (ev.key === 'Enter' || ev.key === ' '){ ev.preventDefault(); pickSlot(); } });
+        }
         t.appendChild(tr);
       });
       if (ppl.length) c.appendChild(t);
@@ -1897,7 +1962,12 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     var t = el('table',{cls:'btab'}); t.appendChild(el('tr',null,[el('th',{text:'#'}), el('th',{text:'Player'}), el('th',{text:'TG'}), el('th',{text:'Plays'}), el('th',{cls:'n',text:'Avg'}), el('th',{cls:'n',text:'Updated'})]));
     withData.forEach(function(x, i){
       var tr = el('tr',{cls: x.m.name === load('haz_find') ? 'me' : null},[ el('td',{text:String(i+1)}), el('td',{text:x.m.name}), el('td',{text: x.tg ? String(x.tg) : '–'}), el('td',{text: x.pref === 'Both' ? 'Both' : x.pref ? x.pref + ':00' : '–'}), el('td',{cls:'n',text:fmtDmg(x.score)}), el('td',{cls:'n' + (x.stale ? ' stale' : ''), text: String(x.updated).slice(5,10) || '–'}) ]);
-      if (state.admPass !== null){ tr.style.cursor = 'pointer'; tr.addEventListener('click', function(){ state.bearEdit = x.m.name; state.admSec = 'bear'; showAdmSec(); setTab('admin'); renderBear(); }); }
+      if (state.admPass !== null){
+        var editRow = function(){ state.bearEdit = x.m.name; state.admSec = 'bear'; showAdmSec(); setTab('admin'); renderBear(); };
+        tr.style.cursor = 'pointer'; tr.setAttribute('tabindex','0'); tr.setAttribute('role','button');
+        tr.addEventListener('click', editRow);
+        tr.addEventListener('keydown', function(ev){ if (ev.key === 'Enter' || ev.key === ' '){ ev.preventDefault(); editRow(); } });
+      }
       t.appendChild(tr);
     });
     box.appendChild(t);
@@ -1952,7 +2022,8 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
   // R4/R5: add rally damage for a player (no PIN), from the Who plays list
   function bearDmgBox(m){
     var box = el('div',{cls:'dmgbox'}), ds = [], dw = el('div',{cls:'bdmg'});
-    for (var i = 0; i < 5; i++){ var d = el('input',{type:'text',inputmode:'decimal',autocomplete:'off',placeholder: ['1st','2nd','3rd','4th','5th'][i]}); ds.push(d); dw.appendChild(d); }
+    var ord = ['1st','2nd','3rd','4th','5th'];
+    for (var i = 0; i < 5; i++){ var d = el('input',{type:'text',inputmode:'decimal',autocomplete:'off',placeholder: ord[i], 'aria-label': ord[i] + ' rally damage'}); ds.push(d); dw.appendChild(d); }
     var hint = el('div',{cls:'small muted',style:'margin:6px 0 0',text:'Rallies from ' + m.name + "'s Bear report: 5.4B, 750M or 5,400,000,000."});
     var read = function(){
       var bad = 0, got = [];
@@ -2044,9 +2115,9 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
         ed.appendChild(el('div',{cls:'who'},[ el('b',{text:m.name}), el('button',{cls:'link',text:'Close',onclick:function(){ state.bearEdit = null; renderBear(); }}) ]));
         ed.appendChild(el('div',{cls:'small muted',text:'Score ' + (st.est?'~':'') + fmtDmg(st.score) + (st.entries ? ' · ' + st.entries + ' entries · ' + st.updated : ' · no data')}));
         ed.appendChild(el('div',{style:'margin-top:8px'},[ seg([{v:'14',t:'14:00',c:'c14'},{v:'19',t:'19:00',c:'c19'},{v:'Both',t:'Both',c:'cboth'},{v:'No',t:'No',c:''}], e.pref, function(v){ e.pref = v; draw(); }) ]));
-        var tg = el('input',{type:'number',min:'0',max:'8',value:String(e.tg),placeholder:'TG'}); tg.addEventListener('input', function(){ e.tg = tg.value; });
-        var ds = []; var dw = el('div',{cls:'bdmg',style:'margin-top:8px'}); for (var i = 0; i < 5; i++){ var d = el('input',{type:'text',inputmode:'decimal',placeholder:'rally ' + (i+1)}); ds.push(d); dw.appendChild(d); }
-        ed.appendChild(el('label',{cls:'f',text:'True Gold'})); ed.appendChild(tg);
+        var tg = el('input',{id:'edBearTg',type:'number',min:'0',max:'8',value:String(e.tg),placeholder:'TG'}); tg.addEventListener('input', function(){ e.tg = tg.value; });
+        var ds = []; var dw = el('div',{cls:'bdmg',style:'margin-top:8px'}); for (var i = 0; i < 5; i++){ var d = el('input',{type:'text',inputmode:'decimal',placeholder:'rally ' + (i+1),'aria-label':'Rally ' + (i+1) + ' damage'}); ds.push(d); dw.appendChild(d); }
+        ed.appendChild(el('label',{cls:'f','for':'edBearTg',text:'True Gold'})); ed.appendChild(tg);
         ed.appendChild(el('label',{cls:'f',text:'Add rally damage (optional)'})); ed.appendChild(dw);
         ed.appendChild(el('button',{cls:'btn',text:'Save player',onclick:function(){
           var dm = ds.map(function(x){ return parseDmg(x.value); });
@@ -2077,7 +2148,7 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     var mapBox = $('bearMap'), keep = mapBox.scrollLeft;
     mapBox.classList.toggle('fit', !!state.bearFit);
     $('bearFitBtn').textContent = state.bearFit ? 'Show 1:1 (zoom in)' : 'Show whole map';
-    $('bearMapTip').textContent = state.bearFit ? 'Darker = closer to its trap. Tap "Show 1:1" to read the names.' : 'Darker = closer to its trap. Drag to see the whole map.';
+    if ($('bearMobTip')) $('bearMobTip').textContent = state.bearFit ? 'Tap "Show 1:1" to read the names.' : 'Drag to see the whole map.';
     mapBox.innerHTML = bearMapSvg(plan, me);
     var trapX = function(n){ var t = BEAR_GRID.traps.filter(function(t){ return t.n === n; })[0]; return (t.c - BEAR_GRID.cols[0] + t.w/2) * 30 * (mapBox.scrollWidth / ((BEAR_GRID.cols[1]-BEAR_GRID.cols[0]+1)*30)); };
     var mySl = me && plan.placed[me] ? slotById(plan.placed[me]) : null;
@@ -2129,7 +2200,7 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     var bad = 0, got = [];
     [1,2,3,4,5].forEach(function(j){ var v = $('bfD'+j).value; if (!v.trim()) return; var n = parseDmg(v); if (isNaN(n) || n < 1e6 || n > 2e10) { if (!bad) bad = j; } else got.push(fmtDmg(n)); });
     var h = $('bfDHint');
-    if (bad) { h.textContent = "Can't read rally " + bad + ". Type it like 5.4B, 750M or 5,400,000,000."; h.style.color = 'var(--bad, #e26d5a)'; }
+    if (bad) { h.textContent = "Can't read rally " + bad + ". Type it like 5.4B, 750M or 5,400,000,000."; h.style.color = 'var(--no)'; }
     else { h.textContent = got.length ? 'Read as: ' + got.join(', ') : 'Type 5.4B, 750M, or the full number 5,400,000,000.'; h.style.color = ''; }
   }); });
   $('bfSave').addEventListener('click', function(){
@@ -2145,14 +2216,14 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     b.disabled = true;
     apiPost({action:'bear', name:m.name, pin:pin, pref:state.bfPref, tg:$('bfTg').value, dmg:dm}).then(function(r){
       b.disabled = false; if (!r.ok) throw new Error(r.error);
-      setData(r.data); store('haz_find', m.name);
+      setData(r.data); saveMe(byName(m.name) || m);
       [1,2,3,4,5].forEach(function(i){ $('bfD'+i).value = ''; }); $('bfPin').value = '';
       renderAll(); toast(r.created ? 'Saved ✓ Your PIN is set — remember it' : 'Saved ✓');
     }).catch(function(e){ b.disabled = false; toast(e.message || 'Error', true); });
   });
 
   /* ---------- boot ---------- */
-  function renderMeChip(){ var me = load('haz_find'); $('meChipName').textContent = me || 'Pick your name'; }
+  function renderMeChip(){ var me = load('haz_find'), m = me ? byName(me) : null; $('meChipName').textContent = m ? m.name : 'Pick your name'; }
   $('meChip').addEventListener('click', function(){ setTab('home'); state.pickMe = true; renderFind(); setTimeout(function(){ var f = $('findMe'); if (f){ f.focus(); f.scrollIntoView({block:'center'}); } }, 60); });
   /* ---------- KvK ---------- */
   // troops + arena heroes come from MightPulse (daily); joiner heroes are typed by players; lead roles are set by R4/R5
@@ -2181,7 +2252,6 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
   }
   function tchip(label, x){ return x ? el('span',{cls:'tchip' + (x.t >= 11 ? ' t11' : ''),text: label + ' ' + x.txt}) : null; }
   function heroTxt(h){ return h.n + (h.st ? ' ' + h.st + '★' : '') + (h.w ? ' W' + h.w : ''); }
-  function fmtPow(n){ return n >= 1e6 ? (n/1e6).toFixed(1) + 'M' : n >= 1e3 ? Math.round(n/1e3) + 'K' : String(n || 0); }
   function joinTxt(j){ var k = Object.keys(j || {}); return k.length ? k.sort(function(a,b){ return j[b]-j[a]; }).map(function(h){ return h + ' ' + j[h] + '★'; }).join(', ') : ''; }
   // recipe "Chenko/Rosa, Chenko/Rosa, Amane/Margot, Amane/Margot" -> [[Chenko,Rosa],...]
   function recipe(txt){ return String(txt || '').split(',').map(function(x){ return x.split('/').map(function(y){ return y.trim(); }).filter(Boolean); }).filter(function(a){ return a.length; }).slice(0, 4); }
@@ -2290,7 +2360,7 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     var b = this; b.disabled = true;
     apiPost({action:'joiners', name: nm, pin: pin, joiners: j}).then(function(r){
       if (!r.ok) throw new Error(r.error);
-      setData(r.data); store('haz_find', nm); $('kfPin').value = ''; toast(r.created ? 'Saved. This PIN is now yours ✓' : 'Heroes saved ✓'); renderAll();
+      setData(r.data); saveMe(byName(nm) || {name: nm}); $('kfPin').value = ''; toast(r.created ? 'Saved. This PIN is now yours ✓' : 'Heroes saved ✓'); renderAll();
     }).catch(function(e){ toast(e.message || 'Error', true); }).then(function(){ b.disabled = false; });
   });
   // R4/R5
@@ -2347,7 +2417,7 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     hc.appendChild(t); box.appendChild(hc);
   }
 
-  function renderAll(){ renderPlan(); renderAdmin(); renderKvkAdmin(); renderFind(); renderBear(); renderKvk(); renderHome(); renderTaMe(); renderMeChip(); }
+  function renderAll(){ renderPlan(); renderPrep(); renderAdmin(); renderKvkAdmin(); renderFind(); renderBear(); renderKvk(); renderHome(); renderTaMe(); renderMeChip(); }
   renderPrep();
   if ('serviceWorker' in navigator && location.protocol === 'https:' && /github\.io$/.test(location.hostname)){
     try { navigator.serviceWorker.register('sw.js').catch(function(){}); } catch(e){}
@@ -2390,8 +2460,8 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     if (!q) return;
     var key = norm(q).trim(), m = state.members.filter(function(x){ return norm(x.name).trim() === key; })[0];
     if (!m){ toast('Player "' + q + '" not found', true); return; }
-    store('haz_find', m.name); tab = 'home';
-    showTab(); renderFind();
+    saveMe(m); tab = 'home';
+    showTab(); renderAll();
     setTimeout(function(){ var b = $('myRoles'); if (b && b.scrollIntoView) b.scrollIntoView({behavior:'smooth', block:'start'}); }, 200);
   }
   apiGet().then(function(d){
