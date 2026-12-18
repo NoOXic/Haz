@@ -145,8 +145,10 @@ export function renderFind(){
     if (m.name !== load('haz_find')){ state.group = 'ALL'; state.groupTouched = false; state.selNode = null; }
     saveMe(m); state.pickMe = false; $('findMe').value = ''; clear($('findList'));
     $('bfName').value = m.name; $('bfPin').value = '';
+    if ($('bfTg')) $('bfTg').value = '';
     if ($('kfName')) $('kfName').value = m.name;
     if ($('kfPin')) $('kfPin').value = '';
+    state.bfFor = null;
     state.bfPref = null;
     syncBearPinField(); syncKvkPinField();
     hooks.renderAll();

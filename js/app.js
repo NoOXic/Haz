@@ -11,7 +11,9 @@ import { renderPicker, sealCard, renderFind, renderHome, renderMeChip, updateCou
 import { showAdmSec, renderAdmin, initAdminEvents } from './admin.js';
 
 const qs = new URLSearchParams(location.search);
-if (qs.get('api')) setApiUrl(qs.get('api'));
+if (qs.get('api') && (location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+  setApiUrl(qs.get('api'));
+}
 
 function showTab(){
   const vis = {

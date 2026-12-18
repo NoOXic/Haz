@@ -49,14 +49,18 @@ export function reconcileMe(){
   const gid = load('haz_find_gid'), found = gid ? byGid(gid) : null;
   if (found){
     saveMe(found);
-    if ($('bfName') && $('bfName').value === saved) $('bfName').value = found.name;
+    if ($('bfName') && $('bfName').value === saved){ $('bfName').value = found.name; state.bfFor = found.name; }
     if ($('kfName') && $('kfName').value === saved) $('kfName').value = found.name;
     toast('Name updated to ' + found.name);
     return;
   }
   saveMe(null);
   clearPin();
-  if ($('bfName') && $('bfName').value === saved) $('bfName').value = '';
+  if ($('bfName') && $('bfName').value === saved){
+    $('bfName').value = '';
+    if ($('bfTg')) $('bfTg').value = '';
+    state.bfFor = null; state.bfPref = null;
+  }
   if ($('kfName') && $('kfName').value === saved) $('kfName').value = '';
   toast('"' + saved + '" is no longer in the roster — pick your name again', true);
 }

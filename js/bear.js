@@ -658,10 +658,17 @@ export function renderBear(){
   // Form defaults (preserve active user edits during SWR refresh)
   if (!state.bfInit){ state.bfInit = true; if (me) $('bfName').value = me; }
   const fm = byName($('bfName').value.trim());
-  if (!state.bfPref && fm) state.bfPref = bearStats(fm).pref || '';
+  const fmKey = fm ? fm.name : '';
+  if (state.bfFor !== fmKey){
+    state.bfFor = fmKey;
+    state.bfPref = fm ? (bearStats(fm).pref || '') : null;
+    if ($('bfTg')) $('bfTg').value = fm && bearStats(fm).tg ? String(bearStats(fm).tg) : '';
+  } else if (fm && !$('bearFormBox').open && !isEditing($('bearFormBox'))){
+    state.bfPref = bearStats(fm).pref || '';
+    if ($('bfTg')) $('bfTg').value = bearStats(fm).tg ? String(bearStats(fm).tg) : '';
+  }
   const fp = $('bfPref'); clear(fp);
   fp.appendChild(seg([{v:'14',t:'14:00',c:'c14'},{v:'19',t:'19:00',c:'c19'},{v:'Both',t:'Both',c:'cboth'},{v:'No',t:'Not playing',c:''}], state.bfPref || '', v => { state.bfPref = v; renderBear(); }));
-  if (fm && !$('bfTg').value && bearStats(fm).tg) $('bfTg').value = bearStats(fm).tg;
   if (!isEditing($('bearFormBox'))) syncBearPinField();
 }
 
@@ -693,17 +700,30 @@ export function initBearEvents(){
   });
   $('bearPngBtn').addEventListener('click', () => exportBearPng(bearPlan()));
   $('bfName').addEventListener('change', () => {
+    state.bfFor = null;
     state.bfPref = null;
     $('bfPin').value = '';
+    if ($('bfTg')) $('bfTg').value = '';
     syncBearPinField();
     renderBear();
   });
   $('bfName').addEventListener('input', function(){
     const v = this.value;
-    if (byName(v.trim())){ clear($('bfList')); $('bfPin').value = ''; syncBearPinField(); return; }
+    if (byName(v.trim())){
+      clear($('bfList'));
+      state.bfFor = null; state.bfPref = null;
+      $('bfPin').value = '';
+      if ($('bfTg')) $('bfTg').value = '';
+      syncBearPinField();
+      renderBear();
+      return;
+    }
     if (_renderPickerFn) _renderPickerFn($('bfList'), v, m => {
-      $('bfName').value = m.name; clear($('bfList')); state.bfPref = null;
-      $('bfPin').value = ''; syncBearPinField(); renderBear();
+      $('bfName').value = m.name; clear($('bfList'));
+      state.bfFor = null; state.bfPref = null;
+      $('bfPin').value = '';
+      if ($('bfTg')) $('bfTg').value = '';
+      syncBearPinField(); renderBear();
       if (!$('bfPin').value) $('bfPin').focus();
     });
   });

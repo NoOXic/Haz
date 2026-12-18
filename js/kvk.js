@@ -197,26 +197,64 @@ export function renderKvk(){
   if (!isEditing($('kvkFormBox'))) syncKvkPinField();
 }
 
+const kvkSyncState = { running: false, text: '', timer: null };
+
+function updateKvkSyncBtn(){
+  const btn = $('kvkSyncBtn');
+  if (!btn) return;
+  btn.disabled = kvkSyncState.running;
+  btn.textContent = kvkSyncState.running ? kvkSyncState.text : 'Update troops & heroes now';
+}
+
+function setKvkSyncState(running, text){
+  kvkSyncState.running = running;
+  kvkSyncState.text = text || '';
+  updateKvkSyncBtn();
+}
+
+function startKvkSync(){
+  if (kvkSyncState.running) return;
+  if (kvkSyncState.timer){ clearInterval(kvkSyncState.timer); kvkSyncState.timer = null; }
+  const step = b => {
+    setKvkSyncState(true, 'Updating part ' + (b + 1) + '…');
+    return admin('kvkSync',{batch: b}).then(r => {
+      if (b + 1 < r.batches){
+        let left = 62;
+        setKvkSyncState(true, 'MightPulse limit: next part in ' + left + ' s');
+        kvkSyncState.timer = setInterval(() => {
+          left--;
+          if (left <= 0){
+            clearInterval(kvkSyncState.timer);
+            kvkSyncState.timer = null;
+            step(b + 1);
+          } else {
+            setKvkSyncState(true, 'MightPulse limit: next part in ' + left + ' s');
+          }
+        }, 1000);
+        return;
+      }
+      setKvkSyncState(false, '');
+      toast('Troops & heroes updated ✓');
+    }).catch(e => {
+      if (kvkSyncState.timer){ clearInterval(kvkSyncState.timer); kvkSyncState.timer = null; }
+      setKvkSyncState(false, '');
+      toast((e && e.message) || 'Error', true);
+    });
+  };
+  step(0);
+}
+
 export function renderKvkAdmin(){
   const box = $('kvkAdmin'); if (!box) return; clear(box);
   const plan = kvkPlan(), cfg = kvkCfg();
   const sync = el('div',{cls:'card'},[ el('h2',{text:'Data'}),
     el('p',{cls:'small muted',style:'margin:0 0 8px',text: plan.withMp + ' of ' + state.members.length + ' players have troop data from MightPulse. ' + plan.reported + ' told us their heroes. MightPulse updates by itself once a day (needs the daily trigger), or tap below.'}) ]);
-  const sb = el('button',{type:'button',cls:'btn ghost',text:'Update troops & heroes now',onclick(){
-    sb.disabled = true;
-    const step = b => {
-      sb.textContent = 'Updating part ' + (b + 1) + '…';
-      return admin('kvkSync',{batch: b}).then(r => {
-        if (b + 1 < r.batches){
-          let left = 62;
-          const tm = setInterval(() => { left--; sb.textContent = 'MightPulse limit: next part in ' + left + ' s'; if (left <= 0){ clearInterval(tm); step(b + 1); } }, 1000);
-          return;
-        }
-        sb.disabled = false; sb.textContent = 'Update troops & heroes now'; toast('Troops & heroes updated ✓');
-      }).catch(e => { sb.disabled = false; sb.textContent = 'Update troops & heroes now'; toast(e.message || 'Error', true); });
-    };
-    step(0);
-  }});
+  const sb = el('button',{
+    id:'kvkSyncBtn', type:'button', cls:'btn ghost',
+    text: kvkSyncState.running ? kvkSyncState.text : 'Update troops & heroes now',
+    onclick: startKvkSync
+  });
+  sb.disabled = kvkSyncState.running;
   sync.appendChild(el('div',{cls:'btns'},[
     sb,
     el('button',{type:'button',cls:'btn ghost',text:'Copy missing heroes reminder (Discord)',onclick(){ copyText(kvkRemindersText(), 'KvK reminder copied ✓'); }})

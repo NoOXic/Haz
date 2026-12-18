@@ -25,6 +25,7 @@ export const state = {
   bearJump: null,
   bearScrolled: false,
   bfInit: false,
+  bfFor: null,
   bfPref: null,
   offlineAt: 0,
   syncingBg: false,

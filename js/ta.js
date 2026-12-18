@@ -329,7 +329,7 @@ export function renderPlan(){
     const pp = taPlan(x[0]);
     lg0.appendChild(el('button',{type:'button',cls:'legion'+(state.ev===x[0]?' on':''), onclick(){
       state.ev = x[0]; state.group = 'ALL'; state.groupTouched = false; state.selNode = null;
-      renderPlan(); renderTaMe(); renderPrep();
+      renderPlan(); hooks.renderTaMe(); renderPrep();
     }},[
       el('b',{text:x[1]}),
       showLoc ? el('small',{text: utcToLocal(x[2]) + ' your time'}) : null,
@@ -340,7 +340,7 @@ export function renderPlan(){
   hooks.writeUrl();
   const vk = state.members.filter(m => m.s.viking === 'Online' || m.s.viking === 'Offline').length;
   if (state.ev === 'viking'){
-    body.appendChild(el('button',{type:'button',cls:'link',text:'Back to Tri-Alliance Clash',onclick(){ state.ev = 'ta14'; renderPlan(); renderTaMe(); renderPrep(); }}));
+    body.appendChild(el('button',{type:'button',cls:'link',text:'Back to Tri-Alliance Clash',onclick(){ state.ev = 'ta14'; renderPlan(); hooks.renderTaMe(); renderPrep(); }}));
     renderVikings(body); return;
   }
   const ev = state.ev, p = taPlan(ev), home = sectorOf(ev);
@@ -349,7 +349,7 @@ export function renderPlan(){
 
   body.appendChild(el('p',{cls:'muted small',style:'margin:2px 2px 6px'},[
     p.total + ' signed up, ' + p.fighting + ' in the plan. We start in sector ' + home + '. Roles update by themselves. ',
-    vk ? el('button',{type:'button',cls:'link small',style:'padding:0',text:'Vikings: ' + vk,onclick(){ state.ev = 'viking'; renderPlan(); }}) : null
+    vk ? el('button',{type:'button',cls:'link small',style:'padding:0',text:'Vikings: ' + vk,onclick(){ state.ev = 'viking'; renderPlan(); hooks.renderTaMe(); }}) : null
   ]));
 
   const tld = el('details',{cls:'card',style:'padding:10px 14px'},[ el('summary',{style:'cursor:pointer;font-weight:800',text:'Minute by minute'}) ]);

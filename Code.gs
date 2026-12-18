@@ -247,7 +247,7 @@ function mpDailyUpdate() {
 
 // Bulk update: changes are made in memory, then written with a few setValues calls (one per changed column)
 function syncList_(t, list, addNew) {
-  var added = 0, updated = 0, newRows = [], dirty = {};
+  var added = 0, updated = 0, newRows = [], dirty = {}, renamed = [];
   var width = t.values[0].length;
   var set = function (r, key, v) { t.values[r][t.idx[key]] = v; dirty[key] = true; };
   var byGid = {};
@@ -267,8 +267,10 @@ function syncList_(t, list, addNew) {
       return;
     }
     var ch = false;
+    var oldNm = String(t.values[rr][t.idx.name]);
+    var rowGid = gid || String(t.values[rr][t.idx.gid] || '').trim();
     if (gid && String(t.values[rr][t.idx.gid]).trim() !== gid) { set(rr, 'gid', gid); ch = true; }
-    if (norm_(t.values[rr][t.idx.name]) !== norm_(nm) && findRow_(t, nm) < 0) { set(rr, 'name', nm); ch = true; }
+    if (norm_(oldNm) !== norm_(nm) && findRow_(t, nm) < 0) { set(rr, 'name', nm); renamed.push({ gid: rowGid, oldName: oldNm, newName: nm }); ch = true; }
     if (p.rank && String(t.values[rr][t.idx.rank]) !== String(p.rank)) { set(rr, 'rank', String(p.rank)); ch = true; }
     ['power', 'mt', 'tc'].forEach(function (k2) {
       if (p[k2] === undefined || p[k2] === '' || num_(p[k2]) === 0) return;
@@ -286,6 +288,7 @@ function syncList_(t, list, addNew) {
     t.sh.getRange(t.values.length + 1, 1, newRows.length, width).setValues(newRows);
     newRows.forEach(function (row) { t.values.push(row); });
   }
+  renamed.forEach(function (rn) { renameInAuxSheets_(rn.gid, rn.oldName, rn.newName); });
   return { added: added, updated: updated };
 }
 
@@ -375,8 +378,23 @@ function joinersClean_(j, heroes) {
   var out = {};
   Object.keys(j || {}).forEach(function (k) {
     var h = heroes.filter(function (x) { return norm_(x) === norm_(k); })[0];
-    var lv = parseInt(j[k], 10);
-    if (h && lv >= 0 && lv <= 5) out[h] = lv;   // hero stars 0-5
+    if (!h) return;
+    var raw = j[k];
+    if (raw == null || raw === '') return;
+    var sv, sk = 0;
+    if (typeof raw === 'object') {
+      sv = raw.s != null ? raw.s : (raw.st != null ? raw.st : raw.stars);
+      sk = parseInt(raw.k, 10) || 0;
+    } else {
+      sv = raw;
+    }
+    if (sv == null || sv === '') return;
+    var s = Number(sv);
+    if (isNaN(s) || s < 0 || s > 5) return;
+    s = Math.round(s * 2) / 2;   // hero stars 0-5 in 0.5 steps
+    if (sk < 0) sk = 0;
+    if (sk > 5) sk = 5;
+    out[h] = sk > 0 ? { s: s, k: sk } : { s: s };
   });
   return JSON.stringify(out);
 }
@@ -719,13 +737,16 @@ function admin_(req) {
 
   if (op === 'updatePlayer') {
     var r5 = mustRow_(t, req.name);
+    var oldName5 = String(t.values[r5][t.idx.name]);
+    var gid5 = String(t.values[r5][t.idx.gid] || '').trim();
     if (req.rank) setCell_(t, r5, 'rank', String(req.rank));
     ['power', 'mt', 'tc'].forEach(function (k) { if (req[k] !== undefined && req[k] !== '') setCell_(t, r5, k, num_(req[k])); });
     var nn = String(req.newName || '').trim();
-    if (nn && norm_(nn) !== norm_(req.name)) {
+    if (nn && nn !== oldName5) {
       if (nn.length > 40) throw new Error('Name too long');
-      if (findRow_(t, nn) >= 0) throw new Error('Player already exists');
+      if (norm_(nn) !== norm_(oldName5) && findRow_(t, nn) >= 0) throw new Error('Player already exists');
       setCell_(t, r5, 'name', nn);
+      renameInAuxSheets_(gid5, oldName5, nn);
     }
     return { ok: true };
   }
@@ -739,7 +760,13 @@ function admin_(req) {
     var res = syncList_(t, list, true), removed = 0;
     (req.remove || []).forEach(function (nm3) {
       var t2 = table_(), r6 = findRow_(t2, nm3);
-      if (r6 >= 1) { t2.sh.deleteRow(r6 + 1); removed++; }
+      if (r6 >= 1) {
+        var gid6 = String(t2.values[r6][t2.idx.gid] || '').trim();
+        var realNm6 = String(t2.values[r6][t2.idx.name]);
+        t2.sh.deleteRow(r6 + 1);
+        removeFromAuxSheets_(gid6, realNm6);
+        removed++;
+      }
     });
     return { ok: true, added: res.added, updated: res.updated, removed: removed };
   }
@@ -788,17 +815,24 @@ function admin_(req) {
   }
 
   if (op === 'bearPublish') {
-    // placed: { governorName: slot } -> written in one block
+    // placed: { governorName: slot } -> written in one block (matched by gid first, then name)
     var placed = req.placed || {}, bt2 = bearTable_();
     var tr = table_();
+    var byGid2 = {}, byName2 = {};
     Object.keys(placed).forEach(function (nm4) {
+      var pv4 = parseInt(placed[nm4], 10) || 0;
       var rr4 = findRow_(tr, nm4); if (rr4 < 0) return;
-      bearRowFor_(bt2, String(tr.values[rr4][tr.idx.gid] || '').trim(), String(tr.values[rr4][tr.idx.name]));
+      var gid4 = String(tr.values[rr4][tr.idx.gid] || '').trim();
+      var realNm4 = String(tr.values[rr4][tr.idx.name]);
+      var br4 = bearRowFor_(bt2, gid4, realNm4);
+      if (bt2.values[br4][1] !== realNm4) bearSetCell_(bt2, br4, 1, realNm4);
+      if (gid4) byGid2[gid4] = pv4;
+      byName2[norm_(realNm4)] = pv4;
     });
     var col = [];
     for (var q2 = 1; q2 < bt2.values.length; q2++) {
-      var key = Object.keys(placed).filter(function (k) { return norm_(k) === norm_(bt2.values[q2][1]); })[0];
-      var pv = key ? parseInt(placed[key], 10) || 0 : 0;
+      var rowGid2 = String(bt2.values[q2][0] || '').trim();
+      var pv = (rowGid2 && byGid2[rowGid2] !== undefined) ? byGid2[rowGid2] : (byName2[norm_(bt2.values[q2][1])] || 0);
       col.push([pv > 0 && pv <= BEAR_SLOTS ? pv : '']);
     }
     if (col.length) bt2.sh.getRange(2, 6, col.length, 1).setValues(col);
@@ -827,11 +861,45 @@ function admin_(req) {
 
   if (op === 'removePlayer') {
     var r4 = mustRow_(t, req.name);
+    var gid4r = String(t.values[r4][t.idx.gid] || '').trim();
+    var realNm4r = String(t.values[r4][t.idx.name]);
     t.sh.deleteRow(r4 + 1);
+    removeFromAuxSheets_(gid4r, realNm4r);
     return { ok: true };
   }
 
   return { ok: false, error: 'Unknown tool' };
+}
+
+function renameInAuxSheets_(gid, oldName, newName) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet() || SpreadsheetApp.openById(SHEET_ID);
+  [BEAR, KVK].forEach(function (shName) {
+    var sh = ss.getSheetByName(shName);
+    if (!sh) return;
+    var v = sh.getDataRange().getValues();
+    for (var r = 1; r < v.length; r++) {
+      var rg = String(v[r][0] || '').trim();
+      var match = (gid && rg === gid) || (!rg && norm_(v[r][1]) === norm_(oldName));
+      if (!match) continue;
+      if (gid && !rg) sh.getRange(r + 1, 1).setValue(gid);
+      if (String(v[r][1]) !== newName) sh.getRange(r + 1, 2).setValue(newName);
+    }
+  });
+}
+
+function removeFromAuxSheets_(gid, name) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet() || SpreadsheetApp.openById(SHEET_ID);
+  [BEAR, KVK].forEach(function (shName) {
+    var sh = ss.getSheetByName(shName);
+    if (!sh) return;
+    var v = sh.getDataRange().getValues();
+    for (var r = v.length - 1; r >= 1; r--) {
+      var rg = String(v[r][0] || '').trim();
+      if ((gid && rg === gid) || (!rg && norm_(v[r][1]) === norm_(name))) {
+        sh.deleteRow(r + 1);
+      }
+    }
+  });
 }
 
 function mustRow_(t, name) {
