@@ -141,6 +141,8 @@ export function renderFind(){
   if (!q && hasMe){ clear($('findList')); renderMyRoles(mObj.name); return; }
   if (!hasMe){ clear($('ordersHead')); clear($('myRoles')); }
   renderPicker($('findList'), q, m => {
+    // another player picked: let the Clash map jump to the new player's line
+    if (m.name !== load('haz_find')){ state.group = 'ALL'; state.groupTouched = false; state.selNode = null; }
     saveMe(m); state.pickMe = false; $('findMe').value = ''; clear($('findList'));
     $('bfName').value = m.name; $('bfPin').value = '';
     if ($('kfName')) $('kfName').value = m.name;
