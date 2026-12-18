@@ -325,7 +325,7 @@
     <div id="kvkRallies"></div>
     <details class="card" id="kvkFormBox">
       <summary style="cursor:pointer;font-weight:700">My heroes</summary>
-      <p class="muted small" style="margin:8px 0">Mark the heroes you have and their stars. Leave "—" for heroes you don't have. We use it to pick rally leaders and to put the right joiners in each rally.</p>
+      <p class="muted small" style="margin:8px 0">Mark the heroes you have and their stars. Leave "—" for heroes you don't have. We use it to pick rally leaders and to put the right joiners in each rally. S1 = level of the hero's first expedition skill, the one that counts when you join a rally.</p>
       <label class="f" for="kfName">Governor</label><input id="kfName" type="search" autocomplete="off" placeholder="Your governor name…">
       <div id="kfList" class="list"></div>
       <label class="f" for="kfPin">PIN (4 digits)</label><input id="kfPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off">
@@ -2252,7 +2252,11 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
   }
   function tchip(label, x){ return x ? el('span',{cls:'tchip' + (x.t >= 11 ? ' t11' : ''),text: label + ' ' + x.txt}) : null; }
   function heroTxt(h){ return h.n + (h.st ? ' ' + h.st + '★' : '') + (h.w ? ' W' + h.w : ''); }
-  function joinTxt(j){ var k = Object.keys(j || {}); return k.length ? k.sort(function(a,b){ return j[b]-j[a]; }).map(function(h){ return h + ' ' + j[h] + '★'; }).join(', ') : ''; }
+  // a hero entry is stars (old) or {s: stars, k: first expedition skill level}
+  function jv(v){ return v == null ? null : (typeof v === 'object' ? {s: +v.s || 0, k: +v.k || 0} : {s: +v || 0, k: 0}); }
+  function jrank(o){ return o ? (o.k || 0) * 10 + o.s : -1; }   // skill level first (the game picks by it), then stars
+  function jlabel(o){ return o.s + '★' + (o.k ? ' S1 ' + o.k : ''); }
+  function joinTxt(j){ var k = Object.keys(j || {}); return k.length ? k.sort(function(a,b){ return jrank(jv(j[b])) - jrank(jv(j[a])); }).map(function(h){ return h + ' ' + jlabel(jv(j[h])); }).join(', ') : ''; }
   // recipe "Chenko/Rosa, Chenko/Rosa, Amane/Margot, Amane/Margot" -> [[Chenko,Rosa],...]
   function recipe(txt){ return String(txt || '').split(',').map(function(x){ return x.split('/').map(function(y){ return y.trim(); }).filter(Boolean); }).filter(function(a){ return a.length; }).slice(0, 4); }
   function kvkPlan(){
@@ -2268,10 +2272,10 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
         var slot = ra.slots[si], best = null;
         all.forEach(function(x){
           if (used[x.m.name]) return;
-          slot.alts.forEach(function(h){ var v = x.st.joiners[h]; if (v == null) return; var lv = +v;
-            if (!best || lv > best.lv || (lv === best.lv && x.st.best > best.x.st.best)) best = {x: x, h: h, lv: lv}; });
+          slot.alts.forEach(function(h){ var o = jv(x.st.joiners[h]); if (!o) return; var lv = jrank(o);
+            if (!best || lv > best.lv || (lv === best.lv && x.st.best > best.x.st.best)) best = {x: x, h: h, lv: lv, o: o}; });
         });
-        if (best){ slot.who = best.x.m; slot.hero = best.h; slot.lv = best.lv; used[best.x.m.name] = 1; }
+        if (best){ slot.who = best.x.m; slot.hero = best.h; slot.lv = best.lv; slot.o = best.o; used[best.x.m.name] = 1; }
       });
       out[role] = rallies;
     });
@@ -2292,7 +2296,7 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
       el('div',{},[ el('span',{cls:'small muted',text:(role === 'ATK' ? 'Attack rally ' : 'Defence ') + n + ' · lead '}), el('b',{cls:'lead',text:ra.lead.name}) ]) ]);
     var ol = el('ol',{});
     ra.slots.forEach(function(sl){
-      ol.appendChild(sl.who ? el('li',{style: meName && sl.who.name === meName ? 'font-weight:800' : null, text: sl.who.name + ': ' + sl.hero + ' ' + sl.lv + '★'})
+      ol.appendChild(sl.who ? el('li',{style: meName && sl.who.name === meName ? 'font-weight:800' : null, text: sl.who.name + ': ' + sl.hero + ' ' + jlabel(sl.o)})
         : el('li',{cls:'miss',text:'Missing: ' + sl.alts.join(' or ')}));
     });
     box.appendChild(ol);
@@ -2340,8 +2344,8 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     kvkCfg().heroes.forEach(function(h){
       var gname = HERO_GEN[h] || 'Other';
       if (gname !== lastG){ box.appendChild(el('div',{cls:'kgen',text:gname})); lastG = gname; }
-      var s = el('select',{},[ el('option',{value:'',text:'—'}) ].concat([0,1,2,3,4,5].map(function(n){ return el('option',{value:String(n),text:n + '★'}); })));
-      s.value = cur[h] != null ? String(cur[h]) : '';
+      var s = el('select',{},[ el('option',{value:'',text:'—'}) ].concat([0,0.5,1,1.5,2,2.5,3,3.5,4,4.5,5].map(function(n){ return el('option',{value:String(n),text:n + '★'}); })));
+      s.value = cur[h] != null ? String(jv(cur[h]).s) : '';
       var lab = el('label',{cls: cur[h] != null ? 'has' : null},[ h, s ]);
       s.addEventListener('change', function(){ lab.classList.toggle('has', s.value !== ''); });
       kfSel[h] = s; box.appendChild(lab);
@@ -2356,7 +2360,8 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     var nm = $('kfName').value.trim(), pin = $('kfPin').value.trim();
     if (!byName(nm)) return toast('Pick your name from the list', true);
     if (!/^\d{4}$/.test(pin)) return toast('PIN must be 4 digits', true);
-    var j = {}; Object.keys(kfSel).forEach(function(h){ if (kfSel[h].value !== '') j[h] = +kfSel[h].value; });
+    var old = byName(nm) ? kvkStats(byName(nm)).joiners : {};
+    var j = {}; Object.keys(kfSel).forEach(function(h){ if (kfSel[h].value === '') return; var o = jv(old[h]); j[h] = o && o.k ? {s: +kfSel[h].value, k: o.k} : {s: +kfSel[h].value}; });
     var b = this; b.disabled = true;
     apiPost({action:'joiners', name: nm, pin: pin, joiners: j}).then(function(r){
       if (!r.ok) throw new Error(r.error);
@@ -2411,8 +2416,8 @@ var BEAR_GRID = {"cols":[4,30],"rows":[5,22],"traps":[{"n":1,"c":20,"r":11,"w":3
     // who has which joiner heroes
     var hc = el('div',{cls:'card'},[ el('h2',{text:'Heroes in HAZ'}) ]), t = el('table',{cls:'ktbl'},[ el('tr',{},[ el('th',{text:'Hero'}), el('th',{text:'Players (stars)'}) ]) ]);
     cfg.heroes.forEach(function(h){
-      var who = state.members.map(function(m){ var v = kvkStats(m).joiners[h]; return {m: m, lv: v == null ? -1 : +v}; }).filter(function(x){ return x.lv >= 0; }).sort(function(a,b){ return b.lv - a.lv; });
-      t.appendChild(el('tr',{},[ el('td',{style:'font-weight:700',text:h + ' (' + who.length + ')'}), el('td',{text: who.map(function(x){ return x.m.name + ' ' + x.lv + '★'; }).join(', ') || '—'}) ]));
+      var who = state.members.map(function(m){ var o = jv(kvkStats(m).joiners[h]); return {m: m, o: o, lv: jrank(o)}; }).filter(function(x){ return x.lv >= 0; }).sort(function(a,b){ return b.lv - a.lv; });
+      t.appendChild(el('tr',{},[ el('td',{style:'font-weight:700',text:h + ' (' + who.length + ')'}), el('td',{text: who.map(function(x){ return x.m.name + ' ' + jlabel(x.o); }).join(', ') || '—'}) ]));
     });
     hc.appendChild(t); box.appendChild(hc);
   }
