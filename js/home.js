@@ -5,10 +5,10 @@ import {
   hasLocalOffset, utcToLocal, fmtSlot, tzLabel, getEventDates, saveLocalEventDates,
   nextCountdown, fmtCountdown
 } from './state.js';
-import { byName, saveMe } from './api.js';
+import { byName, saveMe, isAdm } from './api.js';
 import { taPlan, roleOf, resolveText } from './ta.js';
-import { bearPlan, bearStats, bearRank, slotById, syncBearPinField } from './bear.js';
-import { kvkHomeNode, syncKvkPinField } from './kvk.js';
+import { bearPlan, bearStats, bearRank, slotById } from './bear.js';
+import { kvkHomeNode } from './kvk.js';
 
 export function renderPicker(listNode, query, onPick){
   clear(listNode);
@@ -37,9 +37,14 @@ export function sealCard(seal, sealCls, title, lead, leadCls, lines, linkText, g
 function bearHomeNode(m){
   const plan = bearPlan(), st = bearStats(m), id = plan.placed[m.name], sl = id ? slotById(id) : null, ses = plan.session[m.name];
   const signed = ['14','19','Both'].indexOf(st.pref) >= 0;
-  const open = () => { hooks.setTab('bear'); if (!sl){ $('bearFormBox').open = true; syncBearPinField(); setTimeout(() => $('bearFormBox').scrollIntoView({behavior:'smooth'}), 50); } };
+  const adm = isAdm();
+  const open = () => {
+    hooks.setTab('bear');
+    if (!sl && adm && $('bearFormBox')){ $('bearFormBox').open = true; setTimeout(() => $('bearFormBox').scrollIntoView({behavior:'smooth'}), 50); }
+  };
   if (!sl) return sealCard(['PLACE','–'], 'blank', 'Bear Hunt', signed ? 'No place yet' : 'Not signed up yet', null,
-    [ signed ? 'R4/R5 publish the places before the hunt.' : 'Pick 14:00, 19:00 or both, and add your rally hits.' ], signed ? 'Open Bear Hunt' : 'Sign up for Bear Hunt', open);
+    [ signed ? 'R4/R5 publish the places before the hunt.' : 'Ask R4/R5 on Discord to set your 14:00 / 19:00 session and rally hits.' ],
+    !signed && adm ? 'Set session (R4/R5)' : 'Open Bear Hunt', open);
   const rk = bearRank(m), row = ['', 'First row', 'Second row', 'Third row', 'Fourth row', 'Outer row'][sl.ring] || 'Outer row';
   const mv = st.row && st.row.placed && st.row.placed !== id ? 'Moved: you were on place ' + st.row.placed + '.' : null;
   const score = st.entries ? 'Rally score ' + fmtDmg(st.score) + (rk ? ', ' + ordinal(rk.pos) + ' of ' + rk.of : '') + '.' : 'No rally hits yet: your place is a guess from Mystic Trial.';
@@ -119,10 +124,15 @@ export function renderMyRoles(name){
   const st = bearStats(m);
   if (!st.entries || st.stale){
     n++;
-    todo.appendChild(el('button',{type:'button',cls:'btn ghost',style:'margin-top:6px;text-align:left',
-      text: st.stale ? 'Update your rally hits: the last ones are over a month old' : 'Add your rally hits from the last Bear Hunt',
-      onclick(){ hooks.setTab('bear'); $('bearFormBox').open = true; syncBearPinField(); setTimeout(() => $('bearFormBox').scrollIntoView({behavior:'smooth'}), 50); }
-    }));
+    if (isAdm()){
+      todo.appendChild(el('button',{type:'button',cls:'btn ghost',style:'margin-top:6px;text-align:left',
+        text: st.stale ? 'Update rally hits: the last ones are over a month old' : 'Add rally hits from the last Bear Hunt',
+        onclick(){ hooks.setTab('bear'); $('bearFormBox').open = true; setTimeout(() => $('bearFormBox').scrollIntoView({behavior:'smooth'}), 50); }
+      }));
+    } else {
+      todo.appendChild(el('p',{cls:'small muted',style:'margin:4px 0',
+        text: st.stale ? 'Your Bear Hunt rally hits are over a month old — send an updated screenshot to R4/R5 on Discord.' : 'No Bear Hunt rally hits recorded yet — send a battle report screenshot to R4/R5 on Discord.'}));
+    }
   }
   if (!any){ n++; todo.appendChild(el('p',{cls:'small muted',style:'margin:4px 0',text:'You are not in Tri-Alliance Clash this week. Ask R4/R5 if you want to play.'})); }
   if (n) head.appendChild(todo);
@@ -144,13 +154,11 @@ export function renderFind(){
     // another player picked: let the Clash map jump to the new player's line
     if (m.name !== load('haz_find')){ state.group = 'ALL'; state.groupTouched = false; state.selNode = null; }
     saveMe(m); state.pickMe = false; $('findMe').value = ''; clear($('findList'));
-    $('bfName').value = m.name; $('bfPin').value = '';
+    if ($('bfName')) $('bfName').value = m.name;
     if ($('bfTg')) $('bfTg').value = '';
     if ($('kfName')) $('kfName').value = m.name;
-    if ($('kfPin')) $('kfPin').value = '';
     state.bfFor = null;
     state.bfPref = null;
-    syncBearPinField(); syncKvkPinField();
     hooks.renderAll();
   });
 }

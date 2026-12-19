@@ -15,12 +15,10 @@ export function showAdmSec(){
 }
 
 export function rosterRemindersText(){
-  const noPin = state.members.filter(m => !m.hasPin).map(m => m.name).sort((a,b) => a.localeCompare(b));
   const noMt = state.members.filter(m => !m.mt).map(m => m.name).sort((a,b) => a.localeCompare(b));
   const lines = ['**[HAZ] Roster Housekeeping**'];
-  if (noPin.length) lines.push('', 'No PIN set yet (' + noPin.length + '):', noPin.join(', '));
   if (noMt.length) lines.push('', 'No Mystic Trial recorded (' + noMt.length + '):', noMt.join(', '));
-  if (!noPin.length && !noMt.length) lines.push('Everyone has a PIN and Mystic Trial recorded! ✓');
+  else lines.push('Everyone has Mystic Trial recorded! ✓');
   lines.push('', location.origin + location.pathname);
   return lines.join('\n');
 }
@@ -51,7 +49,7 @@ export function renderAdmToday(){
   clear(box);
   const p14 = taPlan('ta14'), p19 = taPlan('ta19'), bp = bearPlan(), kp = kvkPlan();
   const withDmg = bearAll().filter(x => !x.est).length, free = BEAR_GRID.slots.length - Object.keys(bp.taken).length;
-  const moves = bearMoves(bp).length, noPin = state.members.filter(m => !m.hasPin).length;
+  const moves = bearMoves(bp).length, noMt = state.members.filter(m => !m.mt).length;
   const go = sec => () => { state.admSec = sec; showAdmSec(); $('admSecs').scrollIntoView({behavior:'smooth'}); };
   const row = (title, txt, btn, fn, warn) => el('div',{cls:'hevt'},[
     el('div',null,[ el('b',{style:'font-size:16px',text:title}), el('div',{cls:'small',style:'color:'+(warn?'var(--no)':'var(--muted)'),text:txt}) ]),
@@ -63,8 +61,8 @@ export function renderAdmToday(){
     row('Tri-Alliance Clash', 'Legion 1: ' + p14.fighting + ' of 30. Legion 2: ' + p19.fighting + ' of 30.', 'Groups', go('ta')),
     row('Bear Hunt', withDmg + ' of ' + state.members.length + ' have rally hits. ' + free + ' places free.' + (moves ? ' ' + moves + ' moves not published yet.' : ''), 'Layout', go('bear'), moves > 0),
     row('KvK', kp.reported + ' of ' + state.members.length + ' added joiner heroes.', 'KvK', go('kvk')),
-    row('Players', state.members.length + ' members. ' + (noPin ? noPin + ' have no PIN yet.' : 'Everyone has a PIN.'), 'Players', go('roster')),
-    row('New week', 'Clears sign-ups and groups. Players, PINs and Bear scores stay.', 'Open', go('week')),
+    row('Players', state.members.length + ' members.' + (noMt ? ' ' + noMt + ' have no Mystic Trial yet.' : ''), 'Players', go('roster')),
+    row('New week', 'Clears sign-ups and groups. Players and Bear scores stay.', 'Open', go('week')),
     datesCard(),
     el('div',{cls:'btns',style:'margin-top:6px'},[
       el('button',{type:'button',cls:'btn ghost',text:'Copy Bear reminders (Discord)',onclick(){ copyText(bearRemindersText(bp, 'all'), 'Bear reminders copied ✓'); }}),
@@ -152,17 +150,17 @@ export function renderAdmin(){
   }
   if (!$('reviewBox').open) renderReview(); else renderReviewStats();
   const pickEdit = m => { state.admEdit = {name:m.name, s:JSON.parse(JSON.stringify(m.s))}; $('admSearch').value=''; renderAdmin(); };
-  const RF = {all: () => true, nopin: m => !m.hasPin, nomt: m => !m.mt};
-  const rf = state.rosterF || 'all', rfc = $('admRosterF'); clear(rfc);
-  [['all','All'],['nopin','No PIN'],['nomt','No MT']].forEach(x => {
+  const RF = {all: () => true, nomt: m => !m.mt};
+  const rf = state.rosterF === 'nomt' ? 'nomt' : 'all', rfc = $('admRosterF'); clear(rfc);
+  [['all','All'],['nomt','No MT']].forEach(x => {
     rfc.appendChild(el('button',{type:'button',cls:'chip' + (rf === x[0] ? ' on' : ''), onclick(){ state.rosterF = x[0]; renderAdmin(); }},[ x[1], el('span',{cls:'n',text:String(state.members.filter(RF[x[0]]).length)}) ]));
   });
   if (rf === 'all') renderPicker($('admPickList'), $('admSearch').value, pickEdit);
   else {
     const pl2 = $('admPickList'), qr = norm($('admSearch').value).trim(); clear(pl2);
     const hit = state.members.filter(RF[rf]).filter(m => !qr || norm(m.name).indexOf(qr) >= 0).sort((a,b) => a.name.localeCompare(b.name));
-    if (!hit.length) pl2.appendChild(el('div',{cls:'empty small',text: rf === 'nopin' ? 'Everyone has a PIN.' : 'Everyone has Mystic Trial filled in.'}));
-    hit.forEach(m => pl2.appendChild(el('button',{type:'button',cls:'pick', onclick(){ pickEdit(m); }},[ el('span',{cls:'nm',text:m.name}), el('span',{cls:'tag',text:m.rank + ' · MT ' + mtTxt(m) + (m.hasPin ? '' : ' · no PIN')}) ])));
+    if (!hit.length) pl2.appendChild(el('div',{cls:'empty small',text:'Everyone has Mystic Trial filled in.'}));
+    hit.forEach(m => pl2.appendChild(el('button',{type:'button',cls:'pick', onclick(){ pickEdit(m); }},[ el('span',{cls:'nm',text:m.name}), el('span',{cls:'tag',text:m.rank + ' · MT ' + mtTxt(m)}) ])));
   }
   renderAdmEdit();
 }

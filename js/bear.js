@@ -1,10 +1,9 @@
 import { BEAR_GRID, BEAR_STALE_DAYS } from './data.js';
 import {
   state, hooks, $, el, clear, isEditing, fmtDmg, parseDmg, norm, ordinal, daysAgo,
-  store, load, savePin, loadPin, clearPin, hasSavedPinFor,
-  toast, copyText, seg, rrect, isDark, hasLocalOffset, utcToLocal, fmtSlot
+  store, load, toast, copyText, seg, rrect, isDark, hasLocalOffset, utcToLocal, fmtSlot
 } from './state.js';
-import { apiPost, setData, byName, saveMe, refresh, admin, run, isAdm, admCred } from './api.js';
+import { apiPost, setData, byName, refresh, admin, run, isAdm, admCred } from './api.js';
 
 export function slotById(id){
   for (let i = 0; i < BEAR_GRID.slots.length; i++) if (BEAR_GRID.slots[i].id === id) return BEAR_GRID.slots[i];
@@ -523,42 +522,23 @@ export function setBearHelpers(sealCardFn, renderPickerFn){
   _renderPickerFn = renderPickerFn;
 }
 
-export function syncBearPinField(){
-  const m = byName(($('bfName') && $('bfName').value.trim()) || '');
-  const saved = loadPin(m);
-  const pinEl = $('bfPin'), chk = $('bfRememberPin'), fgt = $('bfForgetPin');
-  if (!pinEl) return;
-  // R4/R5 logged in: no player PIN needed
-  const adm = isAdm();
-  if ($('bfPinWrap')) $('bfPinWrap').classList.toggle('hide', adm);
-  if ($('bfPinRow')) $('bfPinRow').classList.toggle('hide', adm);
-  if ($('bfAdmNote')) $('bfAdmNote').classList.toggle('hide', !adm);
-  if (adm) return;
-  if (saved){
-    if (!pinEl.value) pinEl.value = saved;
-    if (chk) chk.checked = true;
-    if (fgt) fgt.classList.remove('hide');
-  } else {
-    if (fgt) fgt.classList.add('hide');
-  }
-}
-
 function renderBearMe(plan){
   const box = $('bearMe'); clear(box);
   const name = load('haz_find'), m = name ? byName(name) : null;
   if (!m){ box.appendChild(el('div',{cls:'note',style:'margin-bottom:10px'},['Tap ', el('b',{text:'Pick your name'}), ' at the top to see your place.'])); return; }
   const st = bearStats(m), slot = plan.placed[m.name], ses = plan.session[m.name], sl = slot ? slotById(slot) : null;
   const row = st.row;
-  const form = () => { $('bearFormBox').open = true; syncBearPinField(); setTimeout(() => $('bearFormBox').scrollIntoView({behavior:'smooth'}), 50); };
+  const adm = isAdm();
+  const form = () => { if (!adm) return; $('bearFormBox').open = true; setTimeout(() => $('bearFormBox').scrollIntoView({behavior:'smooth'}), 50); };
   if (!sl){
     const signed = ['14','19','Both'].indexOf(st.pref) >= 0;
     box.appendChild(_sealCardFn(['PLACE','–'], 'blank', signed ? 'No place yet' : 'Not signed up', null, null,
-      [ signed ? 'R4/R5 will place you before the hunt.' : 'Pick when you play and add your rally hits.' ], signed ? null : 'Sign up now', form));
+      [ signed ? 'R4/R5 will place you before the hunt.' : 'Ask R4/R5 on Discord to set your session and rally hits.' ], !signed && adm ? 'Set session (R4/R5)' : null, form));
     return;
   }
   const rowTxt = ['', 'First row', 'Second row', 'Third row', 'Fourth row', 'Outer row'][sl.ring] || 'Outer row';
   const rk = bearRank(m);
-  const score = st.est ? 'No rally hits yet, so your place is a guess.' : 'Rally score ' + fmtDmg(st.score) + (rk ? ', ' + ordinal(rk.pos) + ' of ' + rk.of : '') + '.' + (st.stale ? ' Over a month old: please update.' : '');
+  const score = st.est ? 'No rally hits yet, so your place is a guess.' : 'Rally score ' + fmtDmg(st.score) + (rk ? ', ' + ordinal(rk.pos) + ' of ' + rk.of : '') + '.' + (st.stale ? ' Over a month old: send updated hits to R4/R5.' : '');
   const trapLead = (ses === '19' ? 'Trap 1 · ' + fmtSlot(19) : 'Trap 2 · ' + fmtSlot(14)) + (st.pref === 'Both' ? ' (you said both)' : '');
   const c = _sealCardFn(['PLACE', String(sl.id)], ses === '19' ? '' : 'red', 'You are at place ' + sl.id,
     trapLead, ses === '19' ? 'blue' : 'red',
@@ -669,21 +649,24 @@ export function renderBear(){
   renderBearSlot(plan); renderBearMe(plan); renderBearLists(plan); renderBearRank(plan);
   if (_renderPickerFn) renderBearAdmin(plan, _renderPickerFn);
 
-  // Form defaults (preserve active user edits during SWR refresh)
-  if (!state.bfInit){ state.bfInit = true; if (me) $('bfName').value = me; }
-  const fm = byName($('bfName').value.trim());
-  const fmKey = fm ? fm.name : '';
-  if (state.bfFor !== fmKey){
-    state.bfFor = fmKey;
-    state.bfPref = fm ? (bearStats(fm).pref || '') : null;
-    if ($('bfTg')) $('bfTg').value = fm && bearStats(fm).tg ? String(bearStats(fm).tg) : '';
-  } else if (fm && !$('bearFormBox').open && !isEditing($('bearFormBox'))){
-    state.bfPref = bearStats(fm).pref || '';
-    if ($('bfTg')) $('bfTg').value = bearStats(fm).tg ? String(bearStats(fm).tg) : '';
+  // R4/R5-only edit form (preserve active edits during SWR refresh)
+  const adm = isAdm();
+  if ($('bearFormBox')) $('bearFormBox').classList.toggle('hide', !adm);
+  if (adm){
+    if (!state.bfInit){ state.bfInit = true; if (me) $('bfName').value = me; }
+    const fm = byName($('bfName').value.trim());
+    const fmKey = fm ? fm.name : '';
+    if (state.bfFor !== fmKey){
+      state.bfFor = fmKey;
+      state.bfPref = fm ? (bearStats(fm).pref || '') : null;
+      if ($('bfTg')) $('bfTg').value = fm && bearStats(fm).tg ? String(bearStats(fm).tg) : '';
+    } else if (fm && !$('bearFormBox').open && !isEditing($('bearFormBox'))){
+      state.bfPref = bearStats(fm).pref || '';
+      if ($('bfTg')) $('bfTg').value = bearStats(fm).tg ? String(bearStats(fm).tg) : '';
+    }
+    const fp = $('bfPref'); clear(fp);
+    fp.appendChild(seg([{v:'14',t:'14:00',c:'c14'},{v:'19',t:'19:00',c:'c19'},{v:'Both',t:'Both',c:'cboth'},{v:'No',t:'Not playing',c:''}], state.bfPref || '', v => { state.bfPref = v; renderBear(); }));
   }
-  const fp = $('bfPref'); clear(fp);
-  fp.appendChild(seg([{v:'14',t:'14:00',c:'c14'},{v:'19',t:'19:00',c:'c19'},{v:'Both',t:'Both',c:'cboth'},{v:'No',t:'Not playing',c:''}], state.bfPref || '', v => { state.bfPref = v; renderBear(); }));
-  if (!isEditing($('bearFormBox'))) syncBearPinField();
 }
 
 function bearPinLocal(m, slot){
@@ -716,9 +699,7 @@ export function initBearEvents(){
   $('bfName').addEventListener('change', () => {
     state.bfFor = null;
     state.bfPref = null;
-    $('bfPin').value = '';
     if ($('bfTg')) $('bfTg').value = '';
-    syncBearPinField();
     renderBear();
   });
   $('bfName').addEventListener('input', function(){
@@ -726,27 +707,16 @@ export function initBearEvents(){
     if (byName(v.trim())){
       clear($('bfList'));
       state.bfFor = null; state.bfPref = null;
-      $('bfPin').value = '';
       if ($('bfTg')) $('bfTg').value = '';
-      syncBearPinField();
       renderBear();
       return;
     }
     if (_renderPickerFn) _renderPickerFn($('bfList'), v, m => {
       $('bfName').value = m.name; clear($('bfList'));
       state.bfFor = null; state.bfPref = null;
-      $('bfPin').value = '';
       if ($('bfTg')) $('bfTg').value = '';
-      syncBearPinField(); renderBear();
-      if (!$('bfPin').value) $('bfPin').focus();
+      renderBear();
     });
-  });
-  $('bfForgetPin').addEventListener('click', () => {
-    clearPin(); $('bfPin').value = ''; if ($('kfPin')) $('kfPin').value = '';
-    if ($('bfRememberPin')) $('bfRememberPin').checked = false;
-    if ($('kfRememberPin')) $('kfRememberPin').checked = false;
-    syncBearPinField();
-    toast('Saved PIN removed from this device');
   });
   $('bearFitBtn').addEventListener('click', () => {
     state.bearFit = !state.bearFit;
@@ -762,38 +732,27 @@ export function initBearEvents(){
     else { h.textContent = got.length ? 'Read as: ' + got.join(', ') : 'Type 5.4B, 750M, or the full number 5,400,000,000.'; h.style.color = ''; }
   }));
   $('bfSave').addEventListener('click', function(){
+    if (!isAdm()) return toast('Log in as R4/R5 to edit', true);
     const b = this, name = $('bfName').value.trim();
     const m = byName(name) || state.members.filter(x => norm(x.name).trim() === norm(name).trim())[0];
-    if (!m) return toast('Player not found. Check your name.', true);
-    const adm = isAdm(), pin = $('bfPin').value.trim();
-    if (!adm && !/^\d{4}$/.test(pin)) return toast('PIN must be 4 digits', true);
+    if (!m) return toast('Player not found. Check the name.', true);
     let dm = [1,2,3,4,5].map(i => parseDmg($('bfD'+i).value));
     if (dm.some(x => isNaN(x))) return toast('Damage: use numbers like 750M or 1.2B', true);
     dm = dm.filter(x => x > 0);
     const st = bearStats(m);
-    if (st.entries && dm.some(x => x > st.score * 5) && !confirm('One number is much bigger than your usual damage. Is it correct?')) return;
-    if (!state.bfPref) return toast('Pick when you play', true);
-    const remember = !!($('bfRememberPin') && $('bfRememberPin').checked);
+    if (st.entries && dm.some(x => x > st.score * 5) && !confirm('One number is much bigger than usual damage. Is it correct?')) return;
+    if (!state.bfPref) return toast('Pick when they play', true);
     b.disabled = true;
-    const body = {action:'bear', name:m.name, pref:state.bfPref, tg:$('bfTg').value, dmg:dm};
-    Object.assign(body, adm ? Object.assign({adm: true}, admCred()) : {pin});
+    const body = Object.assign({action:'bear', name:m.name, pref:state.bfPref, tg:$('bfTg').value, dmg:dm}, admCred());
     apiPost(body).then(r => {
       b.disabled = false; if (!r.ok) throw new Error(r.error);
       setData(r.data);
-      const updatedM = byName(m.name) || m;
-      if (!adm){
-        // R4/R5 saving for someone else must not change "me" or the saved PIN on this device
-        saveMe(updatedM);
-        if (remember) savePin(updatedM, pin); else { clearPin(); $('bfPin').value = ''; }
-      }
       [1,2,3,4,5].forEach(i => { $('bfD'+i).value = ''; });
       hooks.renderAll();
-      toast(adm ? 'Saved for ' + m.name + ' ✓' : r.created ? 'Saved ✓ Your PIN is set — remember it' : 'Saved ✓');
+      toast('Saved for ' + m.name + ' ✓');
     }).catch(e => {
       b.disabled = false;
-      const msg = (e && e.message) || 'Error';
-      if (!adm && /pin/i.test(msg) && hasSavedPinFor(m)){ clearPin(); $('bfPin').value = ''; syncBearPinField(); }
-      toast(msg, true);
+      toast((e && e.message) || 'Error', true);
     });
   });
 }

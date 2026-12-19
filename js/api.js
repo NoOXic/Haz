@@ -1,5 +1,5 @@
 import { API_URL } from './data.js';
-import { state, hooks, $, store, load, toast, clearPin } from './state.js';
+import { state, hooks, $, store, load, toast } from './state.js';
 
 export function apiGet(){
   return fetch(API_URL + (API_URL.indexOf('?') < 0 ? '?' : '&') + 't=' + Date.now()).then(r => r.json());
@@ -55,7 +55,6 @@ export function reconcileMe(){
     return;
   }
   saveMe(null);
-  clearPin();
   if ($('bfName') && $('bfName').value === saved){
     $('bfName').value = '';
     if ($('bfTg')) $('bfTg').value = '';

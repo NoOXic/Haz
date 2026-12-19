@@ -114,26 +114,6 @@ export function load(k){ try { return localStorage.getItem(k); } catch(e){ retur
 export function sstore(k, v){ try { if (v == null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch(e){} }
 export function sload(k){ try { return sessionStorage.getItem(k); } catch(e){ return null; } }
 
-/* ---------- Remember PIN (player forms only, never R4/R5 or Owner) ---------- */
-export function pinKeyFor(m){
-  if (!m) return '';
-  return m.gid ? 'id:' + String(m.gid).trim() : 'nm:' + norm(m.name).trim();
-}
-export function savePin(m, pin){
-  if (!m || !/^\d{4}$/.test(pin)) return;
-  store('haz_pin', JSON.stringify({ k: pinKeyFor(m), p: pin }));
-}
-export function loadPin(m){
-  if (!m) return '';
-  try {
-    const o = JSON.parse(load('haz_pin') || 'null');
-    if (o && o.k === pinKeyFor(m) && /^\d{4}$/.test(o.p)) return o.p;
-  } catch(e){}
-  return '';
-}
-export function clearPin(){ store('haz_pin', null); }
-export function hasSavedPinFor(m){ return !!loadPin(m); }
-
 /* ---------- Toast & Clipboard ---------- */
 let toastT;
 export function toast(msg, err){
