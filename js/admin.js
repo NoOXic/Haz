@@ -1,16 +1,18 @@
 import { EVENTS, BEAR_GRID } from './data.js';
+import { SL_EVENTS } from './sl-data.js';
 import {
   state, hooks, $, el, clear, isEditing, fmtPow, parseNum, norm,
   sstore, toast, copyText, twoTap, seg, sectorOf
 } from './state.js';
 import { mtTxt, byName, admin, run } from './api.js';
 import { taPlan, renderChips, groupCard, lanesCard, simpleCard, checkCard, linksText, renderReview, renderReviewStats } from './ta.js';
+import { slPlan } from './sl.js';
 import { bearPlan, bearAll, bearMoves, bearRemindersText } from './bear.js';
 import { kvkPlan, kvkRemindersText } from './kvk.js';
 import { renderPicker } from './home.js';
 
 export function showAdmSec(){
-  ['ta','bear','kvk','roster','week'].forEach(k => $('admSec-'+k).classList.toggle('hide', k !== state.admSec));
+  ['ta','sl','bear','kvk','roster','week'].forEach(k => { if ($('admSec-'+k)) $('admSec-'+k).classList.toggle('hide', k !== state.admSec); });
   document.querySelectorAll('#admSecs button').forEach(x => x.classList.toggle('on', x.getAttribute('data-sec') === state.admSec));
 }
 
@@ -23,22 +25,24 @@ export function rosterRemindersText(){
   return lines.join('\n');
 }
 
-// Shared countdown dates: everyone sees the same Bear / Clash timer on the Orders page
+// Shared countdown dates: everyone sees the same Bear / Clash / Swordland timers on the Orders page
 function datesCard(){
   const st = state.settings || {};
   const bInp = el('input',{type:'date',id:'admDateBear',value: st.bearDate || ''});
   const tInp = el('input',{type:'date',id:'admDateTa',value: st.taDate || ''});
-  const save = (bear, ta, msg) => run(admin('setDates',{bearDate: bear, taDate: ta}), msg);
+  const sInp = el('input',{type:'date',id:'admDateSl',value: st.slDate || ''});
+  const save = (bear, ta, sl, msg) => run(admin('setDates',{bearDate: bear, taDate: ta, slDate: sl}), msg);
   return el('div',{style:'margin-top:8px'},[
     el('b',{style:'font-size:16px',text:'Event dates for the countdown'}),
-    el('div',{cls:'small muted',text: st.bearDate || st.taDate ? 'Everyone sees these dates on the Orders page.' : 'Not set: each player has to type the dates on their own phone.'}),
+    el('div',{cls:'small muted',text: st.bearDate || st.taDate || st.slDate ? 'Everyone sees these dates on the Orders page.' : 'Not set: each player has to type the dates on their own phone.'}),
     el('div',{cls:'grid2',style:'margin-top:6px'},[
-      el('div',null,[ el('label',{cls:'f','for':'admDateBear',style:'margin-top:0',text:'A Bear Hunt day (repeats every 2 days)'}), bInp ]),
-      el('div',null,[ el('label',{cls:'f','for':'admDateTa',style:'margin-top:0',text:'A Tri-Alliance Clash day (repeats every 14 days)'}), tInp ])
+      el('div',null,[ el('label',{cls:'f','for':'admDateBear',style:'margin-top:0',text:'Bear Hunt day (repeats every 2d)'}), bInp ]),
+      el('div',null,[ el('label',{cls:'f','for':'admDateTa',style:'margin-top:0',text:'Clash day (repeats every 14d)'}), tInp ]),
+      el('div',null,[ el('label',{cls:'f','for':'admDateSl',style:'margin-top:0',text:'Swordland day (repeats every 14d)'}), sInp ])
     ]),
     el('div',{cls:'btns'},[
-      el('button',{type:'button',cls:'btn ghost',text:'Save dates for everyone',onclick(){ save(bInp.value, tInp.value, 'Dates saved for everyone ✓'); }}),
-      (st.bearDate || st.taDate) ? el('button',{type:'button',cls:'btn ghost',text:'Clear',onclick: twoTap(() => save('', '', 'Dates cleared'))}) : null
+      el('button',{type:'button',cls:'btn ghost',text:'Save dates for everyone',onclick(){ save(bInp.value, tInp.value, sInp.value, 'Dates saved for everyone ✓'); }}),
+      (st.bearDate || st.taDate || st.slDate) ? el('button',{type:'button',cls:'btn ghost',text:'Clear',onclick: twoTap(() => save('', '', '', 'Dates cleared'))}) : null
     ])
   ]);
 }
@@ -47,7 +51,7 @@ export function renderAdmToday(){
   const box = $('admToday');
   if (isEditing(box)) return; // keep date fields while R4/R5 is typing
   clear(box);
-  const p14 = taPlan('ta14'), p19 = taPlan('ta19'), bp = bearPlan(), kp = kvkPlan();
+  const p14 = taPlan('ta14'), p19 = taPlan('ta19'), s14 = slPlan('sl14'), s19 = slPlan('sl19'), bp = bearPlan(), kp = kvkPlan();
   const withDmg = bearAll().filter(x => !x.est).length, free = BEAR_GRID.slots.length - Object.keys(bp.taken).length;
   const moves = bearMoves(bp).length, noMt = state.members.filter(m => !m.mt).length;
   const go = sec => () => { state.admSec = sec; showAdmSec(); $('admSecs').scrollIntoView({behavior:'smooth'}); };
@@ -58,11 +62,12 @@ export function renderAdmToday(){
   const card = el('div',{cls:'card'},[
     el('h2',{text:'What needs you today'}),
     state.admPass && typeof state.admPass === 'object' ? el('div',{cls:'small muted',style:'margin:-2px 0 6px',text:'Logged in as owner: ' + state.admPass.name}) : null,
+    row('Swordland Showdown', 'Legion 1: ' + s14.fighting + ' of 30. Legion 2: ' + s19.fighting + ' of 30.', 'Teams', go('sl')),
     row('Tri-Alliance Clash', 'Legion 1: ' + p14.fighting + ' of 30. Legion 2: ' + p19.fighting + ' of 30.', 'Groups', go('ta')),
     row('Bear Hunt', withDmg + ' of ' + state.members.length + ' have rally hits. ' + free + ' places free.' + (moves ? ' ' + moves + ' moves not published yet.' : ''), 'Layout', go('bear'), moves > 0),
     row('KvK', kp.reported + ' of ' + state.members.length + ' added joiner heroes.', 'KvK', go('kvk')),
     row('Players', state.members.length + ' members.' + (noMt ? ' ' + noMt + ' have no Mystic Trial yet.' : ''), 'Players', go('roster')),
-    row('New week', 'Clears sign-ups and groups. Players and Bear scores stay.', 'Open', go('week')),
+    row('New week', 'Clears sign-ups and groups (Clash, Swordland, or all). Players and Bear scores stay.', 'Open', go('week')),
     datesCard(),
     el('div',{cls:'btns',style:'margin-top:6px'},[
       el('button',{type:'button',cls:'btn ghost',text:'Copy Bear reminders (Discord)',onclick(){ copyText(bearRemindersText(bp, 'all'), 'Bear reminders copied ✓'); }}),
@@ -79,10 +84,10 @@ export function renderAdmEdit(){
   const e = state.admEdit; box.classList.toggle('hide', !e); if (!e) return;
   const m = byName(e.name); if (!m){ state.admEdit = null; box.classList.add('hide'); return; }
   box.appendChild(el('div',{cls:'who'},[el('b',{text:m.name}), el('button',{type:'button',cls:'link',text:'Close',onclick(){ state.admEdit=null; renderAdmEdit(); }})]));
-  EVENTS.forEach(ev => box.appendChild(el('div',{cls:'row'},[el('span',{cls:'lbl',text:ev.short}), seg([{v:'Yes',t:'Yes',c:'yes'},{v:'No',t:'No',c:'no'}], e.s[ev.k], v => { e.s[ev.k]=v; renderAdmEdit(); })])));
+  EVENTS.concat(SL_EVENTS).forEach(ev => box.appendChild(el('div',{cls:'row'},[el('span',{cls:'lbl',text:ev.short}), seg([{v:'Yes',t:'Yes',c:'yes'},{v:'No',t:'No',c:'no'}], e.s[ev.k], v => { e.s[ev.k]=v; renderAdmEdit(); })])));
   box.appendChild(el('div',{cls:'row'},[el('span',{cls:'lbl',text:'Vikings'}), seg([{v:'Online',t:'On',c:'yes'},{v:'Offline',t:'Off',c:'mid'},{v:'No',t:'No',c:'no'}], e.s.viking, v => { e.s.viking=v; renderAdmEdit(); })]));
   box.appendChild(el('div',{cls:'row'},[el('span',{cls:'lbl',text:'Send troops'}), seg([{v:'Send',t:'Yes',c:'yes'},{v:'No',t:'No',c:'no'}], e.s.vtroops, v => { e.s.vtroops=v; renderAdmEdit(); })]));
-  const patch = {ta14:e.s.ta14, ta19:e.s.ta19, viking:e.s.viking, vtroops:e.s.vtroops};
+  const patch = {ta14:e.s.ta14, ta19:e.s.ta19, sl14:e.s.sl14, sl19:e.s.sl19, viking:e.s.viking, vtroops:e.s.vtroops};
   const inp = (id, lbl, val, type) => el('div',null,[ el('label',{cls:'f','for':id,text:lbl}), el('input',{id, type:type||'number', inputmode: type ? null : 'numeric', value: val == null ? '' : String(val)}) ]);
   const rk = el('select',{id:'edRank'}); ['R1','R2','R3','R4','R5'].forEach(r => { const o = el('option',{text:r}); if (r === m.rank) o.selected = true; rk.appendChild(o); });
   box.appendChild(el('div',{cls:'grid2',style:'margin-top:8px'},[ inp('edName','Name', m.name, 'text'), el('div',null,[el('label',{cls:'f','for':'edRank',text:'Rank'}), rk]),
@@ -243,6 +248,8 @@ export function initAdminEvents(){
       .catch(e => { state.admPass = null; toast(e.message, true); })
       .then(() => { b.disabled = false; hooks.renderAll(); });
   });
+  if ($('clearTaBtn')) $('clearTaBtn').addEventListener('click', twoTap(() => run(admin('newWeek', {scope:'ta'}), 'Clash sign-ups cleared')));
+  if ($('clearSlBtn')) $('clearSlBtn').addEventListener('click', twoTap(() => run(admin('newWeek', {scope:'sl'}), 'Swordland sign-ups cleared')));
   $('weekBtn').addEventListener('click', twoTap(() => run(admin('newWeek'),'New week started')));
   $('addBtn').addEventListener('click', () => {
     const n = $('addName').value.trim(); if (!n) return toast('Enter a name', true);

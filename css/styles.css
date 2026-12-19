@@ -113,8 +113,8 @@ select.pin{width:auto;flex:none;margin-left:6px;padding:4px 6px;font-size:12px;b
 .btab th.n,.btab td.n{text-align:right;white-space:nowrap}
 .btab tr[tabindex]:hover td{background:var(--panel2)}
 .stale{color:var(--no)}
-.subnav{display:flex;margin:0 0 10px}
-.subnav button{flex:1}
+.subnav{display:flex;margin:0 0 10px;overflow-x:auto}
+.subnav button{flex:1;white-space:nowrap}
 .hevt{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
 .hevt:last-child{border-bottom:0}
 .cdbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;background:var(--panel2);border:1px solid var(--line);border-left:4px solid var(--gold2);border-radius:11px;padding:9px 12px;margin:8px 0 6px}
@@ -236,8 +236,8 @@ ul.clean{margin:6px 0 0;padding-left:18px} ul.clean li{margin:4px 0}
   .toast{bottom:24px}
   .mob-only{display:none!important}
   .desk-only{display:inline!important}
-  #tab-home:not(.hide),#tab-bear:not(.hide),#planBody,#bearAdmin{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:20px;align-items:start;grid-auto-flow:row dense}
-  #tab-home>*,#tab-bear>*,#planBody>*{grid-column:1/-1}
+  #tab-home:not(.hide),#tab-bear:not(.hide),#planBody,#slPlanBody,#bearAdmin{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:20px;align-items:start;grid-auto-flow:row dense}
+  #tab-home>*,#tab-bear>*,#planBody>*,#slPlanBody>*{grid-column:1/-1}
   #tab-home>#whoCard,#tab-home>#ordersHead,#tab-home>#myRoles{grid-column:1}
   #tab-home>#homeEvents{grid-column:2;grid-row:1/span 3}
   #tab-bear>#bearMe{grid-column:1}
@@ -247,13 +247,13 @@ ul.clean{margin:6px 0 0;padding-left:18px} ul.clean li{margin:4px 0}
   .bmap{overflow:hidden}
   .fitbar{display:none}
   .bmap svg{display:block;width:100%;max-width:1000px;height:auto;margin:0 auto}
-  #mapCard{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);column-gap:18px;align-items:start}
-  #mapCard>*{grid-column:1/-1}
-  #mapCard>.mapbox{grid-column:1}
-  #mapCard>.mapbox+*{grid-column:2;margin-top:10px!important}
-  #mapCard.overview{grid-template-columns:minmax(0,1fr)}
-  #mapCard.overview>.mapbox+*{grid-column:1}
-  #planBody>.card.grp{grid-column:auto}
+  #mapCard,#slMapCard{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(0,1fr);column-gap:18px;align-items:start}
+  #mapCard>*,#slMapCard>*{grid-column:1/-1}
+  #mapCard>.mapbox,#slMapCard>.mapbox{grid-column:1}
+  #mapCard>.mapbox+*,#slMapCard>.mapbox+*{grid-column:2;margin-top:10px!important}
+  #mapCard.overview,#slMapCard.overview{grid-template-columns:minmax(0,1fr)}
+  #mapCard.overview>.mapbox+*,#slMapCard.overview>.mapbox+*{grid-column:1}
+  #planBody>.card.grp,#slPlanBody>.card.grp{grid-column:auto}
   #bearAdmin>.card:nth-child(2){grid-column:2;grid-row:span 2}
   #bearAdmin>.card{grid-column:1}
   #bearAdmin>.card:nth-child(2){grid-column:2}
