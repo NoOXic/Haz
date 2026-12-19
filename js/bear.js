@@ -501,6 +501,7 @@ export function renderBearAdmin(plan, renderPickerFn){
         if (dm.some(x => isNaN(x))) return toast('Damage: use numbers like 750M or 1.2B', true);
         const btn = this; btn.disabled = true;
         admin('bearSet',{name:m.name, pref:e.pref, tg:e.tg, dmg:dm.filter(x => x > 0)}).then(() => {
+          btn.disabled = false;
           ds.forEach(x => { x.value = ''; });
           toast('Saved ✓');
         }).catch(err => {
