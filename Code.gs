@@ -28,6 +28,8 @@ var COLS = {
   updated: 'Updated'
 };
 var TA_PINS = ['CMD', 'L1M', 'L2M', 'L3M', 'L4M', 'L5M', 'L6M', 'L1S', 'L2S', 'L3S', 'L4S', 'L5S', 'L6S', 'SF', 'RT1', 'RT2', 'SUB'];
+var SL_PINS = ['COREM', 'CORE', 'NORTHM', 'NORTH', 'SOUTHM', 'SOUTH', 'RAIDM', 'RAID', 'RUNNER', 'SUB'];
+var SL_MAIN_LIMIT = { COREM: 2, NORTHM: 2, SOUTHM: 2, RAIDM: 1 };
 var OWNER_GID = '80232869';  // NoOX: logs in to R4/R5 with name + own PIN
 var MAX_PIN_FAILS = 5;      // per player, then locked
 var MAX_ADMIN_FAILS = 10;   // whole site, then locked
@@ -104,11 +106,11 @@ function settings_() {
   rows.forEach(function (r) { map[String(r[0]).trim()] = r[1]; });
   return {
     password: String(map['Admin password'] || ''),
-    slGroups: clampInt_(map['SL groups'], 4),
-    taGroups: clampInt_(map['TA groups'], 3),
     sector: { ta14: sector_(map['Sector TA 14:00']), ta19: sector_(map['Sector TA 19:00']) },
-    bearDate: date_(map['Bear date']),     // any Bear Hunt day (repeats every 2 days)
-    taDate: date_(map['Clash date']),      // next Tri-Alliance Clash day
+    slSpawn: { sl14: spawn_(map['Spawn SL 14:00']), sl19: spawn_(map['Spawn SL 19:00']) },
+    bearDate: date_(map['Bear date']),       // any Bear Hunt day (repeats every 2 days)
+    taDate: date_(map['Clash date']),        // any Tri-Alliance Clash day (repeats every 14 days)
+    slDate: date_(map['Swordland date']),    // any Swordland Showdown day (repeats every 14 days)
     kvk: {
       heroes: listSetting_(map['KvK joiner heroes'], KVK_HEROES),
       attack: String(map['KvK attack joiners'] || KVK_ATTACK),
@@ -127,6 +129,12 @@ function sector_(v) {
   return ['A', 'B', 'C'].indexOf(v) >= 0 ? v : 'B';
 }
 
+// Swordland Showdown start spawn: Blue (left) or Red (right), default Blue
+function spawn_(v) {
+  v = String(v || '').trim().toLowerCase();
+  return v === 'red' ? 'Red' : 'Blue';
+}
+
 function setSetting_(label, value) {
   var sh = sheet_(SETTINGS);
   var rows = sh.getDataRange().getValues();
@@ -140,11 +148,6 @@ function clampInt_(v, d) {
   var n = parseInt(v, 10);
   if (isNaN(n) || n < 1) return d;
   return Math.min(n, 10);
-}
-
-function groupLetters_(ev, s) {
-  var n = ev.indexOf('sl') === 0 ? s.slGroups : s.taGroups;
-  return 'ABCDEFGHIJ'.slice(0, n).split('');
 }
 
 /* ---------- public data ---------- */
@@ -176,8 +179,8 @@ function publicData_() {
     members.push(m);
   }
   return { ok: true, members: members, reviews: reviews_(), bear: bearRows_(), kvk: kvkRows_(),
-    settings: { slGroups: s.slGroups, taGroups: s.taGroups, sector: s.sector, open: !s.password, kvk: s.kvk,
-      bearDate: s.bearDate, taDate: s.taDate } };
+    settings: { sector: s.sector, slSpawn: s.slSpawn, open: !s.password, kvk: s.kvk,
+      bearDate: s.bearDate, taDate: s.taDate, slDate: s.slDate } };
 }
 
 /* ---------- MightPulse (key lives in Script Properties: MIGHTPULSE_KEY) ---------- */
@@ -452,7 +455,7 @@ function reviews_() {
 
 function codes_(v) {
   return String(v || '').split(',').map(function (x) { return x.trim(); })
-    .filter(function (x) { return /^[UL]?\d{1,2}$/.test(x); }).join(', ');
+    .filter(function (x) { return /^([UL]?\d{1,2}|[A-Z][A-Z0-9_]{1,14})$/.test(x); }).join(', ');
 }
 
 /* ---------- owner PIN (players no longer use PINs; edits are R4/R5-only) ---------- */
@@ -656,13 +659,21 @@ function admin_(req) {
     return { ok: true };
   }
 
+  if (op === 'setSpawn') {
+    var evSp = oneOf_(req.ev, ['sl14', 'sl19']);
+    var sp = oneOf_(String(req.spawn || ''), ['Blue', 'Red']);
+    setSetting_(evSp === 'sl14' ? 'Spawn SL 14:00' : 'Spawn SL 19:00', sp);
+    return { ok: true };
+  }
+
   if (op === 'setDates') {
     // shared countdown dates for everyone; '' clears. Stored as text so the sheet does not shift the day.
-    ['bearDate', 'taDate'].forEach(function (k) {
+    var dateLabels = { bearDate: 'Bear date', taDate: 'Clash date', slDate: 'Swordland date' };
+    ['bearDate', 'taDate', 'slDate'].forEach(function (k) {
       if (req[k] === undefined) return;
       var d = String(req[k] || '').trim();
       if (d && !date_(d)) throw new Error('Date must look like 2026-12-20');
-      setSetting_(k === 'bearDate' ? 'Bear date' : 'Clash date', d ? "'" + d : '');
+      setSetting_(dateLabels[k], d ? "'" + d : '');
     });
     return { ok: true };
   }
@@ -672,8 +683,9 @@ function admin_(req) {
     var r = mustRow_(t, req.name);
     var g = String(req.group || '');
     var isTA = ev.indexOf('ta') === 0;
+    var isSL = ev.indexOf('sl') === 0;
     if (g && isTA && TA_PINS.indexOf(g) < 0) throw new Error('Bad role');
-    if (g && !isTA && groupLetters_(ev, s).indexOf(g) < 0) throw new Error('Bad group');
+    if (g && isSL && SL_PINS.indexOf(g) < 0) throw new Error('Bad role');
     if (g && String(t.values[r][t.idx[ev]]) !== 'Yes') throw new Error('Player is not signed up for this event');
     if (g === 'CMD') {
       // TriClash: max 2 Commanders, picked by R4/R5
@@ -691,26 +703,16 @@ function admin_(req) {
         }
       }
     }
-    setCell_(t, r, 'g_' + ev, g);
-    return { ok: true };
-  }
-
-  if (op === 'autoGroups') {
-    var ev2 = oneOf_(req.ev, EVENTS);
-    var letters = groupLetters_(ev2, s);
-    var yes = [];
-    for (var i = 1; i < t.values.length; i++) {
-      if (String(t.values[i][t.idx[ev2]]) === 'Yes') yes.push(i);
+    if (isSL && SL_MAIN_LIMIT[g]) {
+      var slMains = 0;
+      for (var c3 = 1; c3 < t.values.length; c3++) {
+        if (c3 !== r && String(t.values[c3][t.idx['g_' + ev]]) === g && String(t.values[c3][t.idx[ev]]) === 'Yes') slMains++;
+      }
+      if (slMains >= SL_MAIN_LIMIT[g]) {
+        throw new Error(g.slice(0, -1) + ' already has ' + SL_MAIN_LIMIT[g] + ' pinned Main' + (SL_MAIN_LIMIT[g] > 1 ? 's' : '') + '. Unpin one first.');
+      }
     }
-    yes.sort(function (a, b) {
-      return num_(t.values[b][t.idx.mt]) - num_(t.values[a][t.idx.mt]);
-    });
-    // snake draft by Mystic Trial so groups are balanced: A B C D D C B A ...
-    yes.forEach(function (row, k) {
-      var round = Math.floor(k / letters.length), pos = k % letters.length;
-      var letter = letters[round % 2 === 0 ? pos : letters.length - 1 - pos];
-      setCell_(t, row, 'g_' + ev2, letter);
-    });
+    setCell_(t, r, 'g_' + ev, g);
     return { ok: true };
   }
 
@@ -728,8 +730,11 @@ function admin_(req) {
   }
 
   if (op === 'newWeek') {
-    // clear all sign-ups and groups, keep players and owner PIN
-    var keys = ['sl14', 'sl19', 'ta14', 'ta19', 'g_sl14', 'g_sl19', 'g_ta14', 'g_ta19', 'viking', 'vtroops', 'updated'];
+    // clear sign-ups and groups by scope ('ta', 'sl', or 'all'); keep players and owner PIN
+    var scope = oneOf_(req.scope || 'all', ['all', 'ta', 'sl']);
+    var keys = scope === 'ta' ? ['ta14', 'ta19', 'g_ta14', 'g_ta19']
+      : scope === 'sl' ? ['sl14', 'sl19', 'g_sl14', 'g_sl19']
+      : ['sl14', 'sl19', 'ta14', 'ta19', 'g_sl14', 'g_sl19', 'g_ta14', 'g_ta19', 'viking', 'vtroops', 'updated'];
     var n = t.values.length - 1;
     if (n > 0) {
       keys.forEach(function (k) {
@@ -791,10 +796,11 @@ function admin_(req) {
 
   if (op === 'saveReview') {
     var ev2 = String(req.ev || '');
-    if (['ta14', 'ta19'].indexOf(ev2) < 0) throw new Error('Pick the battle');
+    if (EVENTS.indexOf(ev2) < 0) throw new Error('Pick the battle');
     var place = clampInt_(req.place, 0);
     var revDate = date_(req.date) || stamp_().slice(0, 10);
-    reviewSheet_(true).appendRow(["'" + revDate, ev2, sector_(req.sector), place > 3 ? 0 : place,
+    var side = ev2.indexOf('sl') === 0 ? spawn_(req.sector) : sector_(req.sector);
+    reviewSheet_(true).appendRow(["'" + revDate, ev2, side, place > 3 ? 0 : place,
       req.temple ? 'Yes' : 'No', codes_(req.taken), codes_(req.lost), String(req.note || '').slice(0, 300), stamp_()]);
     return { ok: true };
   }
