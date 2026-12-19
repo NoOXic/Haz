@@ -238,14 +238,21 @@ function settingsMap_() {
   return map;
 }
 
+function withScriptLock_(fn) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try { return fn(); }
+  finally { try { lock.releaseLock(); } catch (x) {} }
+}
+
 // optional: Triggers > Add trigger > mpDailyUpdate > Time-driven > Day timer.
 // Updates power / TC / rank / MT / name of players already in the sheet. Never adds or removes anyone.
 function mpDailyUpdate() {
   var list = mpRoster_();
-  syncList_(table_(), list, false);
+  withScriptLock_(function () { syncList_(table_(), list, false); });
   // KvK: troops + arena heroes, 50 players per call (each id counts as 1 request, limit 60 a minute)
   var b = 0, n = 0;
-  do { if (b) Utilities.sleep(62000); var res = kvkSync_(b); n = res.batches; b++; } while (b < n && b < 4);
+  do { if (b) Utilities.sleep(62000); var res = kvkSync_(b, true); n = res.batches; b++; } while (b < n && b < 4);
 }
 
 // Bulk update: changes are made in memory, then written with a few setValues calls (one per changed column)
@@ -349,30 +356,39 @@ function heroList_(h) {
 }
 
 // one batch of up to 50 roster players (batch 0, 1, ...). Returns how many batches there are.
-function kvkSync_(batch) {
-  var t = table_(), ids = [], names = {};
+function kvkSync_(batch, useLock) {
+  var t = table_(), ids = [];
   for (var r = 1; r < t.values.length; r++) {
     var gid = String(t.values[r][t.idx.gid] || '').trim();
-    if (/^\d+$/.test(gid)) { ids.push(gid); names[gid] = String(t.values[r][t.idx.name]); }
+    if (/^\d+$/.test(gid)) ids.push(gid);
   }
   var batches = Math.ceil(ids.length / 50) || 1;
   var part = ids.slice(batch * 50, batch * 50 + 50);
   if (!part.length) return { ok: true, batches: batches, updated: 0, pending: 0 };
   var res = mpGet_('/players?ids=' + part.join(',') + '&include=base,troops,heroes');
   var players = firstArray_(res, ['players']);
-  var kt = kvkSheet_(), updated = 0;
-  players.forEach(function (p) {
-    var gid2 = String(p.governor_id || p.fid || p.id || '').trim();
-    if (!names[gid2]) return;
-    var tr = p.troops || {};
-    var row = kvkRowFor_(kt, gid2, names[gid2]);
-    kt.values[row][0] = gid2; kt.values[row][1] = names[gid2];
-    if (p.troops) { kt.values[row][2] = troopTxt_(tr.infantry); kt.values[row][3] = troopTxt_(tr.cavalry); kt.values[row][4] = troopTxt_(tr.archer || tr.archers); }
-    if (p.heroes) kt.values[row][5] = JSON.stringify(heroList_(p.heroes));
-    kt.values[row][6] = stamp_();
-    updated++;
-  });
-  if (kt.values.length > 1) kt.sh.getRange(2, 1, kt.values.length - 1, 7).setValues(kt.values.slice(1).map(function (x) { return x.slice(0, 7); }));
+  var apply = function () {
+    var tNow = table_(), names = {};
+    for (var r2 = 1; r2 < tNow.values.length; r2++) {
+      var gNow = String(tNow.values[r2][tNow.idx.gid] || '').trim();
+      if (/^\d+$/.test(gNow)) names[gNow] = String(tNow.values[r2][tNow.idx.name]);
+    }
+    var kt = kvkSheet_(), updated = 0;
+    players.forEach(function (p) {
+      var gid2 = String(p.governor_id || p.fid || p.id || '').trim();
+      if (!names[gid2]) return;
+      var tr = p.troops || {};
+      var row = kvkRowFor_(kt, gid2, names[gid2]);
+      kt.values[row][0] = gid2; kt.values[row][1] = names[gid2];
+      if (p.troops) { kt.values[row][2] = troopTxt_(tr.infantry); kt.values[row][3] = troopTxt_(tr.cavalry); kt.values[row][4] = troopTxt_(tr.archer || tr.archers); }
+      if (p.heroes) kt.values[row][5] = JSON.stringify(heroList_(p.heroes));
+      kt.values[row][6] = stamp_();
+      updated++;
+    });
+    if (kt.values.length > 1) kt.sh.getRange(2, 1, kt.values.length - 1, 7).setValues(kt.values.slice(1).map(function (x) { return x.slice(0, 7); }));
+    return updated;
+  };
+  var updated = useLock ? withScriptLock_(apply) : apply();
   var pending = (firstArray_(res && res.pending, ['players', 'ids'])).length;
   return { ok: true, batches: batches, updated: updated, pending: pending };
 }
@@ -430,7 +446,7 @@ function reviews_() {
   var v = sh.getDataRange().getValues(), out = [];
   for (var r = v.length - 1; r >= 1 && out.length < 30; r--) {
     if (!v[r][0]) continue;
-    out.push({ date: String(v[r][0]), ev: String(v[r][1]), sector: String(v[r][2]), place: Number(v[r][3]) || 0,
+    out.push({ date: date_(v[r][0]) || String(v[r][0]), ev: String(v[r][1]), sector: String(v[r][2]), place: Number(v[r][3]) || 0,
       temple: String(v[r][4]), taken: String(v[r][5]), lost: String(v[r][6]), note: String(v[r][7]) });
   }
   return out;
@@ -558,7 +574,7 @@ function bearApply_(bt, r, req, name, gid) {
     bearSetCell_(bt, r, 3, tg);
   }
   var entry = bearDamage_(req.dmg);
-  if (entry) {
+  if (entry && entry !== String(bt.values[r][7] || '')) {
     bearSetCell_(bt, r, 9, bt.values[r][8]); bearSetCell_(bt, r, 8, bt.values[r][7]); bearSetCell_(bt, r, 7, entry);
     bearSetCell_(bt, r, 6, stamp_());
   }
@@ -801,7 +817,8 @@ function admin_(req) {
     var ev2 = String(req.ev || '');
     if (['ta14', 'ta19'].indexOf(ev2) < 0) throw new Error('Pick the battle');
     var place = clampInt_(req.place, 0);
-    reviewSheet_(true).appendRow([String(req.date || stamp_()).slice(0, 16), ev2, sector_(req.sector), place > 3 ? 0 : place,
+    var revDate = date_(req.date) || stamp_().slice(0, 10);
+    reviewSheet_(true).appendRow(["'" + revDate, ev2, sector_(req.sector), place > 3 ? 0 : place,
       req.temple ? 'Yes' : 'No', codes_(req.taken), codes_(req.lost), String(req.note || '').slice(0, 300), stamp_()]);
     return { ok: true };
   }

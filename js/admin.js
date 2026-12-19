@@ -36,7 +36,7 @@ function datesCard(){
     el('div',{cls:'small muted',text: st.bearDate || st.taDate ? 'Everyone sees these dates on the Orders page.' : 'Not set: each player has to type the dates on their own phone.'}),
     el('div',{cls:'grid2',style:'margin-top:6px'},[
       el('div',null,[ el('label',{cls:'f','for':'admDateBear',style:'margin-top:0',text:'A Bear Hunt day (repeats every 2 days)'}), bInp ]),
-      el('div',null,[ el('label',{cls:'f','for':'admDateTa',style:'margin-top:0',text:'Next Tri-Alliance Clash'}), tInp ])
+      el('div',null,[ el('label',{cls:'f','for':'admDateTa',style:'margin-top:0',text:'A Tri-Alliance Clash day (repeats every 14 days)'}), tInp ])
     ]),
     el('div',{cls:'btns'},[
       el('button',{type:'button',cls:'btn ghost',text:'Save dates for everyone',onclick(){ save(bInp.value, tInp.value, 'Dates saved for everyone ✓'); }}),
@@ -234,16 +234,16 @@ export function initAdminEvents(){
     state.admPass = pw; const b = this; b.disabled = true;
     admin('check').then(() => { sstore('haz_adm', pw); toast('Logged in ✓'); })
       .catch(e => { state.admPass = null; toast(e.message, true); })
-      .then(() => { b.disabled = false; renderAdmin(); });
+      .then(() => { b.disabled = false; hooks.renderAll(); });
   });
-  $('logoutBtn').addEventListener('click', () => { state.admPass = null; sstore('haz_adm', null); $('admPass').value=''; renderAdmin(); });
+  $('logoutBtn').addEventListener('click', () => { state.admPass = null; sstore('haz_adm', null); $('admPass').value=''; hooks.renderAll(); });
   $('ownBtn').addEventListener('click', function(){
     const nm = $('ownName').value.trim(), pin = $('ownPin').value.trim(), pw = $('ownPass').value;
     if (!nm || !/^\d{4}$/.test(pin)) return toast('Type your governor name and a 4-digit PIN', true);
     state.admPass = {name: nm, pin, pass: pw}; const b = this; b.disabled = true;
     admin('check').then(() => { state.admPass = {name: nm, pin}; sstore('haz_adm', JSON.stringify(state.admPass)); $('ownPin').value = ''; $('ownPass').value = ''; toast('Logged in as owner ✓'); })
       .catch(e => { state.admPass = null; toast(e.message, true); })
-      .then(() => { b.disabled = false; renderAdmin(); });
+      .then(() => { b.disabled = false; hooks.renderAll(); });
   });
   $('weekBtn').addEventListener('click', twoTap(() => run(admin('newWeek'),'New week started')));
   $('addBtn').addEventListener('click', () => {

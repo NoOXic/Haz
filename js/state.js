@@ -250,6 +250,7 @@ function nextDateOccurrence(dateStr, hour, stepDays, nowMs){
   if (stepDays > 0){
     const stepMs = stepDays * 86400000;
     while (t + 3600000 <= nowMs) t += stepMs;
+    while (t - stepMs + 3600000 > nowMs) t -= stepMs;
   } else if (t + 3600000 <= nowMs) {
     return null;
   }

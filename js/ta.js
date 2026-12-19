@@ -148,8 +148,9 @@ export function mapSvg(ev, keys, ph){
   out.push('<image href="'+MAP_IMG+'" x="0" y="0" width="'+MAP_W+'" height="'+MAP_H+'" preserveAspectRatio="none"/>');
   out.push('<rect x="0" y="0" width="'+MAP_W+'" height="'+MAP_H+'" fill="#0a0e16" opacity="'+(overview ? .18 : .34)+'"/>');
   const hq = xy(home+'1');
-  out.push('<g pointer-events="none"><rect x="'+(hq[0]-62*k)+'" y="'+(hq[1]+26*k)+'" width="'+(124*k)+'" height="'+(36*k)+'" rx="'+(18*k)+'" fill="#0a0e16" opacity=".85"/>' +
-    '<text x="'+hq[0]+'" y="'+(hq[1]+51*k)+'" text-anchor="middle" font-size="'+(22*k)+'" font-weight="800" fill="#f3cf86" font-family="system-ui,sans-serif">OUR HQ</text></g>');
+  const hqY = (hq[1] + 64*k > box[1] + box[3]) ? (hq[1] - 62*k) : (hq[1] + 26*k);
+  out.push('<g pointer-events="none"><rect x="'+(hq[0]-62*k)+'" y="'+hqY+'" width="'+(124*k)+'" height="'+(36*k)+'" rx="'+(18*k)+'" fill="#0a0e16" opacity=".85"/>' +
+    '<text x="'+hq[0]+'" y="'+(hqY+25*k)+'" text-anchor="middle" font-size="'+(22*k)+'" font-weight="800" fill="#f3cf86" font-family="system-ui,sans-serif">OUR HQ</text></g>');
   routes.forEach(r => {
     if (r.ids.length < 2) return;
     const off = overview ? (r.i - 4) * 7 * k : 0;
@@ -536,8 +537,9 @@ function drawPng(img, p, ev, home, U, L){
       c.fillStyle = '#111'; c.textAlign = 'center'; c.fillText(k, x + tw/2, y + 22); c.textAlign = 'left';
     });
   });
-  const hq = P(home+'1'); c.fillStyle = 'rgba(10,14,22,.85)'; rrect(c, hq[0]-60, hq[1]+22, 120, 32, 16); c.fill();
-  c.fillStyle = '#f3cf86'; c.font = '800 18px '+F; c.textAlign = 'center'; c.fillText('OUR HQ', hq[0], hq[1]+44); c.textAlign = 'left';
+  const hq = P(home+'1'), hqY = (hq[1] + 58 > my + mh) ? (hq[1] - 54) : (hq[1] + 22);
+  c.fillStyle = 'rgba(10,14,22,.85)'; rrect(c, hq[0]-60, hqY, 120, 32, 16); c.fill();
+  c.fillStyle = '#f3cf86'; c.font = '800 18px '+F; c.textAlign = 'center'; c.fillText('OUR HQ', hq[0], hqY+22); c.textAlign = 'left';
   c.restore();
   let y = my + mh + 34;
   c.fillStyle = '#8e9ab0'; c.font = '500 20px '+F;

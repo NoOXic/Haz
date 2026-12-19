@@ -156,7 +156,7 @@ export function admin(op, extra){
   admInFlight++;
   return apiPost(body).then(r => {
     admInFlight--;
-    if (!r.ok) throw new Error(r.error);
+    if (!r.ok){ const err = new Error(r.error); err.fromServer = true; throw err; }
     if (admInFlight === 0){ setData(r.data); hooks.renderAll(); }
     return r;
   }, e => { admInFlight--; throw e; });

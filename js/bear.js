@@ -499,7 +499,15 @@ export function renderBearAdmin(plan, renderPickerFn){
       ed.appendChild(el('button',{type:'button',cls:'btn',text:'Save player',onclick(){
         const dm = ds.map(x => parseDmg(x.value));
         if (dm.some(x => isNaN(x))) return toast('Damage: use numbers like 750M or 1.2B', true);
-        run(admin('bearSet',{name:m.name, pref:e.pref, tg:e.tg, dmg:dm.filter(x => x > 0)}), 'Saved ✓');
+        const btn = this; btn.disabled = true;
+        admin('bearSet',{name:m.name, pref:e.pref, tg:e.tg, dmg:dm.filter(x => x > 0)}).then(() => {
+          btn.disabled = false;
+          ds.forEach(x => { x.value = ''; });
+          toast('Saved ✓');
+        }).catch(err => {
+          btn.disabled = false;
+          toast((err && err.message) || 'Error', true);
+        });
       }}));
       if (st.entries) ed.appendChild(el('button',{type:'button',cls:'btn ghost',text:'Delete all damage data',onclick(){ if (confirm('Delete damage data of ' + m.name + '?')) run(admin('bearSet',{name:m.name, clearDmg:true}), 'Deleted'); }}));
     };
@@ -784,7 +792,7 @@ export function initBearEvents(){
     }).catch(e => {
       b.disabled = false;
       const msg = (e && e.message) || 'Error';
-      if (/pin/i.test(msg) && hasSavedPinFor(m)){ clearPin(); $('bfPin').value = ''; syncBearPinField(); }
+      if (!adm && /pin/i.test(msg) && hasSavedPinFor(m)){ clearPin(); $('bfPin').value = ''; syncBearPinField(); }
       toast(msg, true);
     });
   });
