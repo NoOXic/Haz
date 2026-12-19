@@ -163,7 +163,10 @@ if (!API_URL || (API_URL.indexOf('http') !== 0 && API_URL.indexOf('demo://') !==
     setData(d);
     $('loading').classList.add('hide'); showTab();
     if (d.settings && d.settings.open){ state.admPass = ''; $('logoutBtn').classList.add('hide'); }
-    else if (state.admPass) admin('check').catch(() => { state.admPass = null; sstore('haz_adm', null); renderAdmin(); });
+    else if (state.admPass) admin('check').catch(e => {
+      if (!e || !e.fromServer) return;
+      state.admPass = null; sstore('haz_adm', null); hooks.renderAll();
+    });
     renderAll(); openMe();
     if (!c && toMap && state.tab === 'ta') setTimeout(() => { const mc = $('mapCard'); if (mc && mc.scrollIntoView) mc.scrollIntoView({block:'start'}); }, 300);
   }).catch(e => {

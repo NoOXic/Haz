@@ -350,7 +350,7 @@ export function initKvkEvents(){
       hooks.renderAll();
     }).catch(e => {
       const msg = (e && e.message) || 'Error';
-      if (/pin/i.test(msg) && hasSavedPinFor(m)){ clearPin(); $('kfPin').value = ''; syncKvkPinField(); }
+      if (!adm && /pin/i.test(msg) && hasSavedPinFor(m)){ clearPin(); $('kfPin').value = ''; syncKvkPinField(); }
       toast(msg, true);
     }).then(() => { b.disabled = false; });
   });

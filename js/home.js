@@ -174,7 +174,7 @@ export function renderHome(){
     if (bBar) c.appendChild(bBar);
   }
   if (dates.ta){
-    const tBar = buildCountdownBar(myTaHours.length ? 'Your next Tri-Alliance Clash' : 'Next Tri-Alliance Clash', { hours: myTaHours.length ? myTaHours : [14, 19], dateStr: dates.ta, stepDays: 0 });
+    const tBar = buildCountdownBar(myTaHours.length ? 'Your next Tri-Alliance Clash' : 'Next Tri-Alliance Clash', { hours: myTaHours.length ? myTaHours : [14, 19], dateStr: dates.ta, stepDays: 14 });
     if (tBar) c.appendChild(tBar);
   }
   if (!dates.bear && !dates.ta){
@@ -201,20 +201,27 @@ export function renderHome(){
     ]));
   }
 
-  // Optional local date settings for exact multi-day countdowns (unless server sets them)
-  if (!state.settings.bearDate || !state.settings.taDate){
+  // Optional local date settings for exact multi-day countdowns (only for dates not set on the server)
+  const needBear = !state.settings.bearDate, needTa = !state.settings.taDate;
+  if (needBear || needTa){
+    const title = needBear && needTa ? 'Set exact Bear / Clash dates for countdown'
+      : needBear ? 'Set Bear Hunt date for countdown' : 'Set Tri-Alliance Clash date for countdown';
     const det = el('details',{style:'margin-top:8px'},[
-      el('summary',{cls:'small muted',style:'cursor:pointer;font-weight:700',text:'Set exact Bear / Clash dates for countdown'})
+      el('summary',{cls:'small muted',style:'cursor:pointer;font-weight:700',text:title})
     ]);
-    const bInp = el('input',{type:'date',id:'evDateBear',value:dates.bear});
-    const tInp = el('input',{type:'date',id:'evDateTa',value:dates.ta});
-    det.appendChild(el('div',{cls:'grid2',style:'margin-top:6px'},[
-      el('div',null,[ el('label',{cls:'f','for':'evDateBear',style:'margin-top:0',text:'Next Bear Hunt (repeats every 2d)'}), bInp ]),
-      el('div',null,[ el('label',{cls:'f','for':'evDateTa',style:'margin-top:0',text:'Next Tri-Alliance Clash'}), tInp ])
-    ]));
+    const bInp = needBear ? el('input',{type:'date',id:'evDateBear',value:dates.bear}) : null;
+    const tInp = needTa ? el('input',{type:'date',id:'evDateTa',value:dates.ta}) : null;
+    const fields = [];
+    if (bInp) fields.push(el('div',null,[ el('label',{cls:'f','for':'evDateBear',style:'margin-top:0',text:'Next Bear Hunt (repeats every 2d)'}), bInp ]));
+    if (tInp) fields.push(el('div',null,[ el('label',{cls:'f','for':'evDateTa',style:'margin-top:0',text:'Next Tri-Alliance Clash (every 14d)'}), tInp ]));
+    det.appendChild(el('div',{cls: fields.length > 1 ? 'grid2' : '', style:'margin-top:6px'}, fields));
+    const hasLoc = (needBear && !!dates.bear) || (needTa && !!dates.ta);
     det.appendChild(el('div',{cls:'btns'},[
-      el('button',{type:'button',cls:'btn ghost',style:'min-height:40px;padding:8px',text:'Save dates',onclick(){ saveLocalEventDates(bInp.value, tInp.value); renderHome(); }}),
-      (dates.bear || dates.ta) ? el('button',{type:'button',cls:'btn ghost',style:'min-height:40px;padding:8px',text:'Clear',onclick(){ saveLocalEventDates('', ''); renderHome(); }}) : null
+      el('button',{type:'button',cls:'btn ghost',style:'min-height:40px;padding:8px',text:'Save dates',onclick(){
+        saveLocalEventDates(bInp ? bInp.value : '', tInp ? tInp.value : '');
+        renderHome();
+      }}),
+      hasLoc ? el('button',{type:'button',cls:'btn ghost',style:'min-height:40px;padding:8px',text:'Clear',onclick(){ saveLocalEventDates('', ''); renderHome(); }}) : null
     ]));
     c.appendChild(det);
   }
