@@ -4,7 +4,7 @@ import {
   store, load, savePin, loadPin, clearPin, hasSavedPinFor,
   toast, copyText, seg, rrect, isDark, hasLocalOffset, utcToLocal, fmtSlot
 } from './state.js';
-import { apiPost, setData, byName, saveMe, refresh, admin, run } from './api.js';
+import { apiPost, setData, byName, saveMe, refresh, admin, run, isAdm, admCred } from './api.js';
 
 export function slotById(id){
   for (let i = 0; i < BEAR_GRID.slots.length; i++) if (BEAR_GRID.slots[i].id === id) return BEAR_GRID.slots[i];
@@ -520,6 +520,12 @@ export function syncBearPinField(){
   const saved = loadPin(m);
   const pinEl = $('bfPin'), chk = $('bfRememberPin'), fgt = $('bfForgetPin');
   if (!pinEl) return;
+  // R4/R5 logged in: no player PIN needed
+  const adm = isAdm();
+  if ($('bfPinWrap')) $('bfPinWrap').classList.toggle('hide', adm);
+  if ($('bfPinRow')) $('bfPinRow').classList.toggle('hide', adm);
+  if ($('bfAdmNote')) $('bfAdmNote').classList.toggle('hide', !adm);
+  if (adm) return;
   if (saved){
     if (!pinEl.value) pinEl.value = saved;
     if (chk) chk.checked = true;
@@ -751,7 +757,8 @@ export function initBearEvents(){
     const b = this, name = $('bfName').value.trim();
     const m = byName(name) || state.members.filter(x => norm(x.name).trim() === norm(name).trim())[0];
     if (!m) return toast('Player not found. Check your name.', true);
-    const pin = $('bfPin').value.trim(); if (!/^\d{4}$/.test(pin)) return toast('PIN must be 4 digits', true);
+    const adm = isAdm(), pin = $('bfPin').value.trim();
+    if (!adm && !/^\d{4}$/.test(pin)) return toast('PIN must be 4 digits', true);
     let dm = [1,2,3,4,5].map(i => parseDmg($('bfD'+i).value));
     if (dm.some(x => isNaN(x))) return toast('Damage: use numbers like 750M or 1.2B', true);
     dm = dm.filter(x => x > 0);
@@ -760,15 +767,20 @@ export function initBearEvents(){
     if (!state.bfPref) return toast('Pick when you play', true);
     const remember = !!($('bfRememberPin') && $('bfRememberPin').checked);
     b.disabled = true;
-    apiPost({action:'bear', name:m.name, pin, pref:state.bfPref, tg:$('bfTg').value, dmg:dm}).then(r => {
+    const body = {action:'bear', name:m.name, pref:state.bfPref, tg:$('bfTg').value, dmg:dm};
+    Object.assign(body, adm ? Object.assign({adm: true}, admCred()) : {pin});
+    apiPost(body).then(r => {
       b.disabled = false; if (!r.ok) throw new Error(r.error);
       setData(r.data);
       const updatedM = byName(m.name) || m;
-      saveMe(updatedM);
-      if (remember) savePin(updatedM, pin); else { clearPin(); $('bfPin').value = ''; }
+      if (!adm){
+        // R4/R5 saving for someone else must not change "me" or the saved PIN on this device
+        saveMe(updatedM);
+        if (remember) savePin(updatedM, pin); else { clearPin(); $('bfPin').value = ''; }
+      }
       [1,2,3,4,5].forEach(i => { $('bfD'+i).value = ''; });
       hooks.renderAll();
-      toast(r.created ? 'Saved ✓ Your PIN is set — remember it' : 'Saved ✓');
+      toast(adm ? 'Saved for ' + m.name + ' ✓' : r.created ? 'Saved ✓ Your PIN is set — remember it' : 'Saved ✓');
     }).catch(e => {
       b.disabled = false;
       const msg = (e && e.message) || 'Error';

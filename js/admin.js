@@ -25,8 +25,30 @@ export function rosterRemindersText(){
   return lines.join('\n');
 }
 
+// Shared countdown dates: everyone sees the same Bear / Clash timer on the Orders page
+function datesCard(){
+  const st = state.settings || {};
+  const bInp = el('input',{type:'date',id:'admDateBear',value: st.bearDate || ''});
+  const tInp = el('input',{type:'date',id:'admDateTa',value: st.taDate || ''});
+  const save = (bear, ta, msg) => run(admin('setDates',{bearDate: bear, taDate: ta}), msg);
+  return el('div',{style:'margin-top:8px'},[
+    el('b',{style:'font-size:16px',text:'Event dates for the countdown'}),
+    el('div',{cls:'small muted',text: st.bearDate || st.taDate ? 'Everyone sees these dates on the Orders page.' : 'Not set: each player has to type the dates on their own phone.'}),
+    el('div',{cls:'grid2',style:'margin-top:6px'},[
+      el('div',null,[ el('label',{cls:'f','for':'admDateBear',style:'margin-top:0',text:'A Bear Hunt day (repeats every 2 days)'}), bInp ]),
+      el('div',null,[ el('label',{cls:'f','for':'admDateTa',style:'margin-top:0',text:'Next Tri-Alliance Clash'}), tInp ])
+    ]),
+    el('div',{cls:'btns'},[
+      el('button',{type:'button',cls:'btn ghost',text:'Save dates for everyone',onclick(){ save(bInp.value, tInp.value, 'Dates saved for everyone ✓'); }}),
+      (st.bearDate || st.taDate) ? el('button',{type:'button',cls:'btn ghost',text:'Clear',onclick: twoTap(() => save('', '', 'Dates cleared'))}) : null
+    ])
+  ]);
+}
+
 export function renderAdmToday(){
-  const box = $('admToday'); clear(box);
+  const box = $('admToday');
+  if (isEditing(box)) return; // keep date fields while R4/R5 is typing
+  clear(box);
   const p14 = taPlan('ta14'), p19 = taPlan('ta19'), bp = bearPlan(), kp = kvkPlan();
   const withDmg = bearAll().filter(x => !x.est).length, free = BEAR_GRID.slots.length - Object.keys(bp.taken).length;
   const moves = bearMoves(bp).length, noPin = state.members.filter(m => !m.hasPin).length;
@@ -43,6 +65,7 @@ export function renderAdmToday(){
     row('KvK', kp.reported + ' of ' + state.members.length + ' added joiner heroes.', 'KvK', go('kvk')),
     row('Players', state.members.length + ' members. ' + (noPin ? noPin + ' have no PIN yet.' : 'Everyone has a PIN.'), 'Players', go('roster')),
     row('New week', 'Clears sign-ups and groups. Players, PINs and Bear scores stay.', 'Open', go('week')),
+    datesCard(),
     el('div',{cls:'btns',style:'margin-top:6px'},[
       el('button',{type:'button',cls:'btn ghost',text:'Copy Bear reminders (Discord)',onclick(){ copyText(bearRemindersText(bp, 'all'), 'Bear reminders copied ✓'); }}),
       el('button',{type:'button',cls:'btn ghost',text:'Copy KvK reminders (Discord)',onclick(){ copyText(kvkRemindersText(), 'KvK reminders copied ✓'); }})
