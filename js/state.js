@@ -37,6 +37,10 @@ export const state = {
   bfInit: false,
   bfFor: null,
   bfPref: null,
+  kvkSort: 'best',
+  kvkFilter: 'all',
+  kvkQ: '',
+  kvkHeroesOpen: false,
   offlineAt: 0,
   syncingBg: false,
   pickMe: false

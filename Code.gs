@@ -879,8 +879,18 @@ function admin_(req) {
     // R4/R5: lead role (ATK / DEF / '') and/or joiner heroes for a player
     var rk = mustRow_(t, req.name), kt9 = kvkSheet_();
     var kr9 = kvkRowFor_(kt9, String(t.values[rk][t.idx.gid] || '').trim(), String(t.values[rk][t.idx.name]));
-    if (req.role !== undefined) kvkSet_(kt9, kr9, 9, oneOf_(req.role, ['ATK', 'DEF', '']));
+    if (req.role !== undefined) {
+      var rVal = String(req.role == null ? '' : req.role);
+      if (!/^((ATK|DEF)[1-6]?|OFF|)$/.test(rVal)) throw new Error('Bad KvK role: ' + rVal);
+      kvkSet_(kt9, kr9, 9, rVal);
+    }
     if (req.joiners !== undefined) { kvkSet_(kt9, kr9, 7, joinersClean_(req.joiners, settings_().kvk.heroes)); kvkSet_(kt9, kr9, 8, stamp_()); }
+    return { ok: true };
+  }
+
+  if (op === 'kvkReset') {
+    var ktR = kvkSheet_(), nr = ktR.values.length - 1;
+    if (nr > 0) ktR.sh.getRange(2, 10, nr, 1).setValue('');
     return { ok: true };
   }
 
