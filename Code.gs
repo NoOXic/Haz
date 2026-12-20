@@ -13,7 +13,7 @@ var BEAR = 'Bear';
 var BEAR_COLS = ['Governor ID', 'Governor', 'Session', 'TG', 'Pinned slot', 'Placed slot', 'Updated', 'Damage 1', 'Damage 2', 'Damage 3'];
 var BEAR_SLOTS = 83;
 var KVK = 'KvK';
-var KVK_COLS = ['Governor ID', 'Governor', 'Infantry', 'Cavalry', 'Archers', 'Arena heroes', 'MightPulse updated', 'Joiner heroes', 'Joiners updated', 'Lead role'];
+var KVK_COLS = ['Governor ID', 'Governor', 'Infantry', 'Cavalry', 'Archers', 'Arena heroes', 'MightPulse updated', 'Joiner heroes', 'Joiners updated', 'Lead role', 'Availability'];
 var KVK_HEROES = 'Ava, Charles, Wee & Woo, Yang, Triton, Sophia, Vivian, Long Fei, Thrud, Rosa, Alcar, Margot, Jaeger, Eric, Petra, Hilde, Zoe, Marlin, Jabel, Amadeus, Helga, Saul, Amane, Yeonwoo, Fahd, Chenko, Gordon, Diana, Howard, Quinn';
 var KVK_ATTACK = 'Chenko/Rosa, Chenko/Rosa, Amane/Margot, Amane/Margot';
 var KVK_DEFENCE = 'Saul, Saul, Hilde, Hilde';
@@ -323,7 +323,8 @@ function kvkRows_() {
     try { heroes = JSON.parse(String(v[r][5] || '[]')); } catch (x) {}
     try { joiners = JSON.parse(String(v[r][7] || '{}')); } catch (x2) {}
     out.push({ gid: String(v[r][0]).trim(), name: String(v[r][1]), inf: String(v[r][2] || ''), cav: String(v[r][3] || ''), arc: String(v[r][4] || ''),
-      heroes: heroes, mp: String(v[r][6] || '').slice(0, 16), joiners: joiners, jUpdated: String(v[r][8] || '').slice(0, 10), role: String(v[r][9] || '') });
+      heroes: heroes, mp: String(v[r][6] || '').slice(0, 16), joiners: joiners, jUpdated: String(v[r][8] || '').slice(0, 10),
+      role: String(v[r][9] || ''), avail: String(v[r][10] || '') });
   }
   return out;
 }
@@ -331,7 +332,7 @@ function kvkRows_() {
 function kvkRowFor_(kt, gid, name) {
   for (var r = 1; r < kt.values.length; r++) if (gid && String(kt.values[r][0]).trim() === gid) return r;
   for (var r2 = 1; r2 < kt.values.length; r2++) if (!String(kt.values[r2][0]).trim() && norm_(kt.values[r2][1]) === norm_(name)) return r2;
-  var row = [gid, name, '', '', '', '', '', '', '', ''];
+  var row = [gid, name, '', '', '', '', '', '', '', '', ''];
   kt.sh.appendRow(row); kt.values.push(row);
   return kt.values.length - 1;
 }
@@ -876,7 +877,7 @@ function admin_(req) {
   }
 
   if (op === 'kvkSet') {
-    // R4/R5: lead role (ATK / DEF / '') and/or joiner heroes for a player
+    // R4/R5: lead/group role (ATK / DEF / ATK1..6 / DEF1..6 / OFF / ''), availability (Full / Start / End / ''), and/or joiner heroes
     var rk = mustRow_(t, req.name), kt9 = kvkSheet_();
     var kr9 = kvkRowFor_(kt9, String(t.values[rk][t.idx.gid] || '').trim(), String(t.values[rk][t.idx.name]));
     if (req.role !== undefined) {
@@ -884,13 +885,17 @@ function admin_(req) {
       if (!/^((ATK|DEF)[1-6]?|OFF|)$/.test(rVal)) throw new Error('Bad KvK role: ' + rVal);
       kvkSet_(kt9, kr9, 9, rVal);
     }
+    if (req.avail !== undefined) {
+      if (!kt9.values[0] || !kt9.values[0][10]) kvkSet_(kt9, 0, 10, 'Availability');
+      kvkSet_(kt9, kr9, 10, oneOf_(req.avail, ['Full', 'Start', 'End', '']));
+    }
     if (req.joiners !== undefined) { kvkSet_(kt9, kr9, 7, joinersClean_(req.joiners, settings_().kvk.heroes)); kvkSet_(kt9, kr9, 8, stamp_()); }
     return { ok: true };
   }
 
   if (op === 'kvkReset') {
     var ktR = kvkSheet_(), nr = ktR.values.length - 1;
-    if (nr > 0) ktR.sh.getRange(2, 10, nr, 1).setValue('');
+    if (nr > 0) ktR.sh.getRange(2, 10, nr, 2).setValue('');
     return { ok: true };
   }
 

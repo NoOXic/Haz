@@ -1,8 +1,18 @@
 import { HERO_GEN } from './data.js';
 import {
-  state, hooks, $, el, clear, norm, load, toast, copyText, fmtPow, twoTap
+  state, hooks, $, el, clear, norm, load, toast, copyText, fmtPow, seg, twoTap
 } from './state.js';
 import { apiPost, setData, byName, admin, run, isAdm, admCred } from './api.js';
+
+export const KVK_AVAIL_LABEL = { Full: 'Full battle', Start: 'Start only', End: 'End only' };
+
+function availRank(a){ return a === 'Full' ? 3 : (a === 'Start' || a === 'End' ? 2 : 1); }
+function availAllowed(a, win){
+  if (win === 'start') return a !== 'End';
+  if (win === 'end') return a !== 'Start';
+  return true;
+}
+function availTag(a){ return a ? ' [' + a + ']' : ''; }
 
 export function kvkCfg(){
   const k = (state.settings && state.settings.kvk) || {};
@@ -38,7 +48,7 @@ export function kvkStats(m){
   return {
     row: r, ty, best, main, inf, cav, arc, troopSum,
     heroes, heroPow: hp, stars, red, widget: w,
-    joiners: r.joiners || {}, role: r.role || '',
+    joiners: r.joiners || {}, role: r.role || '', avail: r.avail || '',
     hasTroops: !!(ty.Inf || ty.Cav || ty.Arc),
     has: !!(r.inf || r.cav || r.arc || heroes.length)
   };
@@ -68,9 +78,10 @@ function joinTxt(j, limit){
 }
 function recipe(txt){ return String(txt || '').split(',').map(x => x.split('/').map(y => y.trim()).filter(Boolean)).filter(a => a.length).slice(0, 4); }
 
-export function kvkPlan(){
+export function kvkPlan(win){
+  const w = win === 'start' || win === 'end' ? win : 'all';
   const cfg = kvkCfg(), all = state.members.map(m => ({m, st: kvkStats(m)}));
-  const out = { ATK: [], DEF: [], orphanPins: [], placed: {} };
+  const out = { win: w, ATK: [], DEF: [], orphanPins: [], placed: {} };
 
   // Mark leaders and skipped (OFF) players before slot assignment
   const globalUsed = {};
@@ -86,7 +97,11 @@ export function kvkPlan(){
     const leaders = all.filter(x => x.st.role === role).sort(leadSort);
     const rallies = leaders.map((x, idx) => {
       out.placed[x.m.name] = { role, n: idx + 1, lead: x.m.name, kind: 'lead', pinned: true };
-      return { lead: x.m, slots: rec.map(alts => ({ alts, who: null, hero: '', lv: 0, o: null, pinned: false })), extra: [] };
+      return {
+        lead: x.m, leadAvail: x.st.avail, leadAway: !availAllowed(x.st.avail, w),
+        slots: rec.map(alts => ({ alts, who: null, hero: '', lv: 0, o: null, pinned: false, avail: '' })),
+        extra: []
+      };
     });
 
     // Reserve all players manually pinned to ANY rally of this role (ATK1..ATK6 / DEF1..DEF6)
@@ -102,12 +117,13 @@ export function kvkPlan(){
         out.orphanPins.push({ m: x.m, code: x.st.role });
         return;
       }
+      if (!availAllowed(x.st.avail, w)) return;
       (byRally[idx] = byRally[idx] || []).push(x);
     });
 
     // Pass 1: place manually pinned players into their exact rally (matching recipe slot first, then extra group list)
     rallies.forEach((ra, idx) => {
-      const pinned = (byRally[idx] || []).sort((a,b) => (b.st.best - a.st.best) || (b.st.troopSum - a.st.troopSum) || (b.m.power - a.m.power));
+      const pinned = (byRally[idx] || []).sort((a,b) => (availRank(b.st.avail) - availRank(a.st.avail)) || (b.st.best - a.st.best) || (b.st.troopSum - a.st.troopSum) || (b.m.power - a.m.power));
       pinned.forEach(x => {
         let bestSlot = null;
         ra.slots.forEach((slot, si) => {
@@ -120,7 +136,7 @@ export function kvkPlan(){
         });
         if (bestSlot){
           const sl = ra.slots[bestSlot.si];
-          sl.who = x.m; sl.hero = bestSlot.h; sl.lv = bestSlot.lv; sl.o = bestSlot.o; sl.pinned = true;
+          sl.who = x.m; sl.hero = bestSlot.h; sl.lv = bestSlot.lv; sl.o = bestSlot.o; sl.pinned = true; sl.avail = x.st.avail;
           out.placed[x.m.name] = { role, n: idx + 1, lead: ra.lead.name, kind: 'joiner', pinned: true, hero: bestSlot.h };
         } else {
           ra.extra.push({ m: x.m, st: x.st });
@@ -129,25 +145,29 @@ export function kvkPlan(){
       });
     });
 
-    // Pass 2: auto-fill remaining open set-joiner slots with unpinned players
+    // Pass 2: auto-fill remaining open set-joiner slots with eligible unpinned players (Full preferred on ties)
     for (let si = 0; si < rec.length; si++) rallies.forEach((ra, idx) => {
       const slot = ra.slots[si];
       if (slot.who) return;
       let best = null;
       all.forEach(x => {
         if (used[x.m.name]) return;
-        // also skip players pinned to the other role (e.g. DEF1 while filling ATK)
         if (/^(ATK|DEF)[1-6]$/.test(x.st.role || '')) return;
+        if (!availAllowed(x.st.avail, w)) return;
+        const ar = availRank(x.st.avail);
         slot.alts.forEach(h => {
           const o = jv(x.st.joiners[h]); if (!o) return;
           const lv = jrank(o);
-          if (!best || lv > best.lv || (lv === best.lv && x.st.best > best.x.st.best) || (lv === best.lv && x.st.best === best.x.st.best && x.m.power > best.x.m.power)){
-            best = { x, h, lv, o };
-          }
+          const better = !best
+            || lv > best.lv
+            || (lv === best.lv && ar > best.ar)
+            || (lv === best.lv && ar === best.ar && x.st.best > best.x.st.best)
+            || (lv === best.lv && ar === best.ar && x.st.best === best.x.st.best && x.m.power > best.x.m.power);
+          if (better) best = { x, h, lv, o, ar };
         });
       });
       if (best){
-        slot.who = best.x.m; slot.hero = best.h; slot.lv = best.lv; slot.o = best.o; slot.pinned = false;
+        slot.who = best.x.m; slot.hero = best.h; slot.lv = best.lv; slot.o = best.o; slot.pinned = false; slot.avail = best.x.st.avail;
         used[best.x.m.name] = 1;
         if (!out.placed[best.x.m.name]){
           out.placed[best.x.m.name] = { role, n: idx + 1, lead: ra.lead.name, kind: 'joiner', pinned: false, hero: best.h };
@@ -173,36 +193,48 @@ export function kvkMyPlace(plan, name){
 }
 
 function rallyNode(ra, role, n, meName){
-  const box = el('div',{cls:'rally' + (role === 'DEF' ? ' def' : '')},[
-    el('div',{},[ el('span',{cls:'small muted',text:(role === 'ATK' ? 'Attack rally ' : 'Defence ') + n + ' · lead '}), el('b',{cls:'lead',text:ra.lead.name}) ])
-  ]);
+  const headKids = [
+    el('span',{cls:'small muted',text:(role === 'ATK' ? 'Attack rally ' : 'Defence ') + n + ' · lead '}),
+    el('b',{cls:'lead',text:ra.lead.name})
+  ];
+  if (ra.leadAvail){
+    headKids.push(el('span',{
+      cls:'small',
+      style:'margin-left:6px;font-weight:700;color:' + (ra.leadAway ? 'var(--no)' : 'var(--muted)'),
+      text: ra.leadAway ? ('⚠ ' + ra.leadAvail + ' only') : ('[' + ra.leadAvail + ']')
+    }));
+  }
+  const box = el('div',{cls:'rally' + (role === 'DEF' ? ' def' : '')},[ el('div',{},headKids) ]);
   const ol = el('ol',{});
   ra.slots.forEach(sl => {
-    ol.appendChild(sl.who ? el('li',{style: meName && sl.who.name === meName ? 'font-weight:800' : null, text: (sl.pinned ? '📌 ' : '') + sl.who.name + ': ' + sl.hero + ' ' + jlabel(sl.o)})
-      : el('li',{cls:'miss',text:'Missing: ' + sl.alts.join(' or ')}));
+    ol.appendChild(sl.who ? el('li',{
+      style: meName && sl.who.name === meName ? 'font-weight:800' : null,
+      text: (sl.pinned ? '📌 ' : '') + sl.who.name + ': ' + sl.hero + ' ' + jlabel(sl.o) + availTag(sl.avail)
+    }) : el('li',{cls:'miss',text:'Missing: ' + sl.alts.join(' or ')}));
   });
   box.appendChild(ol);
   if (ra.extra && ra.extra.length){
     box.appendChild(el('div',{cls:'small',style:'margin-top:6px'},[
       el('span',{cls:'muted',text:'📌 Group fillers (' + ra.extra.length + '): '}),
-      ra.extra.map(ex => ex.m.name).join(', ')
+      ra.extra.map(ex => ex.m.name + availTag(ex.st.avail)).join(', ')
     ]));
   }
   return box;
 }
 
 export function kvkPlanText(plan){
-  const lines = ['**[HAZ] KvK Rallies & Groups**'];
+  const winLbl = plan.win === 'start' ? ' · Start shift' : (plan.win === 'end' ? ' · End shift' : '');
+  const lines = ['**[HAZ] KvK Rallies & Groups' + winLbl + '**'];
   let any = false;
   [['ATK', 'Attack rally'], ['DEF', 'Defence']].forEach(p => {
     (plan[p[0]] || []).forEach((ra, i) => {
       any = true;
-      lines.push('', '**' + p[1] + ' ' + (i + 1) + ' — Lead: ' + ra.lead.name + '**');
+      lines.push('', '**' + p[1] + ' ' + (i + 1) + ' — Lead: ' + ra.lead.name + availTag(ra.leadAvail) + '**');
       ra.slots.forEach((sl, j) => {
-        lines.push((j + 1) + '. ' + (sl.who ? (sl.pinned ? '📌 ' : '') + sl.who.name + ' (' + sl.hero + ' ' + jlabel(sl.o) + ')' : 'Missing: ' + sl.alts.join('/')));
+        lines.push((j + 1) + '. ' + (sl.who ? (sl.pinned ? '📌 ' : '') + sl.who.name + ' (' + sl.hero + ' ' + jlabel(sl.o) + ')' + availTag(sl.avail) : 'Missing: ' + sl.alts.join('/')));
       });
       if (ra.extra && ra.extra.length){
-        lines.push('Fillers: ' + ra.extra.map(ex => ex.m.name).join(', '));
+        lines.push('Fillers: ' + ra.extra.map(ex => ex.m.name + availTag(ex.st.avail)).join(', '));
       }
     });
   });
@@ -269,6 +301,9 @@ export function renderKvk(){
       if (st.heroes.length) c.appendChild(el('p',{cls:'small',style:'margin:6px 0 0',text:'Arena team: ' + st.heroes.map(heroTxt).join(', ')}));
       c.appendChild(el('p',{cls:'small muted',style:'margin:4px 0 0',text:'From MightPulse' + (st.row.mp ? ', ' + st.row.mp : '') + '.'}));
     } else c.appendChild(el('p',{cls:'small muted',text:'No troop data from MightPulse yet. It updates once a day.'}));
+    if (st.avail){
+      c.appendChild(el('p',{cls:'small',style:'margin:6px 0 0'},[ el('b',{text:'Availability: '}), KVK_AVAIL_LABEL[st.avail] || st.avail ]));
+    }
     const jt = joinTxt(st.joiners);
     c.appendChild(el('p',{style:'margin:8px 0 0'},[
       el('b',{text:'My heroes: '}),
@@ -368,7 +403,8 @@ const KVK_SORTS = {
 
 export function renderKvkAdmin(){
   const box = $('kvkAdmin'); if (!box) return; clear(box);
-  const plan = kvkPlan(), cfg = kvkCfg();
+  const win = state.kvkWindow === 'start' || state.kvkWindow === 'end' ? state.kvkWindow : 'all';
+  const plan = kvkPlan(win), cfg = kvkCfg();
 
   // 1. Data sync & quick exports
   const sync = el('div',{cls:'card'},[ el('h2',{text:'Data & tools'}),
@@ -379,8 +415,8 @@ export function renderKvkAdmin(){
     onclick: startKvkSync
   });
   sb.disabled = kvkSyncState.running;
-  const resetBtn = el('button',{type:'button',cls:'btn ghost',text:'Reset KvK roles'});
-  resetBtn.addEventListener('click', twoTap(() => run(admin('kvkReset'), 'KvK roles cleared ✓')));
+  const resetBtn = el('button',{type:'button',cls:'btn ghost',text:'Reset KvK roles & availability'});
+  resetBtn.addEventListener('click', twoTap(() => run(admin('kvkReset'), 'KvK roles & availability cleared ✓')));
   sync.appendChild(el('div',{cls:'btns'},[
     sb,
     el('button',{type:'button',cls:'btn ghost',text:'Copy KvK plan (Discord)',onclick(){ copyText(kvkPlanText(plan), 'KvK plan copied ✓'); }}),
@@ -389,24 +425,39 @@ export function renderKvkAdmin(){
   ]));
   box.appendChild(sync);
 
-  // 2. Live Rallies & Groups overview
-  const rc = el('div',{cls:'card'},[ el('h2',{text:'Rallies and groups'}),
-    el('p',{cls:'small muted',style:'margin:0 0 4px',text:'Auto fills the 4 set-joiner slots around your pins (📌). Attack joiners: ' + cfg.attack + '. Defence: ' + cfg.defence + '.'}) ]);
+  // 2. Live Rallies & Groups overview (with All / Start / End shift switcher)
+  const rc = el('div',{cls:'card'},[
+    el('div',{cls:'who'},[
+      el('h2',{text:'Rallies and groups'}),
+      seg([
+        { v: 'all', t: 'All', c: '' },
+        { v: 'start', t: 'Start', c: 'yes' },
+        { v: 'end', t: 'End', c: 'mid' }
+      ], win, v => { state.kvkWindow = v || 'all'; renderKvkAdmin(); })
+    ]),
+    el('p',{cls:'small muted',style:'margin:4px 0',text:
+      win === 'start' ? 'Opening shift: Full battle + Start only players (End-only excluded from Auto).'
+      : win === 'end' ? 'Closing shift: Full battle + End only players (Start-only excluded from Auto).'
+      : 'Auto fills the 4 set-joiner slots around your pins (📌), preferring Full-battle players on ties. Attack: ' + cfg.attack + '. Defence: ' + cfg.defence + '.'})
+  ]);
   ['ATK','DEF'].forEach(role => plan[role].forEach((ra, i) => rc.appendChild(rallyNode(ra, role, i + 1))));
   if (!plan.ATK.length && !plan.DEF.length) rc.appendChild(el('p',{cls:'empty small',text:'Pick at least one Attack or Defence lead in the roster below — joiners auto-fill immediately, and you can pin anyone to a specific rally.'}));
   let miss = 0; ['ATK','DEF'].forEach(role => plan[role].forEach(ra => ra.slots.forEach(sl => { if (!sl.who) miss++; })));
-  if (miss) rc.appendChild(el('p',{cls:'small',style:'color:var(--no);font-weight:700',text: miss + ' set-joiner place' + (miss > 1 ? 's are' : ' is') + ' empty: not enough players have joiner heroes recorded.'}));
+  if (miss) rc.appendChild(el('p',{cls:'small',style:'color:var(--no);font-weight:700',text: miss + ' set-joiner place' + (miss > 1 ? 's are' : ' is') + ' empty' + (win !== 'all' ? ' for ' + win + ' shift' : '') + '.'}));
   if (plan.orphanPins.length){
     rc.appendChild(el('p',{cls:'small',style:'color:var(--gold);font-weight:700',text:'Pinned to a rally without a lead yet: ' + plan.orphanPins.map(o => o.m.name + ' (' + o.code + ')').join(', ') + '.'}));
   }
   box.appendChild(rc);
 
-  // 3. Full alliance roster sorted by troop level (all members!) with inline Auto / Lead / Group pin selector
+  // 3. Full alliance roster sorted by troop level (all members!) with inline Availability + Auto/Lead/Group pin selector
   const all = state.members.map(m => ({ m, st: kvkStats(m) }));
+  const nFull = all.filter(x => x.st.avail === 'Full').length;
+  const nStart = all.filter(x => x.st.avail === 'Start').length;
+  const nEnd = all.filter(x => x.st.avail === 'End').length;
   const roleOpts = kvkRoleOptions(plan);
   const rosterCard = el('div',{cls:'card'},[
     el('h2',{text:'All alliance members (' + all.length + ')'}),
-    el('p',{cls:'small muted',style:'margin:0 0 8px',text:'Sorted by troop tier & Truegold. Pick ★ Attack/Defence lead, pin any player to a specific rally (📌), leave on Auto, or Skip.'})
+    el('p',{cls:'small muted',style:'margin:0 0 8px',text:'Sorted by troop tier & Truegold. Availability marked: Full ' + nFull + ' · Start only ' + nStart + ' · End only ' + nEnd + '.'})
   ]);
 
   const sortKey = KVK_SORTS[state.kvkSort] ? state.kvkSort : 'best';
@@ -441,6 +492,9 @@ export function renderKvkAdmin(){
     fBox.className = 'chips';
     [
       { v: 'all', t: 'All', n: all.length },
+      { v: 'full', t: 'Full', n: nFull },
+      { v: 'start', t: 'Start only', n: nStart },
+      { v: 'end', t: 'End only', n: nEnd },
       { v: 'pin', t: 'Pinned', n: nPinned },
       { v: 'in',  t: 'In rallies', n: nInRally },
       { v: 'free', t: 'Free', n: nFree },
@@ -453,6 +507,9 @@ export function renderKvkAdmin(){
 
     const filtered = all.slice().sort(KVK_SORTS[sk]).filter(x => {
       if (q && norm(x.m.name).indexOf(q) < 0) return false;
+      if (fk === 'full') return x.st.avail === 'Full';
+      if (fk === 'start') return x.st.avail === 'Start';
+      if (fk === 'end') return x.st.avail === 'End';
       if (fk === 'pin') return !!x.st.role;
       if (fk === 'in') return !!plan.placed[x.m.name];
       if (fk === 'free') return !plan.placed[x.m.name] && x.st.role !== 'OFF';
@@ -469,6 +526,7 @@ export function renderKvkAdmin(){
 
     filtered.forEach((x, idx) => {
       const cur = x.st.role || '';
+      const curAvail = x.st.avail || '';
       const pl = plan.placed[x.m.name];
       const autoTag = !cur && pl ? ('Auto → ' + pl.role + ' ' + pl.n + (pl.hero ? ' (' + pl.hero + ')' : '')) : '';
       const jSummary = joinTxt(x.st.joiners, 3);
@@ -484,6 +542,24 @@ export function renderKvkAdmin(){
         const op = el('option',{ value: o.v, text: o.t });
         if (o.v === cur) op.selected = true;
         sel.appendChild(op);
+      });
+
+      // Compact 1-tap availability toggle (Full / Start / End; tap active to clear)
+      const avBar = el('div',{cls:'chips',style:'margin:4px 0 2px;gap:4px'});
+      [['Full','Full'],['Start','Start'],['End','End']].forEach(a => {
+        const on = curAvail === a[0];
+        avBar.appendChild(el('button',{
+          type:'button',
+          cls:'chip' + (on ? ' on' : ''),
+          style:'min-height:26px;padding:2px 8px;font-size:12px',
+          text: a[1],
+          onclick(){
+            const next = on ? '' : a[0];
+            const b = this; b.disabled = true;
+            run(admin('kvkSet',{ name: x.m.name, avail: next }).then(() => {}, e => { b.disabled = false; throw e; }),
+              next ? x.m.name + ': ' + KVK_AVAIL_LABEL[next] : x.m.name + ': availability cleared');
+          }
+        }));
       });
 
       const subParts = [];
@@ -502,6 +578,7 @@ export function renderKvkAdmin(){
           x.st.hasTroops
             ? el('div',{style:'margin-top:2px'},[ tchip('Inf', x.st.ty.Inf), tchip('Cav', x.st.ty.Cav), tchip('Arc', x.st.ty.Arc) ])
             : el('div',{cls:'small muted',style:'margin-top:2px',text:'No troop data from MightPulse'}),
+          avBar,
           el('div',{cls:'small muted',style:'margin-top:2px',text: subParts.join(' · ')})
         ]),
         sel
