@@ -92,9 +92,6 @@ textarea{width:100%;box-sizing:border-box;background:var(--panel2);border:1px so
 .chk{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 .chk label{display:flex;align-items:center;gap:5px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:6px 9px;font-size:13px;cursor:pointer}
 .chk input{width:auto;margin:0}
-.pinrow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;flex-wrap:wrap}
-.pinchk{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);cursor:pointer}
-.pinchk input{width:16px;height:16px;margin:0;accent-color:var(--gold)}
 .ck{padding:8px 11px;border-radius:10px;font-size:13.5px;margin:6px 0;border:1px solid var(--line)}
 .ck.bad{background:var(--bad-bg);border-color:var(--bad-border);color:var(--bad-text)}
 .ck.warn{background:var(--warn-bg);border-color:var(--warn-border);color:var(--warn-text)}

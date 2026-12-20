@@ -1,9 +1,8 @@
 import { HERO_GEN } from './data.js';
 import {
-  state, hooks, $, el, clear, isEditing, norm, load, savePin, loadPin, clearPin, hasSavedPinFor,
-  toast, copyText
+  state, hooks, $, el, clear, norm, load, toast, copyText
 } from './state.js';
-import { apiPost, setData, byName, saveMe, admin, isAdm, admCred } from './api.js';
+import { apiPost, setData, byName, admin, isAdm, admCred } from './api.js';
 
 export function kvkCfg(){
   const k = (state.settings && state.settings.kvk) || {};
@@ -138,25 +137,6 @@ let kfSel = {};
 let _renderPickerFn = null;
 export function setKvkPicker(fn){ _renderPickerFn = fn; }
 
-export function syncKvkPinField(){
-  const m = byName(($('kfName') && $('kfName').value.trim()) || '');
-  const saved = loadPin(m);
-  const pinEl = $('kfPin'), chk = $('kfRememberPin'), fgt = $('kfForgetPin');
-  if (!pinEl) return;
-  // R4/R5 logged in: no player PIN needed
-  const adm = isAdm();
-  if ($('kfPinWrap')) $('kfPinWrap').classList.toggle('hide', adm);
-  if ($('kfAdmNote')) $('kfAdmNote').classList.toggle('hide', !adm);
-  if (adm) return;
-  if (saved){
-    if (!pinEl.value) pinEl.value = saved;
-    if (chk) chk.checked = true;
-    if (fgt) fgt.classList.remove('hide');
-  } else {
-    if (fgt) fgt.classList.add('hide');
-  }
-}
-
 export function drawKf(){
   const m = byName($('kfName').value.trim()), box = $('kfHeroes'); clear(box);
   const cur = m ? kvkStats(m).joiners : {};
@@ -175,7 +155,8 @@ export function drawKf(){
 
 export function renderKvk(){
   const me = byName(load('haz_find') || ''), box = $('kvkMe'); clear(box);
-  const plan = kvkPlan();
+  const plan = kvkPlan(), adm = isAdm();
+  if ($('kvkFormBox')) $('kvkFormBox').classList.toggle('hide', !adm);
   if (me){
     const st = kvkStats(me), c = el('div',{cls:'card'},[ el('h2',{text: me.name}) ]);
     if (st.has){
@@ -184,10 +165,14 @@ export function renderKvk(){
       c.appendChild(el('p',{cls:'small muted',style:'margin:4px 0 0',text:'From MightPulse' + (st.row.mp ? ', ' + st.row.mp : '') + '.'}));
     } else c.appendChild(el('p',{cls:'small muted',text:'No troop data from MightPulse yet. It updates once a day.'}));
     const jt = joinTxt(st.joiners);
-    c.appendChild(el('p',{style:'margin:8px 0 0'},[ el('b',{text:'My heroes: '}), (jt ? jt + '. ' : 'not set yet. '), el('button',{type:'button',cls:'link',style:'padding:0',text: jt ? 'Change' : 'Add them',onclick(){
-      $('kvkFormBox').open = true; $('kfName').value = me.name; drawKf(); syncKvkPinField();
-      if (!$('kfPin').value) $('kfPin').focus();
-    }}) ]));
+    c.appendChild(el('p',{style:'margin:8px 0 0'},[
+      el('b',{text:'My heroes: '}),
+      jt ? jt + '. ' : (adm ? 'not set yet. ' : 'not set yet — send your joiner heroes to R4/R5 on Discord.'),
+      adm ? el('button',{type:'button',cls:'link',style:'padding:0',text: jt ? 'Change' : 'Add them',onclick(){
+        $('kvkFormBox').open = true; $('kfName').value = me.name; drawKf();
+        setTimeout(() => $('kvkFormBox').scrollIntoView({behavior:'smooth'}), 50);
+      }}) : null
+    ]));
     kvkMyPlace(plan, me.name).forEach(p => c.appendChild(rallyNode(p.ra, p.role, p.n, me.name)));
     box.appendChild(c);
   }
@@ -198,8 +183,7 @@ export function renderKvk(){
     rb.appendChild(card);
   }
   if (!state.kfInit && me){ state.kfInit = true; $('kfName').value = me.name; }
-  if (!$('kvkFormBox').open || !$('kfHeroes').firstChild) drawKf();
-  if (!isEditing($('kvkFormBox'))) syncKvkPinField();
+  if (adm && (!$('kvkFormBox').open || !$('kfHeroes').firstChild)) drawKf();
 }
 
 const kvkSyncState = { running: false, text: '', timer: null };
@@ -307,25 +291,16 @@ export function renderKvkAdmin(){
 export function initKvkEvents(){
   $('kfName').addEventListener('input', function(){
     const v = this.value;
-    if (byName(v.trim())){ clear($('kfList')); drawKf(); $('kfPin').value = ''; syncKvkPinField(); return; }
+    if (byName(v.trim())){ clear($('kfList')); drawKf(); return; }
     if (_renderPickerFn) _renderPickerFn($('kfList'), v, m => {
-      $('kfName').value = m.name; clear($('kfList')); drawKf(); $('kfPin').value = ''; syncKvkPinField();
-      if (!$('kfPin').value) $('kfPin').focus();
+      $('kfName').value = m.name; clear($('kfList')); drawKf();
     });
   });
-  $('kfForgetPin').addEventListener('click', () => {
-    clearPin(); $('kfPin').value = ''; if ($('bfPin')) $('bfPin').value = '';
-    if ($('kfRememberPin')) $('kfRememberPin').checked = false;
-    if ($('bfRememberPin')) $('bfRememberPin').checked = false;
-    syncKvkPinField();
-    toast('Saved PIN removed from this device');
-  });
   $('kfSave').addEventListener('click', function(){
-    const nm = $('kfName').value.trim(), pin = $('kfPin').value.trim();
+    if (!isAdm()) return toast('Log in as R4/R5 to edit', true);
+    const nm = $('kfName').value.trim();
     const m = byName(nm);
-    if (!m) return toast('Pick your name from the list', true);
-    const adm = isAdm();
-    if (!adm && !/^\d{4}$/.test(pin)) return toast('PIN must be 4 digits', true);
+    if (!m) return toast('Pick a player from the list', true);
     // keep the S1 skill level from the kvkscheduler import: the form only edits stars
     const old = kvkStats(m).joiners || {};
     const j = {}; Object.keys(kfSel).forEach(h => {
@@ -333,25 +308,15 @@ export function initKvkEvents(){
       const o = jv(old[h]);
       j[h] = o && o.k ? {s: +kfSel[h].value, k: o.k} : {s: +kfSel[h].value};
     });
-    const remember = !!($('kfRememberPin') && $('kfRememberPin').checked);
     const b = this; b.disabled = true;
-    const body = {action:'joiners', name: nm, joiners: j};
-    Object.assign(body, adm ? Object.assign({adm: true}, admCred()) : {pin});
+    const body = Object.assign({action:'joiners', name: nm, joiners: j}, admCred());
     apiPost(body).then(r => {
       if (!r.ok) throw new Error(r.error);
       setData(r.data);
-      const updatedM = byName(nm) || m;
-      if (!adm){
-        // R4/R5 saving for someone else must not change "me" or the saved PIN on this device
-        saveMe(updatedM);
-        if (remember) savePin(updatedM, pin); else { clearPin(); $('kfPin').value = ''; }
-      }
-      toast(adm ? 'Heroes saved for ' + nm + ' ✓' : r.created ? 'Saved. This PIN is now yours ✓' : 'Heroes saved ✓');
+      toast('Heroes saved for ' + nm + ' ✓');
       hooks.renderAll();
     }).catch(e => {
-      const msg = (e && e.message) || 'Error';
-      if (!adm && /pin/i.test(msg) && hasSavedPinFor(m)){ clearPin(); $('kfPin').value = ''; syncKvkPinField(); }
-      toast(msg, true);
+      toast((e && e.message) || 'Error', true);
     }).then(() => { b.disabled = false; });
   });
 }

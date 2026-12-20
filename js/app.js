@@ -1,6 +1,6 @@
 import { API_URL, setApiUrl, GROUP_KEYS } from './data.js';
 import {
-  state, hooks, $, el, norm, load, sload, sstore, toast,
+  state, hooks, $, el, norm, store, load, sload, sstore, toast,
   initTheme, toggleTheme
 } from './state.js';
 import { apiGet, setData, cached, useCache, showOffline, updateSyncedLabel, refresh, saveMe, admin } from './api.js';
@@ -9,6 +9,9 @@ import { renderBear, setBearHelpers, initBearEvents } from './bear.js';
 import { renderKvk, renderKvkAdmin, setKvkPicker, initKvkEvents } from './kvk.js';
 import { renderPicker, sealCard, renderFind, renderHome, renderMeChip, updateCountdownNodes, initHomeEvents } from './home.js';
 import { showAdmSec, renderAdmin, initAdminEvents } from './admin.js';
+
+// Clear any legacy player PIN saved in localStorage before R4/R5-only editing
+store('haz_pin', null);
 
 const qs = new URLSearchParams(location.search);
 if (qs.get('api') && (location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {

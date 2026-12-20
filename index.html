@@ -90,19 +90,13 @@ try {
     </div>
     <div id="bearLists"></div>
     <div id="bearSide">
-    <details class="card" id="bearFormBox">
-      <summary style="cursor:pointer;font-weight:700">My session &amp; rally damage</summary>
-      <p class="muted small" style="margin:8px 0">Pick when you play. Add the damage of your rallies from the Bear Hunt battle reports (up to 5), e.g. <b>750M</b> or <b>1.2B</b>. You don't have to do it every hunt: add it once, then again when you get stronger. Your score = average of your 3 best rallies, over your last 3 entries.</p>
-      <label class="f" for="bfName">Governor</label><input id="bfName" type="search" autocomplete="off" placeholder="Your governor name…">
+    <details class="card hide" id="bearFormBox">
+      <summary style="cursor:pointer;font-weight:700">R4/R5 · Edit session &amp; rally damage</summary>
+      <p class="muted small" style="margin:8px 0">Pick a player and when they play. Add rally damage from Bear Hunt battle reports (up to 5), e.g. <b>750M</b> or <b>1.2B</b>. Score = average of 3 best rallies, over the last 3 entries.</p>
+      <label class="f" for="bfName">Governor</label><input id="bfName" type="search" autocomplete="off" placeholder="Governor name…">
       <div id="bfList" class="list"></div>
-      <p class="note small hide" id="bfAdmNote" style="margin:8px 0 0">You are logged in as R4/R5: you can save for any player, no PIN needed.</p>
-      <div class="grid2"><div id="bfPinWrap"><label class="f" for="bfPin">PIN (4 digits)</label><input id="bfPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off"></div>
-        <div><label class="f" for="bfTg">True Gold (TG)</label><input id="bfTg" type="number" inputmode="numeric" min="0" max="8" placeholder="0–8"></div></div>
-      <div class="pinrow" id="bfPinRow">
-        <label class="pinchk"><input id="bfRememberPin" type="checkbox">Remember PIN on this device</label>
-        <button class="link small hide" id="bfForgetPin" type="button">Forget saved PIN</button>
-      </div>
-      <label class="f">When do you play?</label><div id="bfPref"></div>
+      <label class="f" for="bfTg">True Gold (TG)</label><input id="bfTg" type="number" inputmode="numeric" min="0" max="8" placeholder="0–8">
+      <label class="f">When do they play?</label><div id="bfPref"></div>
       <label class="f" for="bfD1">Rally damage (optional)</label>
       <div class="bdmg"><input id="bfD1" type="text" inputmode="decimal" autocomplete="off" placeholder="1st" aria-label="1st rally damage"><input id="bfD2" type="text" inputmode="decimal" autocomplete="off" placeholder="2nd" aria-label="2nd rally damage"><input id="bfD3" type="text" inputmode="decimal" autocomplete="off" placeholder="3rd" aria-label="3rd rally damage"><input id="bfD4" type="text" inputmode="decimal" autocomplete="off" placeholder="4th" aria-label="4th rally damage"><input id="bfD5" type="text" inputmode="decimal" autocomplete="off" placeholder="5th" aria-label="5th rally damage"></div>
       <p class="muted small" id="bfDHint" style="margin:6px 0 0">Type 5.4B, 750M, or the full number 5,400,000,000.</p>
@@ -117,21 +111,13 @@ try {
     <div class="pagehead"><h1>KvK</h1><p>Your troops and heroes, and your place in our rallies.</p></div>
     <div id="kvkMe"></div>
     <div id="kvkRallies"></div>
-    <details class="card" id="kvkFormBox">
-      <summary style="cursor:pointer;font-weight:700">My heroes</summary>
-      <p class="muted small" style="margin:8px 0">Mark the heroes you have and their stars. Leave "—" for heroes you don't have. We use it to pick rally leaders and to put the right joiners in each rally. S1 = level of the hero's first expedition skill, the one that counts when you join a rally.</p>
-      <label class="f" for="kfName">Governor</label><input id="kfName" type="search" autocomplete="off" placeholder="Your governor name…">
+    <details class="card hide" id="kvkFormBox">
+      <summary style="cursor:pointer;font-weight:700">R4/R5 · Edit player heroes</summary>
+      <p class="muted small" style="margin:8px 0">Mark the heroes a player has and their stars. Leave "—" for heroes they don't have. We use it to pick rally leaders and to put the right joiners in each rally. S1 = level of the hero's first expedition skill, the one that counts when joining a rally.</p>
+      <label class="f" for="kfName">Governor</label><input id="kfName" type="search" autocomplete="off" placeholder="Governor name…">
       <div id="kfList" class="list"></div>
-      <p class="note small hide" id="kfAdmNote" style="margin:8px 0 0">You are logged in as R4/R5: you can save for any player, no PIN needed.</p>
-      <div id="kfPinWrap">
-      <label class="f" for="kfPin">PIN (4 digits)</label><input id="kfPin" type="password" inputmode="numeric" maxlength="4" autocomplete="off">
-      <div class="pinrow">
-        <label class="pinchk"><input id="kfRememberPin" type="checkbox">Remember PIN on this device</label>
-        <button class="link small hide" id="kfForgetPin" type="button">Forget saved PIN</button>
-      </div>
-      </div>
       <div id="kfHeroes" class="khero"></div>
-      <button class="btn" id="kfSave" type="button">Save my heroes</button>
+      <button class="btn" id="kfSave" type="button">Save heroes</button>
     </details>
   </section>
 
@@ -239,7 +225,7 @@ try {
         <input id="admSearch" type="search" aria-label="Search governor" placeholder="Search governor…" autocomplete="off">
         <div id="admPickList" class="list"></div>
         <div id="admEdit" class="hide" style="margin-top:12px"></div>
-        <button class="btn ghost" id="rosterRemBtn" type="button">Copy no-PIN / no-MT reminder (Discord)</button>
+        <button class="btn ghost" id="rosterRemBtn" type="button">Copy no-MT reminder (Discord)</button>
       </div>
 
       <div class="card">

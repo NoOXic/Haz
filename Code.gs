@@ -49,8 +49,7 @@ function doPost(e) {
     lock.waitLock(20000);
     var req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     var res;
-    if (req.action === 'signup') res = signup_(req);
-    else if (req.action === 'bear') res = bearSave_(req);
+    if (req.action === 'bear') res = bearSave_(req);
     else if (req.action === 'joiners') res = kvkJoinersSave_(req);
     else if (req.action === 'admin') res = admin_(req);
     else res = { ok: false, error: 'Unknown action' };
@@ -165,7 +164,6 @@ function publicData_() {
       tc: Number(row[t.idx.tc]) || 0,
       mt: Number(String(row[t.idx.mt]).replace(/[^0-9.]/g, '')) || 0,
       gid: String(row[t.idx.gid] || '').trim(),
-      hasPin: String(row[t.idx.pin]) !== '',
       s: {}, g: {},
       updated: row[t.idx.updated] ? String(row[t.idx.updated]) : ''
     };
@@ -419,16 +417,16 @@ function joinersClean_(j, heroes) {
 }
 
 function kvkJoinersSave_(req) {
+  var chk = adminAuth_(req);
+  if (!chk.ok) return chk;
   var t = table_();
   var r = findRow_(t, req.name);
-  if (r < 0) return { ok: false, error: 'Player not found. Ask R4/R5 to add you.' };
+  if (r < 0) return { ok: false, error: 'Player not found.' };
   var name = String(t.values[r][t.idx.name]);
-  var chk = playerAuth_(req, t, r, name);
-  if (!chk.ok) return chk;
   var kt = kvkSheet_(), kr = kvkRowFor_(kt, String(t.values[r][t.idx.gid] || '').trim(), name);
   kvkSet_(kt, kr, 7, joinersClean_(req.joiners, settings_().kvk.heroes));
   kvkSet_(kt, kr, 8, stamp_());
-  return { ok: true, created: chk.created };
+  return { ok: true };
 }
 
 /* ---------- post-battle reviews ---------- */
@@ -457,25 +455,7 @@ function codes_(v) {
     .filter(function (x) { return /^[UL]?\d{1,2}$/.test(x); }).join(', ');
 }
 
-/* ---------- player sign-up ---------- */
-
-function signup_(req) {
-  var t = table_();
-  var r = findRow_(t, req.name);
-  if (r < 0) return { ok: false, error: 'Player not found. Ask R4/R5 to add you.' };
-  var name = String(t.values[r][t.idx.name]);
-  var pin = String(req.pin || '');
-  if (!/^\d{4}$/.test(pin)) return { ok: false, error: 'PIN must be 4 digits.' };
-
-  validateSignup_(req.s || {});
-  var chk = checkPin_(t, r, name, pin);
-  if (!chk.ok) return chk;
-  var created = chk.created;
-
-  applySignup_(t, r, req.s || {});
-  setCell_(t, r, 'updated', stamp_());
-  return { ok: true, created: created };
-}
+/* ---------- owner PIN (players no longer use PINs; edits are R4/R5-only) ---------- */
 
 // PIN is bound to Governor ID when known (survives renames), else to the name.
 function pinKey_(t, r, name) {
@@ -483,14 +463,11 @@ function pinKey_(t, r, name) {
   return gid ? 'id:' + gid : norm_(name);
 }
 
-function checkPin_(t, r, name, pin, ownerSetup) {
+function checkPin_(t, r, name, pin) {
   var key = pinKey_(t, r, name);
-  if (key === 'id:' + OWNER_GID && String(t.values[r][t.idx.pin]) === '' && !ownerSetup) {
-    return { ok: false, error: 'This PIN is set from the R4/R5 login.' };
-  }
   var failKey = 'fail:' + key;
   if (fails_(failKey) >= MAX_PIN_FAILS) {
-    return { ok: false, error: 'Too many wrong PINs. Try again in 15 minutes or ask R4/R5.' };
+    return { ok: false, error: 'Too many wrong PINs. Try again in 15 minutes.' };
   }
   var stored = String(t.values[r][t.idx.pin]);
   var want = hash_(key, pin);
@@ -508,6 +485,21 @@ function checkPin_(t, r, name, pin, ownerSetup) {
   }
   clearFails_(failKey);
   return { ok: true, created: created };
+}
+
+// One-time cleanup: run manually in Apps Script to clear legacy player PIN hashes (keeps owner PIN).
+function clearOldPlayerPins() {
+  return withScriptLock_(function () {
+    var t = table_(), col = t.idx.pin, out = [], cleared = 0;
+    for (var r = 1; r < t.values.length; r++) {
+      var gid = String(t.values[r][t.idx.gid] || '').trim();
+      if (gid === OWNER_GID) { out.push([t.values[r][col]]); continue; }
+      if (String(t.values[r][col]) !== '') cleared++;
+      out.push(['']);
+    }
+    if (out.length) t.sh.getRange(2, col + 1, out.length, 1).setValues(out);
+    return cleared;
+  });
 }
 
 /* ---------- Bear Hunt ---------- */
@@ -581,16 +573,16 @@ function bearApply_(bt, r, req, name, gid) {
 }
 
 function bearSave_(req) {
+  var chk = adminAuth_(req);
+  if (!chk.ok) return chk;
   var t = table_();
   var r = findRow_(t, req.name);
-  if (r < 0) return { ok: false, error: 'Player not found. Ask R4/R5 to add you.' };
+  if (r < 0) return { ok: false, error: 'Player not found.' };
   var name = String(t.values[r][t.idx.name]);
-  var chk = playerAuth_(req, t, r, name);
-  if (!chk.ok) return chk;
   var bt = bearTable_();
   var br = bearRowFor_(bt, String(t.values[r][t.idx.gid] || '').trim(), name);
   bearApply_(bt, br, { pref: req.pref, tg: req.tg, dmg: req.dmg }, name, String(t.values[r][t.idx.gid] || '').trim());
-  return { ok: true, created: chk.created };
+  return { ok: true };
 }
 
 function validateSignup_(s) {
@@ -636,7 +628,7 @@ function adminAuth_(req, s) {
       addFail_('fail:admin');
       return { ok: false, error: 'First owner login: also type the R4/R5 password. It sets your PIN.' };
     }
-    var co = checkPin_(to, ro, String(to.values[ro][to.idx.name]), po, true);
+    var co = checkPin_(to, ro, String(to.values[ro][to.idx.name]), po);
     if (!co.ok) return co;
   } else if (s.password && String(req.password || '') !== s.password) {
     // empty password in Settings = open mode (no login needed, for testing)
@@ -645,14 +637,6 @@ function adminAuth_(req, s) {
   }
   clearFails_('fail:admin');
   return { ok: true };
-}
-
-// Player forms (Bear, KvK heroes): a logged-in R4/R5 saves for anyone without the player's PIN.
-function playerAuth_(req, t, r, name) {
-  if (req.adm) return adminAuth_(req);
-  var pin = String(req.pin || '');
-  if (!/^\d{4}$/.test(pin)) return { ok: false, error: 'PIN must be 4 digits.' };
-  return checkPin_(t, r, name, pin);
 }
 
 function admin_(req) {
@@ -743,16 +727,8 @@ function admin_(req) {
     return { ok: true };
   }
 
-  if (op === 'resetPin') {
-    var r3 = mustRow_(t, req.name);
-    if (String(t.values[r3][t.idx.gid] || '').trim() === OWNER_GID && !req.ownerName) throw new Error('Only the owner can reset this PIN.');
-    setCell_(t, r3, 'pin', '');
-    clearFails_('fail:' + pinKey_(t, r3, t.values[r3][t.idx.name]));
-    return { ok: true };
-  }
-
   if (op === 'newWeek') {
-    // clear all sign-ups and groups, keep players and PINs
+    // clear all sign-ups and groups, keep players and owner PIN
     var keys = ['sl14', 'sl19', 'ta14', 'ta19', 'g_sl14', 'g_sl19', 'g_ta14', 'g_ta19', 'viking', 'vtroops', 'updated'];
     var n = t.values.length - 1;
     if (n > 0) {
