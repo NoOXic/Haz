@@ -1,7 +1,8 @@
 import {
   SL_EVENTS, SL_MAX, SL_MIN, SL_SUBS, SL_PIN_CODES, SL_PIN_LABEL,
-  SL_TEAM_KEYS, SL_PHASE_LABEL, SL_PHASE_NAME, SL_MAP_W, SL_MAP_H,
-  SL_NODES, SL_NODE_ORDER, SL_SPAWN_POS, SL_RV_BLDGS, SL_TEAMS, SL_TIMELINE, SL_PREP
+  SL_TEAM_KEYS, SL_PHASE_LABEL, SL_PHASE_NAME, SL_MAP_IMG, SL_MAP_W, SL_MAP_H,
+  SL_NODES, SL_NODE_ORDER, SL_SPAWN_POS, SL_ZONE_PATHS, SL_ZONE_TAG_POS, SL_RV_BLDGS,
+  SL_TEAMS, SL_TIMELINE, SL_PREP
 } from './sl-data.js';
 import {
   state, hooks, $, el, clear, fmtPow, norm, firstSentence,
@@ -263,17 +264,17 @@ function fitSlBox(ids, pad, minW){
   ];
 }
 
+function slTeamZoneKey(teamKey, side){
+  if (teamKey === 'NORTH' || teamKey === 'SOUTH') return teamKey;
+  if (teamKey === 'CORE') return side === 'Red' ? 'EAST' : 'WEST';
+  return side === 'Red' ? 'WEST' : 'EAST';
+}
+
 export function slMapSvg(ev, plan, teamFilter, phase){
-  const spawn = slSpawnOf(ev), dark = isDark();
+  const spawn = slSpawnOf(ev);
   const side = spawn === 'Red' ? 'Red' : 'Blue';
   const overview = teamFilter === 'ALL';
   const W = SL_MAP_W, H = SL_MAP_H;
-  const bg = dark ? '#1B140E' : '#E7D5AE';
-  const arenaBg = dark ? '#241B12' : '#F3E5C2';
-  const arenaStroke = dark ? '#6E5338' : '#8C6B43';
-  const roadCol = dark ? '#4A3928' : '#C9AE7C';
-  const ink = dark ? '#F1E4CA' : '#2A1C10';
-  const mutedInk = dark ? '#B9A486' : '#5E4A33';
 
   let box = [0, 0, W, H];
   if (!overview && !state.slWhole && SL_TEAMS[teamFilter]){
@@ -281,109 +282,93 @@ export function slMapSvg(ev, plan, teamFilter, phase){
     const rIds = (tm.routes && tm.routes[side] && tm.routes[side][phase]) || [];
     const zIds = slTeamNodes(teamFilter, side);
     const fitIds = zIds.concat(rIds);
-    if (fitIds.length) box = fitSlBox(fitIds, 105, 560);
+    if (fitIds.length) box = fitSlBox(fitIds, 130, 640);
   }
   const k = Math.max(0.62, box[2] / W);
 
-  const corePoly = side === 'Red'
-    ? '435,280 865,280 865,400 435,400'
-    : '135,280 565,280 565,400 135,400';
-  const raidPoly = side === 'Red'
-    ? '135,285 375,285 375,395 135,395'
-    : '625,285 865,285 865,395 625,395';
-  const northPoly = '170,248 310,92 690,92 830,248 670,206 330,206';
-  const southPoly = '170,432 330,474 670,474 830,432 690,588 310,588';
-
-  const zonePolys = { CORE: corePoly, NORTH: northPoly, SOUTH: southPoly, RAID: raidPoly };
-  const zoneTagPos = {
-    CORE: side === 'Red' ? [685, 294] : [315, 294],
-    NORTH: [500, 64],
-    SOUTH: [500, 622],
-    RAID: side === 'Red' ? [252, 294] : [748, 294]
-  };
-
   const out = [
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' + box.map(Math.round).join(' ') + '" role="img" aria-label="Swordland Showdown arena map" font-family="Alegreya Sans,system-ui,sans-serif">',
-    '<rect width="' + W + '" height="' + H + '" fill="' + bg + '"/>',
-    // Diamond-hexagonal arena field
-    '<polygon points="60,340 245,62 755,62 940,340 755,618 245,618" fill="' + arenaBg + '" stroke="' + arenaStroke + '" stroke-width="4"/>',
-    // Tactical lanes / connections
-    '<g stroke="' + roadCol + '" stroke-width="3" stroke-dasharray="7 6" opacity="0.65" fill="none">',
-    '<line x1="100" y1="340" x2="900" y2="340"/>',
-    '<polyline points="190,340 335,158 500,122 665,158 810,340"/>',
-    '<polyline points="190,340 335,522 500,558 665,522 810,340"/>',
-    '<line x1="500" y1="122" x2="500" y2="558"/>',
-    '<line x1="315" y1="340" x2="335" y2="158"/><line x1="315" y1="340" x2="335" y2="522"/>',
-    '<line x1="685" y1="340" x2="665" y2="158"/><line x1="685" y1="340" x2="665" y2="522"/>',
-    '</g>'
+    '<image href="' + SL_MAP_IMG + '" x="0" y="0" width="' + W + '" height="' + H + '" preserveAspectRatio="none"/>',
+    '<rect x="0" y="0" width="' + W + '" height="' + H + '" fill="#0e0a06" opacity="' + (overview ? '.14' : '.26') + '"/>'
   ];
 
-  // Colored team zone hulls + tags (+ captains badge when single team selected)
+  // Smooth organic colored zone outlines (matching the real Kingshot 4-zone layout)
   TEAM_ORDER.forEach(tk => {
     const t = SL_TEAMS[tk];
+    const zk = slTeamZoneKey(tk, side);
+    const d = SL_ZONE_PATHS[zk];
     const active = overview || teamFilter === tk;
-    const fillOp = teamFilter === tk ? (dark ? 0.26 : 0.22) : (active ? (dark ? 0.13 : 0.12) : 0.04);
-    const strokeOp = teamFilter === tk ? 0.95 : (active ? 0.5 : 0.14);
-    out.push('<g class="node" data-sl-team="' + tk + '"><polygon points="' + zonePolys[tk] + '" fill="' + t.color + '" fill-opacity="' + fillOp + '" stroke="' + t.color + '" stroke-opacity="' + strokeOp + '" stroke-width="' + (teamFilter === tk ? 3.2 : 2) + '" stroke-linejoin="round"/>');
-    const tp = zoneTagPos[tk];
-    const tmGrp = plan && plan.teams && plan.teams[tk];
-    const tmCount = tmGrp ? tmGrp.all.length : 0;
-    const lbl = tk + (tmCount ? ' (' + tmCount + ')' : '');
-    const lw = lbl.length * 8.2 + 22;
-    out.push('<rect x="' + (tp[0] - lw / 2) + '" y="' + (tp[1] - 13) + '" width="' + lw + '" height="24" rx="12" fill="' + t.color + '" opacity="' + (active ? 0.95 : 0.35) + '" stroke="#1A120A" stroke-width="1.5"/>');
-    out.push('<text x="' + tp[0] + '" y="' + (tp[1] + 3) + '" text-anchor="middle" font-size="12.5" font-weight="800" fill="#111">' + escSvg(lbl) + '</text>');
-    if (!overview && teamFilter === tk && tmGrp && tmGrp.mains && tmGrp.mains.length){
-      const capTxt = '★ ' + tmGrp.mains.map(m => m.name).join(' · ');
-      const cw = Math.min(340, capTxt.length * 6.8 + 20);
-      const cy = tk === 'SOUTH' ? tp[1] - 28 : tp[1] + 24;
-      out.push('<rect x="' + (tp[0] - cw / 2) + '" y="' + (cy - 11) + '" width="' + cw + '" height="21" rx="10.5" fill="' + (dark ? '#140F0A' : '#2B1D12') + '" fill-opacity="0.9" stroke="' + t.color + '" stroke-width="1.3"/>');
-      out.push('<text x="' + tp[0] + '" y="' + (cy + 3.5) + '" text-anchor="middle" font-size="11.5" font-weight="700" fill="#F2E4C2">' + escSvg(capTxt.length > 42 ? capTxt.slice(0, 40) + '…' : capTxt) + '</text>');
-    }
+    const fillOp = teamFilter === tk ? 0.19 : (active ? 0.15 : 0.03);
+    const strokeOp = teamFilter === tk ? 0.96 : (active ? 0.88 : 0.22);
+    const sw = (teamFilter === tk ? 6.5 : (active ? 5.5 : 2.5)) * k;
+    out.push('<g class="node" data-sl-team="' + tk + '">');
+    out.push('<path d="' + d + '" fill="' + t.color + '" fill-opacity="' + fillOp + '" stroke="' + t.color + '" stroke-opacity="' + strokeOp + '" stroke-width="' + sw.toFixed(1) + '" stroke-linejoin="round"/>');
     out.push('</g>');
   });
 
-  // Animated phase routes (overview: thin clickable lines; single team: animated march + arrows + start dot)
-  const routeKeys = overview ? TEAM_ORDER : (SL_TEAMS[teamFilter] ? [teamFilter] : []);
-  routeKeys.forEach((tk, idx) => {
+  // Highlight Swordshrine ring for CORE in Phase 2 & 3
+  if ((overview || teamFilter === 'CORE') && phase >= 2){
+    const sh = SL_NODES.SHRINE;
+    out.push('<circle cx="' + sh.x + '" cy="' + sh.y + '" r="' + (sh.r + 8) + '" fill="none" stroke="' + SL_TEAMS.CORE.color + '" stroke-width="' + (4.5 * k).toFixed(1) + '" stroke-dasharray="' + (12 * k).toFixed(1) + ' ' + (8 * k).toFixed(1) + '" opacity="' + (overview ? '.72' : '.92') + '" pointer-events="none"/>');
+  }
+
+  // Animated phase routes in single-team mode (keeps All teams overview crisp and uncluttered)
+  const routeKeys = !overview && SL_TEAMS[teamFilter] ? [teamFilter] : [];
+  routeKeys.forEach(tk => {
     const t = SL_TEAMS[tk];
     const ids = (t.routes && t.routes[side] && t.routes[side][phase]) || [];
     if (ids.length < 2) return;
-    const off = overview ? (idx - 1.5) * 4.5 : 0;
-    const pts = ids.map(id => { const p = slNodeXY(id); return (p[0] + off).toFixed(1) + ',' + (p[1] + off * 0.4).toFixed(1); }).join(' ');
-    const sw = overview ? 4.2 : 8.5 * k;
+    const pts = ids.map(id => { const p = slNodeXY(id); return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join(' ');
+    const sw = 10 * k;
     out.push('<g class="node" data-sl-team="' + tk + '">');
-    out.push('<polyline class="route" points="' + pts + '" stroke="#120C07" stroke-opacity="' + (overview ? '.55' : '.78') + '" stroke-width="' + (sw + (overview ? 3.5 : 5 * k)) + '"/>');
-    out.push('<polyline class="route' + (overview ? '' : ' anim') + '" points="' + pts + '" stroke="' + t.color + '" stroke-width="' + sw + '"' + (overview ? ' stroke-opacity=".75"' : '') + '/>');
-    out.push('<polyline class="route" points="' + pts + '" stroke="transparent" stroke-width="24"/>');
-    if (!overview){
-      for (let j = 1; j < ids.length; j++){
-        const a = slNodeXY(ids[j - 1]), b = slNodeXY(ids[j]);
-        const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
-        const ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
-        const s = 10.5 * k;
-        out.push('<path d="M' + (-s) + ' ' + (-s * 0.85) + 'L' + s + ' 0L' + (-s) + ' ' + (s * 0.85) + 'z" transform="translate(' + mx.toFixed(1) + ' ' + my.toFixed(1) + ') rotate(' + ang.toFixed(1) + ')" fill="' + t.color + '" stroke="#120C07" stroke-width="' + (2.2 * k) + '"/>');
-      }
-      const s0 = slNodeXY(ids[0]);
-      out.push('<circle cx="' + s0[0] + '" cy="' + s0[1] + '" r="' + (9.5 * k) + '" fill="' + t.color + '" stroke="#120C07" stroke-width="' + (3 * k) + '"/>');
+    out.push('<polyline class="route" points="' + pts + '" stroke="#0c0805" stroke-opacity=".82" stroke-width="' + (sw + 6 * k).toFixed(1) + '"/>');
+    out.push('<polyline class="route anim" points="' + pts + '" stroke="' + t.color + '" stroke-width="' + sw.toFixed(1) + '"/>');
+    out.push('<polyline class="route" points="' + pts + '" stroke="transparent" stroke-width="28"/>');
+    for (let j = 1; j < ids.length; j++){
+      const a = slNodeXY(ids[j - 1]), b = slNodeXY(ids[j]);
+      const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+      const ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
+      const s = 12 * k;
+      out.push('<path d="M' + (-s).toFixed(1) + ' ' + (-s * 0.85).toFixed(1) + 'L' + s.toFixed(1) + ' 0L' + (-s).toFixed(1) + ' ' + (s * 0.85).toFixed(1) + 'z" transform="translate(' + mx.toFixed(1) + ' ' + my.toFixed(1) + ') rotate(' + ang.toFixed(1) + ')" fill="' + t.color + '" stroke="#0c0805" stroke-width="' + (2.5 * k).toFixed(1) + '"/>');
     }
+    const s0 = slNodeXY(ids[0]);
+    out.push('<circle cx="' + s0[0] + '" cy="' + s0[1] + '" r="' + (11 * k).toFixed(1) + '" fill="' + t.color + '" stroke="#0c0805" stroke-width="' + (3.2 * k).toFixed(1) + '"/>');
     out.push('</g>');
   });
 
-  // Blue (left) & Red (right) spawn safe zones
-  const spawns = [
-    { side: 'Blue', x: SL_SPAWN_POS.Blue.x, y: SL_SPAWN_POS.Blue.y, col: '#1F4E86', ours: side === 'Blue' },
-    { side: 'Red', x: SL_SPAWN_POS.Red.x, y: SL_SPAWN_POS.Red.y, col: '#A3322A', ours: side === 'Red' }
-  ];
-  spawns.forEach(sp => {
+  // Clean OUR SPAWN / ENEMY SPAWN pills right under the real glowing diamonds
+  [
+    { side: 'Blue', pos: SL_SPAWN_POS.Blue, ours: side === 'Blue', border: '#4BA8FF' },
+    { side: 'Red',  pos: SL_SPAWN_POS.Red,  ours: side === 'Red',  border: '#F05A4F' }
+  ].forEach(sp => {
+    const lab = sp.ours ? 'OUR SPAWN' : 'ENEMY SPAWN';
+    const pw = (sp.ours ? 118 : 132) * k, ph = 28 * k;
+    const px = Math.max(8, Math.min(W - pw - 8, sp.pos.x - pw / 2));
+    const py = sp.pos.y + 46;
     out.push('<g pointer-events="none">');
-    out.push('<rect x="' + (sp.x - 48) + '" y="' + (sp.y - 44) + '" width="96" height="88" rx="14" fill="' + sp.col + '" stroke="' + (sp.ours ? '#F2C766' : 'rgba(255,255,255,.4)') + '" stroke-width="' + (sp.ours ? 4 : 2) + '"/>');
-    out.push('<text x="' + sp.x + '" y="' + (sp.y - 8) + '" text-anchor="middle" font-family="Alegreya SC,Georgia,serif" font-size="14" font-weight="800" fill="#F6EBD0">' + (sp.ours ? 'OUR' : 'ENEMY') + '</text>');
-    out.push('<text x="' + sp.x + '" y="' + (sp.y + 11) + '" text-anchor="middle" font-family="Alegreya SC,Georgia,serif" font-size="14" font-weight="800" fill="#F6EBD0">SPAWN</text>');
-    out.push('<text x="' + sp.x + '" y="' + (sp.y + 30) + '" text-anchor="middle" font-size="11.5" font-weight="700" fill="#F2E4C2" opacity=".9">' + sp.side + '</text>');
+    out.push('<rect x="' + px.toFixed(1) + '" y="' + py.toFixed(1) + '" width="' + pw.toFixed(1) + '" height="' + ph.toFixed(1) + '" rx="' + (ph / 2).toFixed(1) + '" fill="#100b07" fill-opacity=".88" stroke="' + (sp.ours ? '#F2C766' : sp.border) + '" stroke-width="' + ((sp.ours ? 2.6 : 1.6) * k).toFixed(1) + '"/>');
+    out.push('<text x="' + (px + pw / 2).toFixed(1) + '" y="' + (py + ph * 0.68).toFixed(1) + '" text-anchor="middle" font-size="' + (14.5 * k).toFixed(1) + '" font-weight="800" fill="' + (sp.ours ? '#F3CF86' : '#E8D9BE') + '">' + lab + '</text>');
     out.push('</g>');
   });
 
-  // 11 buildings + 4 Undercellars
+  // Team zone pills placed in open desert space (clickable to filter)
+  TEAM_ORDER.forEach(tk => {
+    const t = SL_TEAMS[tk];
+    const zk = slTeamZoneKey(tk, side);
+    const tp = SL_ZONE_TAG_POS[zk];
+    const active = overview || teamFilter === tk;
+    const tmGrp = plan && plan.teams && plan.teams[tk];
+    const tmCount = tmGrp ? tmGrp.all.length : 0;
+    const lbl = tk + (tmCount ? ' (' + tmCount + ')' : '');
+    const lw = (lbl.length * 9.5 + 26) * k;
+    const lh = 30 * k;
+    out.push('<g class="node" data-sl-team="' + tk + '" opacity="' + (active ? '1' : '.38') + '">');
+    out.push('<rect x="' + (tp[0] - lw / 2).toFixed(1) + '" y="' + (tp[1] - lh / 2).toFixed(1) + '" width="' + lw.toFixed(1) + '" height="' + lh.toFixed(1) + '" rx="' + (lh / 2).toFixed(1) + '" fill="' + t.color + '" stroke="#100b07" stroke-width="' + (2.4 * k).toFixed(1) + '"/>');
+    out.push('<text x="' + tp[0] + '" y="' + (tp[1] + lh * 0.22).toFixed(1) + '" text-anchor="middle" font-size="' + (15.5 * k).toFixed(1) + '" font-weight="800" fill="#111">' + escSvg(lbl) + '</text>');
+    out.push('</g>');
+  });
+
+  // Interactive building overlays & transparent hitboxes directly over the 3D art
   const activeTargetId = !overview && SL_TEAMS[teamFilter] && SL_TEAMS[teamFilter].target
     ? SL_TEAMS[teamFilter].target[side][phase] : null;
 
@@ -395,55 +380,69 @@ export function slMapSvg(ev, plan, teamFilter, phase){
     const isNewInPhase = nd.phase === phase;
     const isTarget = activeTargetId === id;
     const selected = state.slSelNode === id;
-    const op = !teamMatch && !isTarget ? 0.28 : unlocked ? 1 : 0.46;
+    const r = nd.r || 46;
 
-    const r = nd.kind === 'shrine' ? 36 : nd.kind === 'sanctum' ? 28 : nd.kind === 'uc' ? 22 : 24;
-    const fill = unlocked ? tm.color : (dark ? '#382B1E' : '#CDB58A');
-    const stroke = selected ? '#FFFFFF' : (isTarget ? '#FFFFFF' : (isNewInPhase && teamMatch ? '#F2C766' : '#1A120A'));
-    const sw = selected ? 4.5 : (isTarget ? 3.8 : (isNewInPhase && teamMatch ? 3.2 : 2));
-
-    out.push('<g class="node" data-sl-node="' + id + '" opacity="' + op + '">');
-    out.push('<title>' + escSvg(nd.name + ' · ' + tk + (nd.pmA ? ' · +' + nd.pmA + '/min' : '') + (nd.buff ? ' · ' + nd.buff : '')) + '</title>');
-
-    if ((isTarget || (isNewInPhase && teamMatch)) && unlocked){
-      out.push('<circle class="pulse" cx="' + nd.x + '" cy="' + nd.y + '" r="' + (r + (isTarget ? 11 : 9)) + '" fill="none" stroke="' + (isTarget ? SL_TEAMS[teamFilter].color : tm.color) + '" stroke-width="' + (isTarget ? 4.2 : 3) + '"/>');
+    // Pulsing ring around priority target or newly unlocked building in active phase
+    if ((isTarget || (isNewInPhase && teamMatch && !overview)) && unlocked){
+      out.push('<circle class="pulse" cx="' + nd.x + '" cy="' + nd.y + '" r="' + (r + 8) + '" fill="none" stroke="' + (isTarget ? SL_TEAMS[teamFilter].color : tm.color) + '" stroke-width="' + ((isTarget ? 6.5 : 4) * k).toFixed(1) + '" pointer-events="none"/>');
+    } else if (isNewInPhase && overview && phase > 1){
+      out.push('<circle class="pulse" cx="' + nd.x + '" cy="' + nd.y + '" r="' + (r + 5) + '" fill="none" stroke="' + tm.color + '" stroke-width="' + (4 * k).toFixed(1) + '" opacity=".85" pointer-events="none"/>');
     }
 
-    if (nd.kind === 'uc'){
-      out.push('<circle cx="' + nd.x + '" cy="' + nd.y + '" r="' + r + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + sw + '" stroke-dasharray="5 3"/>');
-    } else if (nd.kind === 'buff'){
-      out.push('<polygon points="' + nd.x + ',' + (nd.y - r) + ' ' + (nd.x + r) + ',' + nd.y + ' ' + nd.x + ',' + (nd.y + r) + ' ' + (nd.x - r) + ',' + nd.y + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + sw + '"/>');
-    } else if (nd.kind === 'shrine'){
-      out.push('<polygon points="' + nd.x + ',' + (nd.y - r) + ' ' + (nd.x + r * 0.9) + ',' + (nd.y - r * 0.45) + ' ' + (nd.x + r * 0.9) + ',' + (nd.y + r * 0.45) + ' ' + nd.x + ',' + (nd.y + r) + ' ' + (nd.x - r * 0.9) + ',' + (nd.y + r * 0.45) + ' ' + (nd.x - r * 0.9) + ',' + (nd.y - r * 0.45) + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + sw + '"/>');
-    } else {
-      out.push('<circle cx="' + nd.x + '" cy="' + nd.y + '" r="' + r + '" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + sw + '"/>');
+    // Small lock timer pill for buildings not yet open in this phase
+    if (!unlocked){
+      const ltxt = nd.phase === 2 ? '15:00' : '40:00';
+      const lw = 52 * k, lh = 22 * k;
+      const ly = nd.y - r * 0.52 - lh / 2;
+      out.push('<g pointer-events="none" opacity="' + (teamMatch ? '.92' : '.5') + '">');
+      out.push('<rect x="' + (nd.x - lw / 2).toFixed(1) + '" y="' + ly.toFixed(1) + '" width="' + lw.toFixed(1) + '" height="' + lh.toFixed(1) + '" rx="' + (lh / 2).toFixed(1) + '" fill="#100b07" fill-opacity=".86" stroke="#c9ae7c" stroke-width="' + (1.4 * k).toFixed(1) + '"/>');
+      out.push('<text x="' + nd.x + '" y="' + (ly + lh * 0.7).toFixed(1) + '" text-anchor="middle" font-size="' + (12 * k).toFixed(1) + '" font-weight="800" fill="#F2E4C2">' + ltxt + '</text>');
+      out.push('</g>');
     }
 
-    // Center value inside node
-    const innerTxt = !unlocked ? (nd.phase === 2 ? '15m' : '40m')
-      : nd.kind === 'uc' ? 'UC'
-      : (nd.pmA >= 1000 ? (nd.pmA / 1000).toFixed(1) + 'k' : String(nd.pmA));
-    out.push('<text x="' + nd.x + '" y="' + (nd.y + 4.5) + '" text-anchor="middle" font-size="' + (nd.kind === 'shrine' ? 14 : 12) + '" font-weight="800" fill="' + (unlocked ? '#111' : mutedInk) + '">' + innerTxt + '</text>');
+    // Selected building highlight ring
+    if (selected){
+      out.push('<circle cx="' + nd.x + '" cy="' + nd.y + '" r="' + (r + 4) + '" fill="none" stroke="#FFFFFF" stroke-width="' + (5 * k).toFixed(1) + '" pointer-events="none"/>');
+    }
 
-    // Label below node
-    const labelY = nd.y + r + 15;
-    out.push('<text x="' + nd.x + '" y="' + labelY + '" text-anchor="middle" font-size="12.5" font-weight="800" fill="' + ink + '">' + escSvg(nd.short) + '</text>');
-    out.push('</g>');
+    // Large transparent clickable hitbox over the real 3D building
+    out.push('<circle class="node" data-sl-node="' + id + '" cx="' + nd.x + '" cy="' + nd.y + '" r="' + (r + 6) + '" fill="transparent"><title>' +
+      escSvg(nd.name + ' · ' + tk + (nd.pmA ? ' · +' + nd.pmA + '/min' : '') + (nd.buff ? ' · ' + nd.buff : '')) + '</title></circle>');
   });
 
-  // TARGET pill badge above priority node in single-team mode
+  // TARGET pill badge above priority building in single-team view
   if (activeTargetId && SL_NODES[activeTargetId]){
     const nd = SL_NODES[activeTargetId];
     const tm = SL_TEAMS[teamFilter];
-    const r = nd.kind === 'shrine' ? 36 : nd.kind === 'sanctum' ? 28 : nd.kind === 'uc' ? 22 : 24;
+    const r = nd.r || 46;
     const lab = 'TARGET ' + nd.short.toUpperCase();
-    const tw = lab.length * 7.6 * k + 22 * k;
-    const th = 24 * k;
-    const topY = nd.y - r - 12 * k - th;
-    const pillY = topY < box[1] + 8 ? (nd.y + r + 24 * k) : topY;
-    const pillX = Math.max(box[0] + 6, Math.min(box[0] + box[2] - tw - 6, nd.x - tw / 2));
-    out.push('<g pointer-events="none"><rect x="' + pillX.toFixed(1) + '" y="' + pillY.toFixed(1) + '" width="' + tw.toFixed(1) + '" height="' + th.toFixed(1) + '" rx="' + (th / 2).toFixed(1) + '" fill="' + tm.color + '" stroke="#120C07" stroke-width="' + (2 * k).toFixed(1) + '"/>');
-    out.push('<text x="' + (pillX + tw / 2).toFixed(1) + '" y="' + (pillY + th * 0.7).toFixed(1) + '" text-anchor="middle" font-size="' + (12.5 * k).toFixed(1) + '" font-weight="800" fill="#111">' + escSvg(lab) + '</text></g>');
+    const tw = (lab.length * 8.4 + 26) * k;
+    const th = 28 * k;
+    const topY = nd.y - r - 14 * k - th;
+    const pillY = topY < box[1] + 44 * k ? (nd.y + r + 16 * k) : topY;
+    const pillX = Math.max(box[0] + 10 * k, Math.min(box[0] + box[2] - tw - 10 * k, nd.x - tw / 2));
+    out.push('<g pointer-events="none">');
+    out.push('<rect x="' + pillX.toFixed(1) + '" y="' + pillY.toFixed(1) + '" width="' + tw.toFixed(1) + '" height="' + th.toFixed(1) + '" rx="' + (th / 2).toFixed(1) + '" fill="' + tm.color + '" stroke="#100b07" stroke-width="' + (2.5 * k).toFixed(1) + '"/>');
+    out.push('<text x="' + (pillX + tw / 2).toFixed(1) + '" y="' + (pillY + th * 0.69).toFixed(1) + '" text-anchor="middle" font-size="' + (14 * k).toFixed(1) + '" font-weight="800" fill="#111">' + escSvg(lab) + '</text>');
+    out.push('</g>');
+  }
+
+  // Zero-overlap Captains HUD pill pinned cleanly to top-left of current viewport
+  if (!overview && SL_TEAMS[teamFilter]){
+    const tmGrp = plan && plan.teams && plan.teams[teamFilter];
+    if (tmGrp && tmGrp.mains && tmGrp.mains.length){
+      const t = SL_TEAMS[teamFilter];
+      const raw = '★ ' + tmGrp.mains.map(m => m.name).join(' · ');
+      const capTxt = raw.length > 44 ? raw.slice(0, 42) + '…' : raw;
+      const cw = Math.min(box[2] - 28 * k, (capTxt.length * 8.2 + 28) * k);
+      const ch = 28 * k;
+      const cx = box[0] + 14 * k;
+      const cy = box[1] + 14 * k;
+      out.push('<g pointer-events="none">');
+      out.push('<rect x="' + cx.toFixed(1) + '" y="' + cy.toFixed(1) + '" width="' + cw.toFixed(1) + '" height="' + ch.toFixed(1) + '" rx="' + (ch / 2).toFixed(1) + '" fill="#100b07" fill-opacity=".88" stroke="' + t.color + '" stroke-width="' + (2 * k).toFixed(1) + '"/>');
+      out.push('<text x="' + (cx + 14 * k).toFixed(1) + '" y="' + (cy + ch * 0.69).toFixed(1) + '" font-size="' + (13.5 * k).toFixed(1) + '" font-weight="700" fill="#F2E4C2">' + escSvg(capTxt) + '</text>');
+      out.push('</g>');
+    }
   }
 
   out.push('</svg>');
@@ -634,152 +633,145 @@ export function selectSlTeam(k){
   const mc = $('slMapCard'); if (mc) mc.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-/* ---------- EXPORT SL PNG (Direct Canvas 2D for Discord) ---------- */
+/* ---------- EXPORT SL PNG (Real sl-map.webp + Canvas 2D for Discord) ---------- */
 export function exportSlPng(ev){
-  const p = slPlan(ev), spawn = slSpawnOf(ev);
-  const W = 1600, M = 40, F = 'system-ui,-apple-system,Segoe UI,Roboto,sans-serif';
-  const mw = W - 2 * M, mh = Math.round(mw * (SL_MAP_H / SL_MAP_W));
-  const rows = slRosterRows(p, spawn);
-  const cols = rows.length >= 4 ? 2 : rows.length || 1;
-  const cw = (W - 2 * M - (cols - 1) * 20) / cols;
-  const cardH = rows.map(r => 60 + Math.max(1, r.players.length) * 30 + 16);
-  const rowH = [];
-  for (let i = 0; i < rows.length; i += cols) rowH.push(Math.max.apply(null, cardH.slice(i, i + cols)));
-  const rosterH = rowH.reduce((a, b) => a + b + 20, 0);
-  const H = 130 + mh + 40 + 50 + rosterH + 40 + 150 + 40 + 185 + 54;
+  const p = slPlan(ev), spawn = slSpawnOf(ev), side = spawn === 'Red' ? 'Red' : 'Blue';
+  toast('Making Swordland PNG…');
+  const drawPng = img => {
+    const W = 1600, M = 40, F = 'system-ui,-apple-system,Segoe UI,Roboto,sans-serif';
+    const mw = W - 2 * M, mh = Math.round(mw * (SL_MAP_H / SL_MAP_W));
+    const rows = slRosterRows(p, side);
+    const cols = rows.length >= 4 ? 2 : rows.length || 1;
+    const cw = (W - 2 * M - (cols - 1) * 20) / cols;
+    const cardH = rows.map(r => 60 + Math.max(1, r.players.length) * 30 + 16);
+    const rowH = [];
+    for (let i = 0; i < rows.length; i += cols) rowH.push(Math.max.apply(null, cardH.slice(i, i + cols)));
+    const rosterH = rowH.reduce((a, b) => a + b + 20, 0);
+    const H = 130 + mh + 40 + 50 + rosterH + 40 + 150 + 40 + 185 + 54;
 
-  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-  const c = cv.getContext('2d');
-  c.fillStyle = '#120e0a'; c.fillRect(0, 0, W, H);
+    const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const c = cv.getContext('2d');
+    c.fillStyle = '#120e0a'; c.fillRect(0, 0, W, H);
 
-  // Header
-  c.fillStyle = '#f2c766'; c.font = '800 42px ' + F; c.fillText('HAZ · Swordland Showdown', M, 66);
-  c.fillStyle = '#e8dcc4'; c.font = '600 23px ' + F;
-  c.fillText(evLabel(ev) + '  ·  ' + spawn + ' Spawn (' + (spawn === 'Blue' ? 'Left' : 'Right') + ')  ·  ' + p.fighting + '/30 fighting', M, 106);
+    // Header
+    c.fillStyle = '#f2c766'; c.font = '800 42px ' + F; c.fillText('HAZ · Swordland Showdown', M, 66);
+    c.fillStyle = '#e8dcc4'; c.font = '600 23px ' + F;
+    c.fillText(evLabel(ev) + '  ·  ' + side + ' Spawn (' + (side === 'Blue' ? 'Left' : 'Right') + ')  ·  ' + p.fighting + '/30 fighting', M, 106);
 
-  // Arena map container
-  const my = 128, sc = mw / SL_MAP_W;
-  const P = (x, y) => [M + x * sc, my + y * sc];
-  c.save();
-  rrect(c, M, my, mw, mh, 18);
-  c.fillStyle = '#1e160f'; c.fill();
-  c.strokeStyle = '#6e5338'; c.lineWidth = 3; c.stroke();
-  c.clip();
+    // Real battlefield map container
+    const my = 128, sc = mw / SL_MAP_W;
+    c.save();
+    rrect(c, M, my, mw, mh, 18);
+    c.fillStyle = '#1e160f'; c.fill();
+    c.clip();
+    if (img) c.drawImage(img, M, my, mw, mh);
+    c.fillStyle = 'rgba(14,10,6,.16)'; c.fillRect(M, my, mw, mh);
 
-  // Diamond-hex arena
-  const arenaPts = [[60,340],[245,62],[755,62],[940,340],[755,618],[245,618]];
-  c.beginPath();
-  arenaPts.forEach((pt, idx) => { const q = P(pt[0], pt[1]); if (idx) c.lineTo(q[0], q[1]); else c.moveTo(q[0], q[1]); });
-  c.closePath();
-  c.fillStyle = '#281e14'; c.fill();
-  c.strokeStyle = '#8c6b43'; c.lineWidth = 4; c.stroke();
-
-  // Zone polygons
-  const polys = {
-    CORE: spawn === 'Red' ? [[435,280],[865,280],[865,400],[435,400]] : [[135,280],[565,280],[565,400],[135,400]],
-    RAID: spawn === 'Red' ? [[135,285],[375,285],[375,395],[135,395]] : [[625,285],[865,285],[865,395],[625,395]],
-    NORTH: [[170,248],[310,92],[690,92],[830,248],[670,206],[330,206]],
-    SOUTH: [[170,432],[330,474],[670,474],[830,432],[690,588],[310,588]]
-  };
-  TEAM_ORDER.forEach(k => {
-    const col = SL_TEAMS[k].color;
-    c.beginPath();
-    polys[k].forEach((pt, idx) => { const q = P(pt[0], pt[1]); if (idx) c.lineTo(q[0], q[1]); else c.moveTo(q[0], q[1]); });
-    c.closePath();
-    c.fillStyle = col + '33'; c.fill();
-    c.strokeStyle = col; c.lineWidth = 3; c.stroke();
-  });
-
-  // Spawn boxes
-  [{ side: 'Blue', x: 66, col: '#1F4E86', ours: spawn === 'Blue' }, { side: 'Red', x: 934, col: '#A3322A', ours: spawn === 'Red' }].forEach(sp => {
-    const q = P(sp.x, 340);
-    rrect(c, q[0] - 48 * sc, q[1] - 44 * sc, 96 * sc, 88 * sc, 14 * sc);
-    c.fillStyle = sp.col; c.fill();
-    c.strokeStyle = sp.ours ? '#f2c766' : 'rgba(255,255,255,.4)'; c.lineWidth = sp.ours ? 5 : 2.5; c.stroke();
-    c.fillStyle = '#f6ebd0'; c.textAlign = 'center';
-    c.font = '800 20px ' + F; c.fillText(sp.ours ? 'OUR' : 'ENEMY', q[0], q[1] - 10);
-    c.fillText('SPAWN', q[0], q[1] + 16);
-    c.font = '700 16px ' + F; c.fillText(sp.side, q[0], q[1] + 40);
-  });
-
-  // Buildings & UCs
-  SL_NODE_ORDER.forEach(id => {
-    const nd = SL_NODES[id], tk = slNodeTeam(id, spawn), col = SL_TEAMS[tk].color;
-    const q = P(nd.x, nd.y);
-    const r = (nd.kind === 'shrine' ? 36 : nd.kind === 'sanctum' ? 28 : nd.kind === 'uc' ? 22 : 24) * sc;
-    c.beginPath();
-    c.arc(q[0], q[1], r, 0, Math.PI * 2);
-    c.fillStyle = col; c.fill();
-    c.strokeStyle = '#140e09'; c.lineWidth = 3; c.stroke();
-    c.textAlign = 'center';
-    c.fillStyle = '#111'; c.font = '800 17px ' + F;
-    const val = nd.kind === 'uc' ? 'UC' : (nd.pmA >= 1000 ? (nd.pmA / 1000).toFixed(1) + 'k' : String(nd.pmA));
-    c.fillText(val, q[0], q[1] + 6);
-    c.fillStyle = '#f6ebd0'; c.font = '800 18px ' + F;
-    c.fillText(nd.short, q[0], q[1] + r + 22);
-  });
-  c.restore();
-
-  // Teams section
-  let y = my + mh + 34;
-  c.textAlign = 'left';
-  c.fillStyle = '#b9a486'; c.font = '500 19px ' + F;
-  c.fillText('All 4 teams take 2 buildings at 00:00. Center unlocks at 15:00 (Swordshrine, Reformation, Mercenary). Undercellars ~40:00.', M, y);
-  y += 48;
-  c.fillStyle = '#f2c766'; c.font = '800 30px ' + F; c.fillText('Teams', M, y);
-  c.fillStyle = '#b9a486'; c.font = '500 20px ' + F; c.fillText('★ Captain (Main)   🏃 Runner', M + 115, y);
-  y += 20;
-
-  rows.forEach((r, i) => {
-    const col = r.key === 'SUB' ? '#8e9ab0' : SL_TEAMS[r.key].color;
-    const ci = i % cols, ri = Math.floor(i / cols);
-    const x = M + ci * (cw + 20), yy = y + rowH.slice(0, ri).reduce((a, b) => a + b + 20, 0), h = rowH[ri];
-    c.fillStyle = '#231a12'; rrect(c, x, yy, cw, h, 14); c.fill();
-    c.fillStyle = col; c.fillRect(x, yy + 14, 6, h - 28);
-    c.fillStyle = col; rrect(c, x + 20, yy + 16, 86, 30, 15); c.fill();
-    c.fillStyle = '#111'; c.font = '800 18px ' + F; c.textAlign = 'center'; c.fillText(r.key, x + 63, yy + 37); c.textAlign = 'left';
-    c.fillStyle = '#f1e4ca'; c.font = '700 19px ' + F; c.fillText(r.where, x + 118, yy + 37);
-    if (!r.players.length){ c.fillStyle = '#b9a486'; c.font = '500 19px ' + F; c.fillText('—', x + 22, yy + 82); }
-    r.players.forEach((m, j) => {
-      const ly = yy + 82 + j * 30;
-      c.fillStyle = m.role === 'Main' ? '#f2c766' : '#f1e4ca';
-      c.font = (m.role === 'Main' ? '800 ' : '500 ') + '20px ' + F;
-      let nm = (m.role === 'Main' ? '★ ' : m.role === 'Runner' ? '🏃 ' : '') + m.name;
-      while (c.measureText(nm).width > cw - 150 && nm.length > 4) nm = nm.slice(0, -2) + '…';
-      c.fillText(nm, x + 22, ly);
-      c.fillStyle = '#b9a486'; c.font = '500 17px ' + F; c.textAlign = 'right';
-      c.fillText(m.pow, x + cw - 18, ly); c.textAlign = 'left';
+    // Smooth organic team zones & tags scaled directly over sl-map.webp
+    c.save();
+    c.translate(M, my);
+    c.scale(sc, sc);
+    TEAM_ORDER.forEach(tk => {
+      const t = SL_TEAMS[tk], zk = slTeamZoneKey(tk, side);
+      if (typeof Path2D === 'function' && SL_ZONE_PATHS[zk]){
+        const path = new Path2D(SL_ZONE_PATHS[zk]);
+        c.fillStyle = t.color + '29'; c.fill(path);
+        c.strokeStyle = t.color; c.lineWidth = 5.5; c.lineJoin = 'round'; c.stroke(path);
+      }
+      const tp = SL_ZONE_TAG_POS[zk], cnt = p.teams[tk] ? p.teams[tk].all.length : 0;
+      const lbl = tk + (cnt ? ' (' + cnt + ')' : '');
+      const lw = lbl.length * 10 + 28, lh = 34;
+      rrect(c, tp[0] - lw / 2, tp[1] - lh / 2, lw, lh, lh / 2);
+      c.fillStyle = t.color; c.fill();
+      c.strokeStyle = '#100b07'; c.lineWidth = 2.5; c.stroke();
+      c.fillStyle = '#111'; c.font = '800 17px ' + F; c.textAlign = 'center';
+      c.fillText(lbl, tp[0], tp[1] + 6);
     });
-  });
+    // Spawn pills
+    [
+      { pos: SL_SPAWN_POS.Blue, ours: side === 'Blue', border: '#4BA8FF' },
+      { pos: SL_SPAWN_POS.Red,  ours: side === 'Red',  border: '#F05A4F' }
+    ].forEach(sp => {
+      const lab = sp.ours ? 'OUR SPAWN' : 'ENEMY SPAWN';
+      const pw = sp.ours ? 124 : 140, ph = 30;
+      const px = Math.max(8, Math.min(SL_MAP_W - pw - 8, sp.pos.x - pw / 2));
+      const py = sp.pos.y + 46;
+      rrect(c, px, py, pw, ph, ph / 2);
+      c.fillStyle = 'rgba(16,11,7,.88)'; c.fill();
+      c.strokeStyle = sp.ours ? '#f2c766' : sp.border; c.lineWidth = sp.ours ? 3 : 2; c.stroke();
+      c.fillStyle = sp.ours ? '#f3cf86' : '#e8d9be'; c.font = '800 15px ' + F; c.textAlign = 'center';
+      c.fillText(lab, px + pw / 2, py + 20);
+    });
+    c.restore();
+    c.restore();
+    rrect(c, M, my, mw, mh, 18); c.strokeStyle = '#6e5338'; c.lineWidth = 3; c.stroke();
 
-  // Timeline
-  y += rosterH + 28;
-  c.fillStyle = '#f2c766'; c.font = '800 28px ' + F; c.fillText('Timeline', M, y); y += 18;
-  const tw = (W - 2 * M - (SL_TIMELINE.length - 1) * 10) / SL_TIMELINE.length;
-  SL_TIMELINE.forEach((t, i) => {
-    const x = M + i * (tw + 10), hot = /Phase 2|No 12m/.test(t[1]);
-    c.fillStyle = hot ? '#3a2c15' : '#231a12'; rrect(c, x, y, tw, 130, 12); c.fill();
-    c.fillStyle = '#f2c766'; c.font = '800 21px ' + F; c.fillText(t[0], x + 12, y + 32);
-    c.fillStyle = '#f1e4ca'; c.font = '700 18px ' + F; c.fillText(t[1], x + 12, y + 58);
-    c.fillStyle = '#c8b698'; c.font = '500 15px ' + F;
-    wrapText(c, t[2], x + 12, y + 82, tw - 24, 19);
-  });
+    // Teams section
+    let y = my + mh + 34;
+    c.textAlign = 'left';
+    c.fillStyle = '#b9a486'; c.font = '500 19px ' + F;
+    c.fillText('All 4 teams take 2 buildings at 00:00. Center unlocks at 15:00 (Swordshrine, Reformation, Mercenary). Undercellars ~40:00.', M, y);
+    y += 48;
+    c.fillStyle = '#f2c766'; c.font = '800 30px ' + F; c.fillText('Teams', M, y);
+    c.fillStyle = '#b9a486'; c.font = '500 20px ' + F; c.fillText('★ Captain (Main)   🏃 Runner', M + 115, y);
+    y += 20;
 
-  // Key rules
-  y += 168;
-  c.fillStyle = '#f2c766'; c.font = '800 28px ' + F; c.fillText('Key rules & Joiners', M, y); y += 34;
-  c.font = '500 20px ' + F; c.fillStyle = '#f1e4ca';
-  [
-    'Attack joiners (1st slot): Chenko / Amane / Hilde  ·  Garrison joiners: Howard / Gordon / Saul / Hilde.',
-    'Before entry: infirmary 100% empty, all marches home, 20% buffs + Counter Recon (400 gems), presets 50/20/30.',
-    '12-min trick: Leave Battlefield if hospital is full (12 min free heal) — never use in the last 15–18 min.',
-    'Burn enemy garrisoning cities to force teleports; scoop Arsenal Supplies immediately when any building flips.'
-  ].forEach(t => { y += wrapText(c, '•  ' + t, M, y, W - 2 * M, 27) + 6; });
+    rows.forEach((r, i) => {
+      const col = r.key === 'SUB' ? '#8e9ab0' : SL_TEAMS[r.key].color;
+      const ci = i % cols, ri = Math.floor(i / cols);
+      const x = M + ci * (cw + 20), yy = y + rowH.slice(0, ri).reduce((a, b) => a + b + 20, 0), h = rowH[ri];
+      c.fillStyle = '#231a12'; rrect(c, x, yy, cw, h, 14); c.fill();
+      c.fillStyle = col; c.fillRect(x, yy + 14, 6, h - 28);
+      c.fillStyle = col; rrect(c, x + 20, yy + 16, 86, 30, 15); c.fill();
+      c.fillStyle = '#111'; c.font = '800 18px ' + F; c.textAlign = 'center'; c.fillText(r.key, x + 63, yy + 37); c.textAlign = 'left';
+      c.fillStyle = '#f1e4ca'; c.font = '700 19px ' + F; c.fillText(r.where, x + 118, yy + 37);
+      if (!r.players.length){ c.fillStyle = '#b9a486'; c.font = '500 19px ' + F; c.fillText('—', x + 22, yy + 82); }
+      r.players.forEach((m, j) => {
+        const ly = yy + 82 + j * 30;
+        c.fillStyle = m.role === 'Main' ? '#f2c766' : '#f1e4ca';
+        c.font = (m.role === 'Main' ? '800 ' : '500 ') + '20px ' + F;
+        let nm = (m.role === 'Main' ? '★ ' : m.role === 'Runner' ? '🏃 ' : '') + m.name;
+        while (c.measureText(nm).width > cw - 150 && nm.length > 4) nm = nm.slice(0, -2) + '…';
+        c.fillText(nm, x + 22, ly);
+        c.fillStyle = '#b9a486'; c.font = '500 17px ' + F; c.textAlign = 'right';
+        c.fillText(m.pow, x + cw - 18, ly); c.textAlign = 'left';
+      });
+    });
 
-  c.fillStyle = '#8b775a'; c.font = '500 17px ' + F;
-  c.fillText('nooxic.github.io/Haz/?tab=sl  ·  pick your name to see your team, role & zone', M, H - 20);
+    // Timeline
+    y += rosterH + 28;
+    c.fillStyle = '#f2c766'; c.font = '800 28px ' + F; c.fillText('Timeline', M, y); y += 18;
+    const tw = (W - 2 * M - (SL_TIMELINE.length - 1) * 10) / SL_TIMELINE.length;
+    SL_TIMELINE.forEach((t, i) => {
+      const x = M + i * (tw + 10), hot = /Phase 2|No 12m/.test(t[1]);
+      c.fillStyle = hot ? '#3a2c15' : '#231a12'; rrect(c, x, y, tw, 130, 12); c.fill();
+      c.fillStyle = '#f2c766'; c.font = '800 21px ' + F; c.fillText(t[0], x + 12, y + 32);
+      c.fillStyle = '#f1e4ca'; c.font = '700 18px ' + F; c.fillText(t[1], x + 12, y + 58);
+      c.fillStyle = '#c8b698'; c.font = '500 15px ' + F;
+      wrapText(c, t[2], x + 12, y + 82, tw - 24, 19);
+    });
 
-  saveCanvasPng(cv, 'HAZ_' + ev.toUpperCase() + '_' + spawn + '.png', 'HAZ Swordland Showdown plan', 'Swordland PNG saved ✓');
+    // Key rules
+    y += 168;
+    c.fillStyle = '#f2c766'; c.font = '800 28px ' + F; c.fillText('Key rules & Joiners', M, y); y += 34;
+    c.font = '500 20px ' + F; c.fillStyle = '#f1e4ca';
+    [
+      'Attack joiners (1st slot): Chenko / Amane / Hilde  ·  Garrison joiners: Howard / Gordon / Saul / Hilde.',
+      'Before entry: infirmary 100% empty, all marches home, 20% buffs + Counter Recon (400 gems), presets 50/20/30.',
+      '12-min trick: Leave Battlefield if hospital is full (12 min free heal) — never use in the last 15–18 min.',
+      'Burn enemy garrisoning cities to force teleports; scoop Arsenal Supplies immediately when any building flips.'
+    ].forEach(t => { y += wrapText(c, '•  ' + t, M, y, W - 2 * M, 27) + 6; });
+
+    c.fillStyle = '#8b775a'; c.font = '500 17px ' + F;
+    c.fillText('nooxic.github.io/Haz/?tab=sl  ·  pick your name to see your team, role & zone', M, H - 20);
+
+    saveCanvasPng(cv, 'HAZ_' + ev.toUpperCase() + '_' + side + '.png', 'HAZ Swordland Showdown plan', 'Swordland PNG saved ✓');
+  };
+
+  const img = new Image();
+  img.onload = () => drawPng(img);
+  img.onerror = () => drawPng(null);
+  img.src = SL_MAP_IMG;
 }
 
 /* ---------- MAIN SL PLAN VIEW ---------- */
@@ -839,7 +831,7 @@ export function renderSlPlan(){
   mb.appendChild(el('div', { cls: 'mapinfo', text: state.slSelNode
     ? 'Showing details for ' + SL_NODES[state.slSelNode].name + ' below.'
     : (state.slTeam === 'ALL'
-      ? 'Tap a route or team badge to zoom in. Tap any building or Undercellar for scores, buff & captain.'
+      ? 'Tap a zone or team badge to zoom in. Tap any building or Undercellar for scores, buff & captain.'
       : 'Follow the arrows from the dot to your priority target. Tap any building for details.') }));
   mb.addEventListener('click', e => {
     const nd = e.target.closest && e.target.closest('[data-sl-node]');
@@ -853,11 +845,9 @@ export function renderSlPlan(){
   }
   const key = el('span', { cls: 'mkey' });
   key.innerHTML =
-    '<span><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="currentColor" opacity=".8"/></svg>Building</span>' +
-    '<span><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><polygon points="7,1 13,7 7,13 1,7" fill="currentColor" opacity=".8"/></svg>Buff</span>' +
-    '<span><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3 2"/></svg>Undercellar</span>' +
-    '<span><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="3.2" opacity=".7"/><circle cx="8" cy="8" r="5.5" fill="none" stroke="#E0B243" stroke-width="2"><animate attributeName="r" values="4;6.5;4" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;.45;1" dur="1.6s" repeatCount="indefinite"/></circle></svg>Target</span>' +
-    '<span><svg width="22" height="12" viewBox="0 0 22 12" aria-hidden="true"><defs><marker id="slLgA" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="currentColor"/></marker></defs><line x1="2" y1="6" x2="17" y2="6" stroke="currentColor" stroke-width="2" marker-end="url(#slLgA)"/></svg>Route</span>';
+    '<span><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="3.2" opacity=".7"/><circle cx="8" cy="8" r="5.5" fill="none" stroke="#3AA0E8" stroke-width="2"><animate attributeName="r" values="4;6.5;4" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;.45;1" dur="1.6s" repeatCount="indefinite"/></circle></svg>Priority target</span>' +
+    '<span><svg width="22" height="12" viewBox="0 0 22 12" aria-hidden="true"><defs><marker id="slLgA" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="currentColor"/></marker></defs><line x1="2" y1="6" x2="17" y2="6" stroke="currentColor" stroke-width="2" marker-end="url(#slLgA)"/></svg>March route</span>' +
+    '<span><svg width="16" height="14" viewBox="0 0 16 14" aria-hidden="true"><rect x="1" y="2" width="14" height="10" rx="5" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>Opens later (15:00 / 40:00)</span>';
   lg.appendChild(key);
   if (state.slTeam !== 'ALL'){
     lg.appendChild(el('button', { type: 'button', cls: 'link small', style: 'margin-left:auto', text: state.slWhole ? 'Zoom in' : 'Whole map', onclick(){ state.slWhole = !state.slWhole; renderSlPlan(); } }));
