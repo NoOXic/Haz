@@ -307,12 +307,12 @@ export function bearRemindersText(plan, kind){
     if (noDmg.length) lines.push('', 'No rally hits added yet (' + noDmg.length + '):', noDmg.join(', '));
     if (stale.length) lines.push('', 'Older than ' + BEAR_STALE_DAYS + ' days — please update (' + stale.length + '):', stale.join(', '));
     if (!noDmg.length && !stale.length) lines.push('Everyone playing Bear Hunt has up-to-date rally damage! ✓');
-    lines.push('', 'Add your top rallies here: ' + url);
+    lines.push('', 'Send a screenshot of your best rallies to R4/R5 on Discord. Your place: ' + url);
   } else if (kind === 'session'){
-    lines.push('**[HAZ] Bear Hunt — Pick Your Session (14:00 / 19:00 / Both)**');
+    lines.push('**[HAZ] Bear Hunt — Session Not Set (14:00 / 19:00 / Both)**');
     if (noPref.length) lines.push('', 'Not set yet (' + noPref.length + '):', noPref.join(', '));
     else lines.push('Everyone has already set their Bear Hunt session! ✓');
-    lines.push('', 'Set your time here: ' + url);
+    lines.push('', 'Tell R4/R5 on Discord when you play (14:00, 19:00 or both). Plan: ' + url);
   } else {
     lines.push('**[HAZ] Bear Hunt Reminders**');
     if (noPref.length) lines.push('', 'Pick your session (' + noPref.length + '): ' + noPref.join(', '));

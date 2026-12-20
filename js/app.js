@@ -1,10 +1,12 @@
 import { API_URL, setApiUrl, GROUP_KEYS } from './data.js';
+import { SL_TEAM_KEYS } from './sl-data.js';
 import {
   state, hooks, $, el, norm, store, load, sload, sstore, toast,
-  initTheme, toggleTheme
+  getEventDates, nextCountdown, initTheme, toggleTheme
 } from './state.js';
 import { apiGet, setData, cached, useCache, showOffline, updateSyncedLabel, refresh, saveMe, admin } from './api.js';
 import { renderPlan, renderPrep, renderTaMe, selectGroup, initTaEvents } from './ta.js';
+import { renderSlPlan, renderSlPrep, renderSlMe, renderSlAdmin, selectSlTeam, initSlEvents } from './sl.js';
 import { renderBear, setBearHelpers, initBearEvents } from './bear.js';
 import { renderKvk, renderKvkAdmin, setKvkPicker, initKvkEvents } from './kvk.js';
 import { renderPicker, sealCard, renderFind, renderHome, renderMeChip, updateCountdownNodes, initHomeEvents } from './home.js';
@@ -19,16 +21,22 @@ if (qs.get('api') && (location.hostname === 'localhost' || location.hostname ===
 }
 
 function showTab(){
+  const inBattles = state.tab === 'ta';
+  const isSl = inBattles && state.battleMode === 'sl';
   const vis = {
     home: state.tab === 'home',
-    plan: state.tab === 'ta' && state.taSub === 'plan',
-    prep: state.tab === 'ta' && state.taSub === 'prep',
+    plan: inBattles && !isSl && state.taSub === 'plan',
+    prep: inBattles && !isSl && state.taSub === 'prep',
+    sl: isSl && state.taSub === 'plan',
+    slprep: isSl && state.taSub === 'prep',
     bear: state.tab === 'bear',
     kvk: state.tab === 'kvk',
     admin: state.tab === 'admin'
   };
-  Object.keys(vis).forEach(k => $('tab-' + k).classList.toggle('hide', !vis[k]));
-  $('taSub').classList.toggle('hide', state.tab !== 'ta');
+  Object.keys(vis).forEach(k => { if ($('tab-' + k)) $('tab-' + k).classList.toggle('hide', !vis[k]); });
+  if ($('battleMode')) $('battleMode').classList.toggle('hide', !inBattles);
+  $('taSub').classList.toggle('hide', !inBattles);
+  document.querySelectorAll('#battleMode button').forEach(x => x.classList.toggle('on', x.getAttribute('data-mode') === state.battleMode));
   document.querySelectorAll('#taSub button').forEach(x => x.classList.toggle('on', x.getAttribute('data-sub') === state.taSub));
   document.querySelectorAll('nav.tabs button').forEach(x => x.classList.toggle('on', x.getAttribute('data-tab') === state.tab));
 }
@@ -36,9 +44,23 @@ function showTab(){
 function writeUrl(){
   try {
     const q = new URLSearchParams(location.search);
-    if (state.tab !== 'home') q.set('tab', state.tab === 'ta' && state.taSub === 'prep' ? 'prep' : state.tab); else q.delete('tab');
-    if (state.tab === 'ta' && state.ev && state.ev !== 'ta14') q.set('ev', state.ev); else q.delete('ev');
-    if (state.tab === 'ta' && state.group && state.group !== 'ALL' && state.ev !== 'viking') q.set('g', state.group); else q.delete('g');
+    if (state.tab === 'home') q.delete('tab');
+    else if (state.tab === 'ta'){
+      if (state.battleMode === 'sl') q.set('tab', state.taSub === 'prep' ? 'slprep' : 'sl');
+      else q.set('tab', state.taSub === 'prep' ? 'prep' : 'ta');
+    } else q.set('tab', state.tab);
+
+    if (state.tab === 'ta' && state.battleMode === 'sl'){
+      if (state.slEv && state.slEv !== 'sl14') q.set('ev', state.slEv); else q.delete('ev');
+      if (state.slTeam && state.slTeam !== 'ALL') q.set('sg', state.slTeam); else q.delete('sg');
+      q.delete('g');
+    } else if (state.tab === 'ta'){
+      if (state.ev && state.ev !== 'ta14') q.set('ev', state.ev); else q.delete('ev');
+      if (state.group && state.group !== 'ALL' && state.ev !== 'viking') q.set('g', state.group); else q.delete('g');
+      q.delete('sg');
+    } else {
+      q.delete('ev'); q.delete('g'); q.delete('sg');
+    }
     q.delete('v');
     const s = q.toString();
     history.replaceState(null, '', location.pathname + (s ? '?' + s : '') + location.hash);
@@ -52,16 +74,33 @@ function setTab(t, sub){
   try { window.scrollTo(0, 0); } catch(e){}
 }
 
+function pickDefaultBattleMode(){
+  if (state.battleModeTouched) return;
+  const dates = getEventDates();
+  if (!dates.sl) return;
+  if (!dates.ta){ state.battleMode = 'sl'; return; }
+  const taCd = nextCountdown({ hours: [14, 19], dateStr: dates.ta, stepDays: 14 });
+  const slCd = nextCountdown({ hours: [14, 19], dateStr: dates.sl, stepDays: 14 });
+  if (slCd && (!taCd || slCd.diffMs < taCd.diffMs)) state.battleMode = 'sl';
+  else state.battleMode = 'ta';
+}
+
 function renderAll(){
+  pickDefaultBattleMode();
+  showTab();
   renderPlan();
   renderPrep();
+  renderSlPlan();
+  renderSlPrep();
   renderAdmin();
+  renderSlAdmin();
   renderKvkAdmin();
   renderFind();
   renderBear();
   renderKvk();
   renderHome();
   renderTaMe(sealCard);
+  renderSlMe(sealCard);
   renderMeChip();
 }
 
@@ -74,9 +113,14 @@ hooks.renderBear = renderBear;
 hooks.renderPlan = renderPlan;
 hooks.renderPrep = renderPrep;
 hooks.renderTaMe = () => renderTaMe(sealCard);
+hooks.renderSlPlan = renderSlPlan;
+hooks.renderSlPrep = renderSlPrep;
+hooks.renderSlMe = () => renderSlMe(sealCard);
+hooks.renderSlAdmin = renderSlAdmin;
 hooks.renderAdmin = renderAdmin;
 hooks.renderFind = renderFind;
 hooks.selectGroup = selectGroup;
+hooks.selectSlTeam = selectSlTeam;
 setBearHelpers(sealCard, renderPicker);
 setKvkPicker(renderPicker);
 
@@ -87,6 +131,13 @@ if ($('themeBtn')) $('themeBtn').addEventListener('click', toggleTheme);
 // Navigation & refresh
 document.querySelectorAll('nav.tabs button').forEach(b => {
   b.addEventListener('click', () => { setTab(b.getAttribute('data-tab')); refresh().catch(() => {}); });
+});
+document.querySelectorAll('#battleMode button').forEach(b => {
+  b.addEventListener('click', () => {
+    state.battleMode = b.getAttribute('data-mode');
+    state.battleModeTouched = true;
+    showTab(); writeUrl();
+  });
 });
 document.querySelectorAll('#taSub button').forEach(b => {
   b.addEventListener('click', () => setTab('ta', b.getAttribute('data-sub')));
@@ -99,10 +150,12 @@ $('refreshBtn').addEventListener('click', function(){
 
 initHomeEvents();
 initTaEvents();
+initSlEvents();
 initBearEvents();
 initKvkEvents();
 initAdminEvents();
 renderPrep();
+renderSlPrep();
 
 // Live 1-second countdown ticker (pauses when tab is hidden)
 setInterval(updateCountdownNodes, 1000);
@@ -114,14 +167,18 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && /github\.i
 
 function readUrl(){
   let q; try { q = new URLSearchParams(location.search); } catch(e){ return false; }
-  const ev = q.get('ev'), g = (q.get('g') || '').toUpperCase(), tb = q.get('tab');
-  if (tb === 'plan' || tb === 'prep'){ state.tab = 'ta'; state.taSub = tb; }
-  else if (tb && ['home','ta','bear','kvk','admin'].indexOf(tb) >= 0) state.tab = tb;
-  else if (ev || g) state.tab = 'ta';
+  const ev = q.get('ev'), g = (q.get('g') || '').toUpperCase(), sg = (q.get('sg') || '').toUpperCase(), tb = q.get('tab');
+  if (tb === 'sl' || tb === 'slprep'){ state.tab = 'ta'; state.battleMode = 'sl'; state.battleModeTouched = true; state.taSub = tb === 'slprep' ? 'prep' : 'plan'; }
+  else if (tb === 'plan' || tb === 'prep'){ state.tab = 'ta'; state.battleMode = 'ta'; state.battleModeTouched = true; state.taSub = tb; }
+  else if (tb && ['home','ta','bear','kvk','admin'].indexOf(tb) >= 0){ state.tab = tb; if (tb === 'ta') state.battleModeTouched = true; }
+  else if (ev === 'sl14' || ev === 'sl19' || sg){ state.tab = 'ta'; state.battleMode = 'sl'; state.battleModeTouched = true; }
+  else if (ev || g){ state.tab = 'ta'; state.battleMode = 'ta'; state.battleModeTouched = true; }
   showTab();
   if (ev && ['ta14','ta19','viking'].indexOf(ev) >= 0) state.ev = ev;
+  if (ev && ['sl14','sl19'].indexOf(ev) >= 0) state.slEv = ev;
   if (g && GROUP_KEYS.indexOf(g) >= 0 && g !== 'CMD') state.group = g;
-  return !!(g && g !== 'ALL');
+  if (sg && SL_TEAM_KEYS.indexOf(sg) >= 0) { state.slTeam = sg; state.slTeamTouched = true; }
+  return !!((g && g !== 'ALL') || (sg && sg !== 'ALL'));
 }
 
 let meParamHandled = false;
@@ -153,12 +210,17 @@ if (!API_URL || (API_URL.indexOf('http') !== 0 && API_URL.indexOf('demo://') !==
   // Stale-While-Revalidate: render cached data immediately (<50ms), then refresh silently in background
   const c = cached();
   const toMap = readUrl();
+  const scrollMap = ms => {
+    if (!toMap || state.tab !== 'ta') return;
+    const targetId = state.battleMode === 'sl' ? 'slMapCard' : 'mapCard';
+    setTimeout(() => { const mc = $(targetId); if (mc && mc.scrollIntoView) mc.scrollIntoView({block:'start'}); }, ms);
+  };
   if (c){
     $('loading').classList.add('hide');
     showTab();
     useCache(c, true);
     openMe();
-    if (toMap && state.tab === 'ta') setTimeout(() => { const mc = $('mapCard'); if (mc && mc.scrollIntoView) mc.scrollIntoView({block:'start'}); }, 200);
+    scrollMap(200);
   }
 
   apiGet().then(d => {
@@ -171,7 +233,7 @@ if (!API_URL || (API_URL.indexOf('http') !== 0 && API_URL.indexOf('demo://') !==
       state.admPass = null; sstore('haz_adm', null); hooks.renderAll();
     });
     renderAll(); openMe();
-    if (!c && toMap && state.tab === 'ta') setTimeout(() => { const mc = $('mapCard'); if (mc && mc.scrollIntoView) mc.scrollIntoView({block:'start'}); }, 300);
+    if (!c) scrollMap(300);
   }).catch(e => {
     if (c){
       state.offlineAt = c.at; state.syncingBg = false;

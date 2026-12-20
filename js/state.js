@@ -5,14 +5,24 @@ export const state = {
   reviews: [],
   bear: [],
   kvk: [],
-  settings: { sector: { ta14: 'B', ta19: 'B' } },
+  settings: { sector: { ta14: 'B', ta19: 'B' }, slSpawn: { sl14: 'Blue', sl19: 'Blue' } },
   ev: 'ta14',
   phase: 2,
   group: 'ALL',
   groupTouched: false,
   whole: false,
+  battleMode: 'ta',
+  battleModeTouched: false,
+  slEv: 'sl14',
+  slPhase: 1,
+  slTeam: 'ALL',
+  slTeamTouched: false,
+  slSelNode: null,
+  slWhole: false,
+  slRv: null,
   admPass: null,
   admEv: 'ta14',
+  admSlEv: 'sl14',
   admEdit: null,
   admSec: 'ta',
   selNode: null,
@@ -41,9 +51,14 @@ export const hooks = {
   renderPlan(){},
   renderPrep(){},
   renderTaMe(){},
+  renderSlPlan(){},
+  renderSlPrep(){},
+  renderSlMe(){},
+  renderSlAdmin(){},
   renderAdmin(){},
   renderFind(){},
-  selectGroup(){}
+  selectGroup(){},
+  selectSlTeam(){}
 };
 
 export const $ = id => document.getElementById(id);
@@ -161,7 +176,14 @@ export function seg(options, value, onChange){
 
 export function meLink(name){ return location.origin + location.pathname + '?me=' + encodeURIComponent(name); }
 export function sectorOf(ev){ return (state.settings.sector && state.settings.sector[ev]) || 'B'; }
-export function evLabel(ev){ return ev === 'viking' ? 'Vikings' : EVENTS.filter(e => e.k === ev)[0].label; }
+export function slSpawnOf(ev){ return (state.settings.slSpawn && state.settings.slSpawn[ev]) === 'Red' ? 'Red' : 'Blue'; }
+export function evLabel(ev){
+  if (ev === 'viking') return 'Vikings';
+  if (ev === 'sl14') return 'SL 14:00 · Legion 1';
+  if (ev === 'sl19') return 'SL 19:00 · Legion 2';
+  const hit = EVENTS.filter(e => e.k === ev)[0];
+  return hit ? hit.label : ev;
+}
 
 /* ---------- Canvas helpers ---------- */
 export function rrect(ctx, x, y, w, h, r){
@@ -178,6 +200,19 @@ export function wrapText(ctx, text, x, y, w, lh){
   });
   if (line){ ctx.fillText(line, x, y + n*lh); n++; }
   return n * lh;
+}
+export function saveCanvasPng(cv, fname, shareTitle, okMsg){
+  cv.toBlob(blob => {
+    let file = null; try { file = new File([blob], fname, {type:'image/png'}); } catch(e){}
+    if (file && navigator.canShare && navigator.canShare({files:[file]})){
+      navigator.share({files:[file], title: shareTitle || fname}).catch(() => {});
+    } else {
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fname;
+      document.body.appendChild(a); a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+      toast(okMsg || 'PNG saved ✓');
+    }
+  }, 'image/png');
 }
 
 /* ---------- Local Time & Event Countdown ---------- */
@@ -209,11 +244,19 @@ export function getEventDates(){
   try { loc = JSON.parse(load('haz_dates') || '{}') || {}; } catch(e){}
   return {
     bear: s.bearDate || loc.bear || '',
-    ta: s.taDate || loc.ta || ''
+    ta: s.taDate || loc.ta || '',
+    sl: s.slDate || loc.sl || ''
   };
 }
-export function saveLocalEventDates(bear, ta){
-  store('haz_dates', JSON.stringify({ bear: bear || '', ta: ta || '' }));
+export function saveLocalEventDates(bear, ta, sl){
+  let cur = {};
+  try { cur = JSON.parse(load('haz_dates') || '{}') || {}; } catch(e){}
+  const next = {
+    bear: bear === undefined ? (cur.bear || '') : (bear || ''),
+    ta: ta === undefined ? (cur.ta || '') : (ta || ''),
+    sl: sl === undefined ? (cur.sl || '') : (sl || '')
+  };
+  store('haz_dates', JSON.stringify(next));
 }
 function nextUtcOccurrence(hour, nowMs){
   const d = new Date(nowMs);

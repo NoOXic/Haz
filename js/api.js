@@ -112,6 +112,7 @@ export function setData(d, opts){
   }
   state.settings = d.settings || state.settings;
   if (!state.settings.sector) state.settings.sector = { ta14: 'B', ta19: 'B' };
+  if (!state.settings.slSpawn) state.settings.slSpawn = { sl14: 'Blue', sl19: 'Blue' };
   reconcileMe();
 }
 

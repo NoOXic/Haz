@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HAZ · Server 745</title>
-<meta name="description" content="HAZ (Kingdom 745) alliance orders, Tri-Alliance Clash battle plan, Bear Hunt trap layout, and KvK rally planner.">
+<meta name="description" content="HAZ (Kingdom 745) alliance orders, Tri-Alliance Clash and Swordland Showdown battle plans, Bear Hunt trap layout, and KvK rally planner.">
 <meta property="og:type" content="website">
 <meta property="og:title" content="HAZ · Server 745">
-<meta property="og:description" content="Personal orders, Tri-Alliance Clash routes, Bear Hunt places, and KvK rallies for alliance HAZ (Kingdom 745).">
+<meta property="og:description" content="Personal orders, Tri-Alliance Clash & Swordland Showdown plans, Bear Hunt places, and KvK rallies for alliance HAZ (Kingdom 745).">
 <meta property="og:url" content="https://nooxic.github.io/Haz/">
 <meta name="theme-color" content="#2B1D12">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -39,12 +39,13 @@ try {
 
   <nav class="tabs" aria-label="Sections">
     <button data-tab="home" type="button" class="on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h11l3 3v15H5z M9 9h7 M9 13h7 M9 17h4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>Orders</button>
-    <button data-tab="ta" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 L14 10 M14 10 L17 4 L20 7 L14 10 M20 20 L10 10 M10 10 L7 4 L4 7 L10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>Clash</button>
+    <button data-tab="ta" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20 L14 10 M14 10 L17 4 L20 7 L14 10 M20 20 L10 10 M10 10 L7 4 L4 7 L10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg>Battles</button>
     <button data-tab="bear" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="6.5" cy="6.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17.5" cy="6.5" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>Bear</button>
     <button data-tab="kvk" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21 V9 L7 9 V6 L10 6 V9 L14 9 V6 L17 6 V9 L20 9 V21 Z M10 21 V16 C10 14.5 14 14.5 14 16 V21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>KvK</button>
     <button data-tab="admin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 L20 6 V12 C20 17 16 20 12 21 C8 20 4 17 4 12 V6 Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>R4/R5</button>
   </nav>
   <main>
+  <div id="battleMode" class="seg subnav hide"><button data-mode="ta" type="button" class="on">Clash</button><button data-mode="sl" type="button">Swordland</button></div>
   <div id="taSub" class="seg subnav hide"><button data-sub="plan" type="button" class="on">Battle plan</button><button data-sub="prep" type="button">Prep</button></div>
 
   <div id="loading" class="card empty"><span class="spin"></span> Loading…</div>
@@ -70,6 +71,41 @@ try {
     <div class="chips" id="evChips"></div>
     <div id="taMe"></div>
     <div id="planBody"></div>
+  </section>
+
+  <!-- ============ SWORDLAND SHOWDOWN ============ -->
+  <section id="tab-sl" class="hide">
+    <h1 class="sr-only">Swordland Showdown · Battle plan</h1>
+    <div class="chips" id="slEvChips"></div>
+    <div id="slMe"></div>
+    <div id="slPlanBody"></div>
+  </section>
+
+  <section id="tab-slprep" class="hide">
+    <h1 class="sr-only">Swordland Showdown · Prep</h1>
+    <div class="card">
+      <h2>Before you enter</h2>
+      <p class="muted small" style="margin:0 0 6px">Tick each item 10 minutes before the battle. Saved on this phone only.</p>
+      <div id="slChecklist"></div>
+      <button class="link small" id="slCkReset" type="button" style="margin-top:6px">Reset ticks</button>
+    </div>
+    <div class="card">
+      <h2>Joiner heroes (1st left slot)</h2>
+      <div class="grid2 small" style="margin-top:6px">
+        <div><b style="color:var(--red)">Attack rallies</b><ul class="clean"><li><b>Chenko</b></li><li><b>Amane</b></li><li><b>Hilde</b></li></ul></div>
+        <div><b style="color:var(--blue)">Garrison defence</b><ul class="clean"><li><b>Howard</b></li><li><b>Gordon</b></li><li><b>Saul</b></li><li><b>Hilde</b></li></ul></div>
+      </div>
+      <p class="muted small" style="margin:8px 0 0">Troop presets: <b>50% Infantry / 20% Cavalry / 30% Archers</b>. Turn on 20% combat buffs and <b>Counter Recon</b> (400 gems) so enemies cannot scout your city.</p>
+    </div>
+    <div class="card grp" style="--c:var(--gold)">
+      <h2>Key Swordland tactics</h2>
+      <ul class="clean small">
+        <li><b>12-Minute Trick:</b> if your hospital is full, tap <b>Leave Battlefield</b>, wait 12 minutes (all troops heal for free with zero speedups), then re-enter. <b>Do not use in the last 15–18 minutes</b> of the battle.</li>
+        <li><b>City Burning:</b> attack the cities of enemy garrison captains — a forced teleport automatically pulls their troops out of the building.</li>
+        <li><b>Encampment Dance:</b> when an enemy whale marches on your city, move your troops into an empty encampment right next to you so they hit an empty city.</li>
+        <li><b>Arsenal Supplies:</b> whenever a held building changes hands, 50% of its stored points scatter as boxes around it — send free marches immediately to scoop them.</li>
+      </ul>
+    </div>
   </section>
 
   <!-- ============ BEAR ============ -->
@@ -180,7 +216,7 @@ try {
     <h1 class="sr-only">R4/R5</h1>
     <div id="loginCard" class="card">
       <h2>R4/R5 login</h2>
-      <p class="muted small" style="margin:0 0 10px">Manage players, the TA plan and the Bear Hunt layout.</p>
+      <p class="muted small" style="margin:0 0 10px">Manage players, the Clash &amp; Swordland plans, Bear Hunt, and KvK.</p>
       <input id="admPass" type="password" aria-label="R4/R5 password" placeholder="R4/R5 password" autocomplete="off">
       <button class="btn" id="loginBtn" type="button">Log in</button>
       <details style="margin-top:14px">
@@ -195,7 +231,7 @@ try {
 
     <div id="admPanel" class="hide">
       <div id="admToday"></div>
-      <div class="seg subnav" id="admSecs"><button data-sec="ta" type="button" class="on">TA</button><button data-sec="bear" type="button">Bear</button><button data-sec="kvk" type="button">KvK</button><button data-sec="roster" type="button">Players</button><button data-sec="week" type="button">New week</button></div>
+      <div class="seg subnav" id="admSecs"><button data-sec="ta" type="button" class="on">TA</button><button data-sec="sl" type="button">SL</button><button data-sec="bear" type="button">Bear</button><button data-sec="kvk" type="button">KvK</button><button data-sec="roster" type="button">Players</button><button data-sec="week" type="button">New week</button></div>
       <div id="admSec-ta">
       <div class="chips" id="admChips"></div>
       <div id="admSector"></div>
@@ -214,6 +250,7 @@ try {
       </details>
       </div>
 
+      <div id="admSec-sl" class="hide"><div id="slAdmin"></div></div>
       <div id="admSec-bear" class="hide"><div id="bearAdmin"></div></div>
       <div id="admSec-kvk" class="hide"><div id="kvkAdmin"></div></div>
 
@@ -258,8 +295,10 @@ try {
       <div id="admSec-week" class="hide">
       <div class="card">
         <h2>New week</h2>
-        <p class="muted small" style="margin:0">Clears all sign-ups and Commanders. Players stay.</p>
-        <button class="btn danger" id="weekBtn" type="button">Start new week</button>
+        <p class="muted small" style="margin:0 0 8px">Clear sign-ups and pins for Clash, Swordland, or both at once. Players and roster data stay.</p>
+        <button class="btn ghost" id="clearTaBtn" type="button">Clear Clash only</button>
+        <button class="btn ghost" id="clearSlBtn" type="button">Clear Swordland only</button>
+        <button class="btn danger" id="weekBtn" type="button">Start new week (clear all)</button>
       </div>
       </div>
       <button class="btn ghost" id="logoutBtn" type="button">Log out</button>

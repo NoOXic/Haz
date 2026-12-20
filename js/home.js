@@ -7,6 +7,7 @@ import {
 } from './state.js';
 import { byName, saveMe, isAdm } from './api.js';
 import { taPlan, roleOf, resolveText } from './ta.js';
+import { slPlan, slHomeNodes } from './sl.js';
 import { bearPlan, bearStats, bearRank, slotById } from './bear.js';
 import { kvkHomeNode } from './kvk.js';
 
@@ -29,7 +30,7 @@ export function sealCard(seal, sealCls, title, lead, leadCls, lines, linkText, g
   lines.forEach(t => { if (t) body.appendChild(el('p',{text:t})); });
   if (linkText) body.appendChild(el('button',{type:'button',cls:'link',style:'padding:6px 0 0;font-size:15px',text:linkText,onclick:go}));
   return el('article',{cls:'card ocard'},[
-    el('div',{cls:'seal ' + sealCls},[ el('small',{text:seal[0]}), el('b',{text:seal[1]}) ]),
+    el('div',{cls:'seal ' + sealCls},[ el('small',{text:seal[0]}), el('b',{cls: String(seal[1]).length >= 4 ? 'long' : null, text:seal[1]}) ]),
     body
   ]);
 }
@@ -67,13 +68,16 @@ function buildCountdownBar(label, opts){
     'data-cd-step': String(opts.stepDays || 0),
     text: cd.live ? 'LIVE NOW' : 'in ' + fmtCountdown(cd.diffMs)
   });
-  return el('div',{cls:'cdbar'},[
-    el('div',{cls:'cdlbl'},[
-      el('b',{text: label}),
-      el('span',{cls:'small muted',text: slotStr})
-    ]),
-    valEl
-  ]);
+  return {
+    diffMs: cd.live ? -1 : cd.diffMs,
+    node: el('div',{cls:'cdbar'},[
+      el('div',{cls:'cdlbl'},[
+        el('b',{text: label}),
+        el('span',{cls:'small muted',text: slotStr})
+      ]),
+      valEl
+    ])
+  };
 }
 
 export function updateCountdownNodes(){
@@ -101,11 +105,13 @@ export function renderMyRoles(name){
   head.appendChild(bearHomeNode(m));
   const kn = kvkHomeNode(m, sealCard); if (kn) head.appendChild(kn);
   let any = false;
+  const slCards = slHomeNodes(m, sealCard);
+  if (slCards.length){ any = true; slCards.forEach(card => head.appendChild(card)); }
   EVENTS.forEach(ev => {
     if (m.s[ev.k] !== 'Yes') return; any = true;
     const r = roleOf(ev.k, m.name), home = sectorOf(ev.k);
     const leg = (ev.k === 'ta14' ? 'Legion 1 · ' + fmtSlot(14) : 'Legion 2 · ' + fmtSlot(19));
-    const go = () => { state.ev = ev.k; hooks.setTab('ta','plan'); if (r && r.key) hooks.selectGroup(r.key); };
+    const go = () => { state.battleMode = 'ta'; state.battleModeTouched = true; state.ev = ev.k; hooks.setTab('ta','plan'); if (r && r.key) hooks.selectGroup(r.key); };
     if (!r){ head.appendChild(sealCard(['TA','–'], 'blank', 'Tri-Alliance Clash', leg, 'red', ['Signed up. Your role appears when the plan is ready.'], 'Open the plan', go)); return; }
     if (!r.key){ head.appendChild(sealCard(['TA', r.role === 'Substitute' ? 'SUB' : 'RES'], 'blank', 'Tri-Alliance Clash', leg + ', ' + r.role, 'red',
       [ r.role === 'Substitute' ? 'Be online at the start. If a place is empty you play.' : 'No place this time. Watch chat in case someone drops out.' ], 'Open the plan', go)); return; }
@@ -134,7 +140,7 @@ export function renderMyRoles(name){
         text: st.stale ? 'Your Bear Hunt rally hits are over a month old — send an updated screenshot to R4/R5 on Discord.' : 'No Bear Hunt rally hits recorded yet — send a battle report screenshot to R4/R5 on Discord.'}));
     }
   }
-  if (!any){ n++; todo.appendChild(el('p',{cls:'small muted',style:'margin:4px 0',text:'You are not in Tri-Alliance Clash this week. Ask R4/R5 if you want to play.'})); }
+  if (!any){ n++; todo.appendChild(el('p',{cls:'small muted',style:'margin:4px 0',text:'You are not in Clash or Swordland this week. Ask R4/R5 if you want to play.'})); }
   if (n) head.appendChild(todo);
   box.appendChild(el('div',{cls:'who',style:'margin-top:4px'},[
     el('span',{cls:'small muted',text:'Not you? Tap your name at the top.'}),
@@ -151,8 +157,11 @@ export function renderFind(){
   if (!q && hasMe){ clear($('findList')); renderMyRoles(mObj.name); return; }
   if (!hasMe){ clear($('ordersHead')); clear($('myRoles')); }
   renderPicker($('findList'), q, m => {
-    // another player picked: let the Clash map jump to the new player's line
-    if (m.name !== load('haz_find')){ state.group = 'ALL'; state.groupTouched = false; state.selNode = null; }
+    // another player picked: let the Clash and SL maps jump to the new player's group/team
+    if (m.name !== load('haz_find')){
+      state.group = 'ALL'; state.groupTouched = false; state.selNode = null;
+      state.slTeam = 'ALL'; state.slTeamTouched = false; state.slSelNode = null;
+    }
     saveMe(m); state.pickMe = false; $('findMe').value = ''; clear($('findList'));
     if ($('bfName')) $('bfName').value = m.name;
     if ($('bfTg')) $('bfTg').value = '';
@@ -165,39 +174,53 @@ export function renderFind(){
 
 export function renderHome(){
   const box = $('homeEvents'); if (!box) return; clear(box);
-  const p14 = taPlan('ta14'), p19 = taPlan('ta19'), bp = bearPlan();
+  const p14 = taPlan('ta14'), p19 = taPlan('ta19'), s14 = slPlan('sl14'), s19 = slPlan('sl19'), bp = bearPlan();
   const me = byName(load('haz_find') || '');
   const dates = getEventDates();
   const c = el('div',{cls:'card'},[ el('h2',{text:'This week in HAZ'}) ]);
 
-  // Personal or alliance next slot countdown
+  // Personal or alliance next slot countdowns (sorted soonest first)
   const myBearSes = me ? bp.session[me.name] : null;
   const bearHours = myBearSes === '14' ? [14] : myBearSes === '19' ? [19] : [14, 19];
   const myTaHours = [];
   if (me && me.s.ta14 === 'Yes') myTaHours.push(14);
   if (me && me.s.ta19 === 'Yes') myTaHours.push(19);
+  const mySlHours = [];
+  if (me && me.s.sl14 === 'Yes') mySlHours.push(14);
+  if (me && me.s.sl19 === 'Yes') mySlHours.push(19);
 
+  const bars = [];
   if (dates.bear){
     const bBar = buildCountdownBar(myBearSes ? 'Your next Bear Hunt' : 'Next Bear Hunt', { hours: bearHours, dateStr: dates.bear, stepDays: 2 });
-    if (bBar) c.appendChild(bBar);
+    if (bBar) bars.push(bBar);
   }
   if (dates.ta){
     const tBar = buildCountdownBar(myTaHours.length ? 'Your next Tri-Alliance Clash' : 'Next Tri-Alliance Clash', { hours: myTaHours.length ? myTaHours : [14, 19], dateStr: dates.ta, stepDays: 14 });
-    if (tBar) c.appendChild(tBar);
+    if (tBar) bars.push(tBar);
   }
-  if (!dates.bear && !dates.ta){
-    const prefHours = myBearSes === '14' ? [14] : myBearSes === '19' ? [19] : (myTaHours.length ? myTaHours : [14, 19]);
-    const nextSlot = buildCountdownBar(me && (myBearSes || myTaHours.length) ? 'Your next daily event slot' : 'Next event slot', { hours: prefHours });
-    if (nextSlot) c.appendChild(nextSlot);
+  if (dates.sl){
+    const sBar = buildCountdownBar(mySlHours.length ? 'Your next Swordland Showdown' : 'Next Swordland Showdown', { hours: mySlHours.length ? mySlHours : [14, 19], dateStr: dates.sl, stepDays: 14 });
+    if (sBar) bars.push(sBar);
+  }
+  bars.sort((a, b) => a.diffMs - b.diffMs);
+  bars.forEach(b => c.appendChild(b.node));
+
+  if (!bars.length){
+    const prefHours = myBearSes === '14' ? [14] : myBearSes === '19' ? [19] : (mySlHours.length ? mySlHours : myTaHours.length ? myTaHours : [14, 19]);
+    const nextSlot = buildCountdownBar(me && (myBearSes || myTaHours.length || mySlHours.length) ? 'Your next daily event slot' : 'Next event slot', { hours: prefHours });
+    if (nextSlot) c.appendChild(nextSlot.node);
   }
 
   const row = (title, sub, btn, go) => el('div',{cls:'hevt'},[
     el('div',null,[ el('b',{style:'font-size:16px',text:title}), el('div',{cls:'small muted',text:sub}) ]),
     el('button',{type:'button',cls:'btn ghost',style:'width:auto;min-height:44px;margin:0;padding:8px 14px',text:btn,onclick:go})
   ]);
+  c.appendChild(row('Swordland Showdown',
+    'Legion 1 (' + fmtSlot(14, true) + '): ' + s14.fighting + '/30 · Legion 2 (' + fmtSlot(19, true) + '): ' + s19.fighting + '/30.',
+    'Open', () => { state.battleMode = 'sl'; state.battleModeTouched = true; hooks.setTab('ta','plan'); }));
   c.appendChild(row('Tri-Alliance Clash',
     'Legion 1 (' + fmtSlot(14, true) + '): ' + p14.fighting + '/30 · Legion 2 (' + fmtSlot(19, true) + '): ' + p19.fighting + '/30.',
-    'Open', () => hooks.setTab('ta','plan')));
+    'Open', () => { state.battleMode = 'ta'; state.battleModeTouched = true; hooks.setTab('ta','plan'); }));
   c.appendChild(row('Bear Hunt',
     fmtSlot(14, true) + ': ' + bp.cnt['14'] + ' players · ' + fmtSlot(19, true) + ': ' + bp.cnt['19'] + ' players.',
     'Open', () => hooks.setTab('bear')));
@@ -210,26 +233,26 @@ export function renderHome(){
   }
 
   // Optional local date settings for exact multi-day countdowns (only for dates not set on the server)
-  const needBear = !state.settings.bearDate, needTa = !state.settings.taDate;
-  if (needBear || needTa){
-    const title = needBear && needTa ? 'Set exact Bear / Clash dates for countdown'
-      : needBear ? 'Set Bear Hunt date for countdown' : 'Set Tri-Alliance Clash date for countdown';
+  const needBear = !state.settings.bearDate, needTa = !state.settings.taDate, needSl = !state.settings.slDate;
+  if (needBear || needTa || needSl){
     const det = el('details',{style:'margin-top:8px'},[
-      el('summary',{cls:'small muted',style:'cursor:pointer;font-weight:700',text:title})
+      el('summary',{cls:'small muted',style:'cursor:pointer;font-weight:700',text:'Set local event dates for countdown'})
     ]);
     const bInp = needBear ? el('input',{type:'date',id:'evDateBear',value:dates.bear}) : null;
     const tInp = needTa ? el('input',{type:'date',id:'evDateTa',value:dates.ta}) : null;
+    const sInp = needSl ? el('input',{type:'date',id:'evDateSl',value:dates.sl}) : null;
     const fields = [];
-    if (bInp) fields.push(el('div',null,[ el('label',{cls:'f','for':'evDateBear',style:'margin-top:0',text:'Next Bear Hunt (repeats every 2d)'}), bInp ]));
-    if (tInp) fields.push(el('div',null,[ el('label',{cls:'f','for':'evDateTa',style:'margin-top:0',text:'Next Tri-Alliance Clash (every 14d)'}), tInp ]));
+    if (bInp) fields.push(el('div',null,[ el('label',{cls:'f','for':'evDateBear',style:'margin-top:0',text:'Bear Hunt (every 2d)'}), bInp ]));
+    if (tInp) fields.push(el('div',null,[ el('label',{cls:'f','for':'evDateTa',style:'margin-top:0',text:'Clash (every 14d)'}), tInp ]));
+    if (sInp) fields.push(el('div',null,[ el('label',{cls:'f','for':'evDateSl',style:'margin-top:0',text:'Swordland (every 14d)'}), sInp ]));
     det.appendChild(el('div',{cls: fields.length > 1 ? 'grid2' : '', style:'margin-top:6px'}, fields));
-    const hasLoc = (needBear && !!dates.bear) || (needTa && !!dates.ta);
+    const hasLoc = (needBear && !!dates.bear) || (needTa && !!dates.ta) || (needSl && !!dates.sl);
     det.appendChild(el('div',{cls:'btns'},[
       el('button',{type:'button',cls:'btn ghost',style:'min-height:40px;padding:8px',text:'Save dates',onclick(){
-        saveLocalEventDates(bInp ? bInp.value : '', tInp ? tInp.value : '');
+        saveLocalEventDates(bInp ? bInp.value : undefined, tInp ? tInp.value : undefined, sInp ? sInp.value : undefined);
         renderHome();
       }}),
-      hasLoc ? el('button',{type:'button',cls:'btn ghost',style:'min-height:40px;padding:8px',text:'Clear',onclick(){ saveLocalEventDates('', ''); renderHome(); }}) : null
+      hasLoc ? el('button',{type:'button',cls:'btn ghost',style:'min-height:40px;padding:8px',text:'Clear',onclick(){ saveLocalEventDates('', '', ''); renderHome(); }}) : null
     ]));
     c.appendChild(det);
   }

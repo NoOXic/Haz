@@ -6,7 +6,7 @@ import {
 } from './data.js';
 import {
   state, hooks, $, el, clear, fmtPow, load, store, toast, copyText, seg,
-  meLink, sectorOf, evLabel, rrect, wrapText, hasLocalOffset, utcToLocal
+  meLink, sectorOf, evLabel, rrect, wrapText, saveCanvasPng, hasLocalOffset, utcToLocal
 } from './state.js';
 import { mtTxt, byName, admin, run } from './api.js';
 
@@ -585,18 +585,8 @@ function drawPng(img, p, ev, home, U, L){
     '40:00: L1 keeps ' + U + '31, L2 keeps ' + L + '30. Everyone else into the Temple, 11+ marches.',
     'Low on energy? Type "energy" in alliance chat.'].forEach(t => { y += wrapText(c, '•  ' + t, M, y, W-2*M, 28) + 6; });
   c.fillStyle = '#5d6a82'; c.font = '500 17px '+F; c.fillText('nooxic.github.io/Haz  ·  type your name there for your own route', M, H - 24);
-  cv.toBlob(blob => {
-    const fname = 'HAZ_' + (ev === 'ta14' ? 'TA1400' : 'TA1900') + '_sector' + home + '.png';
-    let file = null; try { file = new File([blob], fname, {type:'image/png'}); } catch(e){}
-    if (file && navigator.canShare && navigator.canShare({files:[file]})){
-      navigator.share({files:[file], title:'HAZ TA plan'}).catch(() => {});
-    } else {
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fname;
-      document.body.appendChild(a); a.click();
-      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
-      toast('PNG saved');
-    }
-  }, 'image/png');
+  const fname = 'HAZ_' + (ev === 'ta14' ? 'TA1400' : 'TA1900') + '_sector' + home + '.png';
+  saveCanvasPng(cv, fname, 'HAZ TA plan', 'PNG saved');
 }
 
 /* ---------- PREP ---------- */
@@ -700,7 +690,7 @@ export function renderReview(){
 
 export function renderReviewStats(){
   const box = $('reviewStats'); if (!box) return; clear(box);
-  const rs = state.reviews || [];
+  const rs = (state.reviews || []).filter(r => /^ta/.test(r.ev));
   if (!rs.length){ box.appendChild(el('div',{cls:'small muted',style:'margin-top:10px',text:'No reviews yet.'})); return; }
   box.appendChild(el('h3',{style:'margin:14px 0 4px',text:'Lanes over the last ' + rs.length + ' battle' + (rs.length>1?'s':'')}));
   RV_LANES.forEach(k => {
