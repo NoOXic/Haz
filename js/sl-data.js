@@ -269,12 +269,12 @@ export const SL_TEAMS = {
     },
     routes: {
       Blue: {
-        1: ['SPAWN_B', 'ABBEY_NE', 'ABBEY_E', 'SANCTUM_R'],
+        1: ['SPAWN_B', 'ABBEY_E', 'SANCTUM_R'],
         2: ['ABBEY_E', 'SANCTUM_R'],
         3: ['UC_NE', 'ABBEY_E', 'SANCTUM_R', 'UC_SE']
       },
       Red: {
-        1: ['SPAWN_R', 'ABBEY_SW', 'ABBEY_W', 'SANCTUM_L'],
+        1: ['SPAWN_R', 'ABBEY_W', 'SANCTUM_L'],
         2: ['ABBEY_W', 'SANCTUM_L'],
         3: ['UC_SW', 'ABBEY_W', 'SANCTUM_L', 'UC_NW']
       }
