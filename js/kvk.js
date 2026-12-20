@@ -123,13 +123,13 @@ export function kvkRemindersText(){
     .filter(m => !Object.keys(kvkStats(m).joiners).length)
     .sort((a,b) => (b.power - a.power) || a.name.localeCompare(b.name))
     .map(m => m.name);
-  const lines = ['**[HAZ] KvK — Add Your Joiner Heroes**'];
+  const lines = ['**[HAZ] KvK — Joiner Heroes Missing**'];
   if (missing.length){
     lines.push('', 'Not filled in yet (' + missing.length + ' of ' + state.members.length + '):', missing.join(', '));
   } else {
-    lines.push('Everyone in HAZ has added their KvK heroes! ✓');
+    lines.push('KvK heroes are recorded for everyone in HAZ! ✓');
   }
-  lines.push('', 'Open "My heroes" here: ' + url);
+  lines.push('', 'Send a screenshot of your heroes to R4/R5 on Discord. Rallies: ' + url);
   return lines.join('\n');
 }
 

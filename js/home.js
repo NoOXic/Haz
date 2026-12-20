@@ -30,7 +30,7 @@ export function sealCard(seal, sealCls, title, lead, leadCls, lines, linkText, g
   lines.forEach(t => { if (t) body.appendChild(el('p',{text:t})); });
   if (linkText) body.appendChild(el('button',{type:'button',cls:'link',style:'padding:6px 0 0;font-size:15px',text:linkText,onclick:go}));
   return el('article',{cls:'card ocard'},[
-    el('div',{cls:'seal ' + sealCls},[ el('small',{text:seal[0]}), el('b',{text:seal[1]}) ]),
+    el('div',{cls:'seal ' + sealCls},[ el('small',{text:seal[0]}), el('b',{cls: String(seal[1]).length >= 4 ? 'long' : null, text:seal[1]}) ]),
     body
   ]);
 }

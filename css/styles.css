@@ -167,6 +167,7 @@ select.pin{width:auto;flex:none;margin-left:6px;padding:4px 6px;font-size:12px;b
 .seal{flex:none;width:78px;height:78px;border-radius:50%;border:3px solid var(--gold2);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#F6EBD0;background:#1F4E86;text-align:center}
 .seal small{font-size:11px;font-weight:800;letter-spacing:.04em}
 .seal b{font-family:var(--serif);font-weight:800;font-size:32px;line-height:.95}
+.seal b.long{font-size:18px;letter-spacing:0;line-height:1.1}
 .seal.red{background:#A3322A} .seal.wood{background:#3A2818} .seal.plum{background:#6E4F8C} .seal.blank{background:var(--seal-blank)}
 .khero{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:12px 0}
 .khero .kgen{grid-column:1/-1;font-family:var(--serif);font-weight:800;font-size:15px;color:var(--muted);margin:6px 0 -2px}
