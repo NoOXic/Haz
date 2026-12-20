@@ -1,7 +1,7 @@
 import {
   SL_EVENTS, SL_MAX, SL_MIN, SL_SUBS, SL_PIN_CODES, SL_PIN_LABEL,
   SL_TEAM_KEYS, SL_PHASE_LABEL, SL_PHASE_NAME, SL_MAP_W, SL_MAP_H,
-  SL_NODES, SL_NODE_ORDER, SL_TEAMS, SL_TIMELINE, SL_PREP
+  SL_NODES, SL_NODE_ORDER, SL_SPAWN_POS, SL_RV_BLDGS, SL_TEAMS, SL_TIMELINE, SL_PREP
 } from './sl-data.js';
 import {
   state, hooks, $, el, clear, fmtPow, norm, firstSentence,
@@ -225,8 +225,48 @@ export function slRoleOf(ev, name){
 /* ---------- ARENA SVG MAP ---------- */
 function escSvg(t){ return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;'); }
 
+function slNodeXY(id){
+  if (id === 'SPAWN_B') return [SL_SPAWN_POS.Blue.x, SL_SPAWN_POS.Blue.y];
+  if (id === 'SPAWN_R') return [SL_SPAWN_POS.Red.x, SL_SPAWN_POS.Red.y];
+  const nd = SL_NODES[id];
+  return nd ? [nd.x, nd.y] : [SL_MAP_W / 2, SL_MAP_H / 2];
+}
+
+export function slRouteText(teamKey, phase, spawn){
+  const tm = SL_TEAMS[teamKey];
+  if (!tm || !tm.routes) return '';
+  const side = spawn === 'Red' ? 'Red' : 'Blue';
+  const ids = (tm.routes[side] && tm.routes[side][phase]) || [];
+  return ids.map(id => {
+    if (id === 'SPAWN_B' || id === 'SPAWN_R') return side + ' Spawn';
+    return SL_NODES[id] ? SL_NODES[id].short : id;
+  }).join(' → ');
+}
+
+function fitSlBox(ids, pad, minW){
+  const xs = ids.map(id => slNodeXY(id)[0]);
+  const ys = ids.map(id => slNodeXY(id)[1]);
+  const x0 = Math.min.apply(null, xs) - pad;
+  const x1 = Math.max.apply(null, xs) + pad;
+  const y0 = Math.min.apply(null, ys) - pad - 24;
+  const y1 = Math.max.apply(null, ys) + pad + 18;
+  let w = Math.max(x1 - x0, minW);
+  let h = Math.max(y1 - y0, w * 0.62);
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  if (w / h < 1.2) w = h * 1.2;
+  w = Math.min(w, SL_MAP_W);
+  h = Math.min(h, SL_MAP_H);
+  return [
+    Math.max(0, Math.min(SL_MAP_W - w, cx - w / 2)),
+    Math.max(0, Math.min(SL_MAP_H - h, cy - h / 2)),
+    w, h
+  ];
+}
+
 export function slMapSvg(ev, plan, teamFilter, phase){
   const spawn = slSpawnOf(ev), dark = isDark();
+  const side = spawn === 'Red' ? 'Red' : 'Blue';
+  const overview = teamFilter === 'ALL';
   const W = SL_MAP_W, H = SL_MAP_H;
   const bg = dark ? '#1B140E' : '#E7D5AE';
   const arenaBg = dark ? '#241B12' : '#F3E5C2';
@@ -235,10 +275,20 @@ export function slMapSvg(ev, plan, teamFilter, phase){
   const ink = dark ? '#F1E4CA' : '#2A1C10';
   const mutedInk = dark ? '#B9A486' : '#5E4A33';
 
-  const corePoly = spawn === 'Red'
+  let box = [0, 0, W, H];
+  if (!overview && !state.slWhole && SL_TEAMS[teamFilter]){
+    const tm = SL_TEAMS[teamFilter];
+    const rIds = (tm.routes && tm.routes[side] && tm.routes[side][phase]) || [];
+    const zIds = slTeamNodes(teamFilter, side);
+    const fitIds = zIds.concat(rIds);
+    if (fitIds.length) box = fitSlBox(fitIds, 105, 560);
+  }
+  const k = Math.max(0.62, box[2] / W);
+
+  const corePoly = side === 'Red'
     ? '435,280 865,280 865,400 435,400'
     : '135,280 565,280 565,400 135,400';
-  const raidPoly = spawn === 'Red'
+  const raidPoly = side === 'Red'
     ? '135,285 375,285 375,395 135,395'
     : '625,285 865,285 865,395 625,395';
   const northPoly = '170,248 310,92 690,92 830,248 670,206 330,206';
@@ -246,19 +296,19 @@ export function slMapSvg(ev, plan, teamFilter, phase){
 
   const zonePolys = { CORE: corePoly, NORTH: northPoly, SOUTH: southPoly, RAID: raidPoly };
   const zoneTagPos = {
-    CORE: spawn === 'Red' ? [685, 298] : [315, 298],
-    NORTH: [500, 66],
+    CORE: side === 'Red' ? [685, 294] : [315, 294],
+    NORTH: [500, 64],
     SOUTH: [500, 622],
-    RAID: spawn === 'Red' ? [252, 298] : [748, 298]
+    RAID: side === 'Red' ? [252, 294] : [748, 294]
   };
 
   const out = [
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Swordland Showdown arena map" font-family="Alegreya Sans,system-ui,sans-serif">',
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' + box.map(Math.round).join(' ') + '" role="img" aria-label="Swordland Showdown arena map" font-family="Alegreya Sans,system-ui,sans-serif">',
     '<rect width="' + W + '" height="' + H + '" fill="' + bg + '"/>',
     // Diamond-hexagonal arena field
     '<polygon points="60,340 245,62 755,62 940,340 755,618 245,618" fill="' + arenaBg + '" stroke="' + arenaStroke + '" stroke-width="4"/>',
     // Tactical lanes / connections
-    '<g stroke="' + roadCol + '" stroke-width="3" stroke-dasharray="7 6" opacity="0.7" fill="none">',
+    '<g stroke="' + roadCol + '" stroke-width="3" stroke-dasharray="7 6" opacity="0.65" fill="none">',
     '<line x1="100" y1="340" x2="900" y2="340"/>',
     '<polyline points="190,340 335,158 500,122 665,158 810,340"/>',
     '<polyline points="190,340 335,522 500,558 665,522 810,340"/>',
@@ -268,25 +318,61 @@ export function slMapSvg(ev, plan, teamFilter, phase){
     '</g>'
   ];
 
-  // Colored team zone hulls
-  TEAM_ORDER.forEach(k => {
-    const t = SL_TEAMS[k];
-    const active = teamFilter === 'ALL' || teamFilter === k;
-    const fillOp = teamFilter === k ? (dark ? 0.28 : 0.24) : (active ? (dark ? 0.14 : 0.13) : 0.04);
-    const strokeOp = teamFilter === k ? 0.95 : (active ? 0.55 : 0.15);
-    out.push('<g class="node" data-sl-team="' + k + '"><polygon points="' + zonePolys[k] + '" rx="16" fill="' + t.color + '" fill-opacity="' + fillOp + '" stroke="' + t.color + '" stroke-opacity="' + strokeOp + '" stroke-width="' + (teamFilter === k ? 3.5 : 2) + '" stroke-linejoin="round"/>');
-    const tp = zoneTagPos[k];
-    const tmCount = plan && plan.teams && plan.teams[k] ? plan.teams[k].all.length : 0;
-    const lbl = k + (tmCount ? ' (' + tmCount + ')' : '');
-    const lw = lbl.length * 8.5 + 22;
-    out.push('<rect x="' + (tp[0] - lw / 2) + '" y="' + (tp[1] - 14) + '" width="' + lw + '" height="24" rx="12" fill="' + t.color + '" opacity="' + (active ? 0.95 : 0.35) + '" stroke="#1A120A" stroke-width="1.5"/>');
-    out.push('<text x="' + tp[0] + '" y="' + (tp[1] + 2) + '" text-anchor="middle" font-size="13" font-weight="800" fill="#111">' + escSvg(lbl) + '</text></g>');
+  // Colored team zone hulls + tags (+ captains badge when single team selected)
+  TEAM_ORDER.forEach(tk => {
+    const t = SL_TEAMS[tk];
+    const active = overview || teamFilter === tk;
+    const fillOp = teamFilter === tk ? (dark ? 0.26 : 0.22) : (active ? (dark ? 0.13 : 0.12) : 0.04);
+    const strokeOp = teamFilter === tk ? 0.95 : (active ? 0.5 : 0.14);
+    out.push('<g class="node" data-sl-team="' + tk + '"><polygon points="' + zonePolys[tk] + '" fill="' + t.color + '" fill-opacity="' + fillOp + '" stroke="' + t.color + '" stroke-opacity="' + strokeOp + '" stroke-width="' + (teamFilter === tk ? 3.2 : 2) + '" stroke-linejoin="round"/>');
+    const tp = zoneTagPos[tk];
+    const tmGrp = plan && plan.teams && plan.teams[tk];
+    const tmCount = tmGrp ? tmGrp.all.length : 0;
+    const lbl = tk + (tmCount ? ' (' + tmCount + ')' : '');
+    const lw = lbl.length * 8.2 + 22;
+    out.push('<rect x="' + (tp[0] - lw / 2) + '" y="' + (tp[1] - 13) + '" width="' + lw + '" height="24" rx="12" fill="' + t.color + '" opacity="' + (active ? 0.95 : 0.35) + '" stroke="#1A120A" stroke-width="1.5"/>');
+    out.push('<text x="' + tp[0] + '" y="' + (tp[1] + 3) + '" text-anchor="middle" font-size="12.5" font-weight="800" fill="#111">' + escSvg(lbl) + '</text>');
+    if (!overview && teamFilter === tk && tmGrp && tmGrp.mains && tmGrp.mains.length){
+      const capTxt = '★ ' + tmGrp.mains.map(m => m.name).join(' · ');
+      const cw = Math.min(340, capTxt.length * 6.8 + 20);
+      const cy = tk === 'SOUTH' ? tp[1] - 28 : tp[1] + 24;
+      out.push('<rect x="' + (tp[0] - cw / 2) + '" y="' + (cy - 11) + '" width="' + cw + '" height="21" rx="10.5" fill="' + (dark ? '#140F0A' : '#2B1D12') + '" fill-opacity="0.9" stroke="' + t.color + '" stroke-width="1.3"/>');
+      out.push('<text x="' + tp[0] + '" y="' + (cy + 3.5) + '" text-anchor="middle" font-size="11.5" font-weight="700" fill="#F2E4C2">' + escSvg(capTxt.length > 42 ? capTxt.slice(0, 40) + '…' : capTxt) + '</text>');
+    }
+    out.push('</g>');
+  });
+
+  // Animated phase routes (overview: thin clickable lines; single team: animated march + arrows + start dot)
+  const routeKeys = overview ? TEAM_ORDER : (SL_TEAMS[teamFilter] ? [teamFilter] : []);
+  routeKeys.forEach((tk, idx) => {
+    const t = SL_TEAMS[tk];
+    const ids = (t.routes && t.routes[side] && t.routes[side][phase]) || [];
+    if (ids.length < 2) return;
+    const off = overview ? (idx - 1.5) * 4.5 : 0;
+    const pts = ids.map(id => { const p = slNodeXY(id); return (p[0] + off).toFixed(1) + ',' + (p[1] + off * 0.4).toFixed(1); }).join(' ');
+    const sw = overview ? 4.2 : 8.5 * k;
+    out.push('<g class="node" data-sl-team="' + tk + '">');
+    out.push('<polyline class="route" points="' + pts + '" stroke="#120C07" stroke-opacity="' + (overview ? '.55' : '.78') + '" stroke-width="' + (sw + (overview ? 3.5 : 5 * k)) + '"/>');
+    out.push('<polyline class="route' + (overview ? '' : ' anim') + '" points="' + pts + '" stroke="' + t.color + '" stroke-width="' + sw + '"' + (overview ? ' stroke-opacity=".75"' : '') + '/>');
+    out.push('<polyline class="route" points="' + pts + '" stroke="transparent" stroke-width="24"/>');
+    if (!overview){
+      for (let j = 1; j < ids.length; j++){
+        const a = slNodeXY(ids[j - 1]), b = slNodeXY(ids[j]);
+        const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+        const ang = Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI;
+        const s = 10.5 * k;
+        out.push('<path d="M' + (-s) + ' ' + (-s * 0.85) + 'L' + s + ' 0L' + (-s) + ' ' + (s * 0.85) + 'z" transform="translate(' + mx.toFixed(1) + ' ' + my.toFixed(1) + ') rotate(' + ang.toFixed(1) + ')" fill="' + t.color + '" stroke="#120C07" stroke-width="' + (2.2 * k) + '"/>');
+      }
+      const s0 = slNodeXY(ids[0]);
+      out.push('<circle cx="' + s0[0] + '" cy="' + s0[1] + '" r="' + (9.5 * k) + '" fill="' + t.color + '" stroke="#120C07" stroke-width="' + (3 * k) + '"/>');
+    }
+    out.push('</g>');
   });
 
   // Blue (left) & Red (right) spawn safe zones
   const spawns = [
-    { side: 'Blue', x: 66, y: 340, col: '#1F4E86', ours: spawn === 'Blue' },
-    { side: 'Red', x: 934, y: 340, col: '#A3322A', ours: spawn === 'Red' }
+    { side: 'Blue', x: SL_SPAWN_POS.Blue.x, y: SL_SPAWN_POS.Blue.y, col: '#1F4E86', ours: side === 'Blue' },
+    { side: 'Red', x: SL_SPAWN_POS.Red.x, y: SL_SPAWN_POS.Red.y, col: '#A3322A', ours: side === 'Red' }
   ];
   spawns.forEach(sp => {
     out.push('<g pointer-events="none">');
@@ -298,25 +384,29 @@ export function slMapSvg(ev, plan, teamFilter, phase){
   });
 
   // 11 buildings + 4 Undercellars
+  const activeTargetId = !overview && SL_TEAMS[teamFilter] && SL_TEAMS[teamFilter].target
+    ? SL_TEAMS[teamFilter].target[side][phase] : null;
+
   SL_NODE_ORDER.forEach(id => {
     const nd = SL_NODES[id];
-    const tk = slNodeTeam(id, spawn), tm = SL_TEAMS[tk];
-    const teamMatch = teamFilter === 'ALL' || teamFilter === tk;
+    const tk = slNodeTeam(id, side), tm = SL_TEAMS[tk];
+    const teamMatch = overview || teamFilter === tk;
     const unlocked = nd.phase <= phase;
     const isNewInPhase = nd.phase === phase;
+    const isTarget = activeTargetId === id;
     const selected = state.slSelNode === id;
-    const op = !teamMatch ? 0.25 : unlocked ? 1 : 0.42;
+    const op = !teamMatch && !isTarget ? 0.28 : unlocked ? 1 : 0.46;
 
     const r = nd.kind === 'shrine' ? 36 : nd.kind === 'sanctum' ? 28 : nd.kind === 'uc' ? 22 : 24;
     const fill = unlocked ? tm.color : (dark ? '#382B1E' : '#CDB58A');
-    const stroke = selected ? '#FFFFFF' : (isNewInPhase && teamMatch ? '#F2C766' : '#1A120A');
-    const sw = selected ? 4.5 : (isNewInPhase && teamMatch ? 3.2 : 2);
+    const stroke = selected ? '#FFFFFF' : (isTarget ? '#FFFFFF' : (isNewInPhase && teamMatch ? '#F2C766' : '#1A120A'));
+    const sw = selected ? 4.5 : (isTarget ? 3.8 : (isNewInPhase && teamMatch ? 3.2 : 2));
 
     out.push('<g class="node" data-sl-node="' + id + '" opacity="' + op + '">');
     out.push('<title>' + escSvg(nd.name + ' · ' + tk + (nd.pmA ? ' · +' + nd.pmA + '/min' : '') + (nd.buff ? ' · ' + nd.buff : '')) + '</title>');
 
-    if (isNewInPhase && teamMatch && unlocked){
-      out.push('<circle class="pulse" cx="' + nd.x + '" cy="' + nd.y + '" r="' + (r + 9) + '" fill="none" stroke="' + tm.color + '" stroke-width="3"/>');
+    if ((isTarget || (isNewInPhase && teamMatch)) && unlocked){
+      out.push('<circle class="pulse" cx="' + nd.x + '" cy="' + nd.y + '" r="' + (r + (isTarget ? 11 : 9)) + '" fill="none" stroke="' + (isTarget ? SL_TEAMS[teamFilter].color : tm.color) + '" stroke-width="' + (isTarget ? 4.2 : 3) + '"/>');
     }
 
     if (nd.kind === 'uc'){
@@ -340,6 +430,21 @@ export function slMapSvg(ev, plan, teamFilter, phase){
     out.push('<text x="' + nd.x + '" y="' + labelY + '" text-anchor="middle" font-size="12.5" font-weight="800" fill="' + ink + '">' + escSvg(nd.short) + '</text>');
     out.push('</g>');
   });
+
+  // TARGET pill badge above priority node in single-team mode
+  if (activeTargetId && SL_NODES[activeTargetId]){
+    const nd = SL_NODES[activeTargetId];
+    const tm = SL_TEAMS[teamFilter];
+    const r = nd.kind === 'shrine' ? 36 : nd.kind === 'sanctum' ? 28 : nd.kind === 'uc' ? 22 : 24;
+    const lab = 'TARGET ' + nd.short.toUpperCase();
+    const tw = lab.length * 7.6 * k + 22 * k;
+    const th = 24 * k;
+    const topY = nd.y - r - 12 * k - th;
+    const pillY = topY < box[1] + 8 ? (nd.y + r + 24 * k) : topY;
+    const pillX = Math.max(box[0] + 6, Math.min(box[0] + box[2] - tw - 6, nd.x - tw / 2));
+    out.push('<g pointer-events="none"><rect x="' + pillX.toFixed(1) + '" y="' + pillY.toFixed(1) + '" width="' + tw.toFixed(1) + '" height="' + th.toFixed(1) + '" rx="' + (th / 2).toFixed(1) + '" fill="' + tm.color + '" stroke="#120C07" stroke-width="' + (2 * k).toFixed(1) + '"/>');
+    out.push('<text x="' + (pillX + tw / 2).toFixed(1) + '" y="' + (pillY + th * 0.7).toFixed(1) + '" text-anchor="middle" font-size="' + (12.5 * k).toFixed(1) + '" font-weight="800" fill="#111">' + escSvg(lab) + '</text></g>');
+  }
 
   out.push('</svg>');
   return out.join('');
@@ -513,8 +618,10 @@ function slOrderCard(ev, key, plan, spawn){
     el('div', { cls: 'small', style: 'margin-top:6px', text: grp.all.length ? grp.mains.map(m => '★ ' + m.name).concat(grp.fillers.map(m => m.name), grp.runners.map(m => '🏃 ' + m.name)).join(', ') : 'Nobody yet' })
   ]);
   [1, 2, 3].forEach(ph => {
+    const rt = slRouteText(key, ph, spawn);
     box.appendChild(el('div', { cls: 'order', style: ph === state.slPhase ? 'outline:1px solid ' + tm.color : null }, [
       el('div', { cls: 'ph', text: SL_PHASE_LABEL[ph] + ' · ' + SL_PHASE_NAME[ph] }),
+      rt ? el('div', { cls: 'rt', text: rt }) : null,
       el('div', { cls: 'small', text: tm.orders[spawn][ph] })
     ]));
   });
@@ -729,13 +836,33 @@ export function renderSlPlan(){
 
   const mb = el('div', { cls: 'mapbox' });
   mb.innerHTML = slMapSvg(ev, p, state.slTeam, state.slPhase);
-  mb.appendChild(el('div', { cls: 'mapinfo', text: state.slSelNode ? 'Showing details for ' + SL_NODES[state.slSelNode].name + ' below.' : 'Tap any building or Undercellar for scores, buff & captain. Tap a team badge to filter.' }));
+  mb.appendChild(el('div', { cls: 'mapinfo', text: state.slSelNode
+    ? 'Showing details for ' + SL_NODES[state.slSelNode].name + ' below.'
+    : (state.slTeam === 'ALL'
+      ? 'Tap a route or team badge to zoom in. Tap any building or Undercellar for scores, buff & captain.'
+      : 'Follow the arrows from the dot to your priority target. Tap any building for details.') }));
   mb.addEventListener('click', e => {
     const nd = e.target.closest && e.target.closest('[data-sl-node]');
     if (nd){ state.slSelNode = nd.getAttribute('data-sl-node'); renderSlPlan(); return; }
     const tm = e.target.closest && e.target.closest('[data-sl-team]');
     if (tm){ state.slTeam = tm.getAttribute('data-sl-team'); state.slTeamTouched = true; state.slSelNode = null; renderSlPlan(); }
   });
+  const lg = el('div', { cls: 'legend' });
+  if (state.slTeam !== 'ALL'){
+    lg.appendChild(el('button', { type: 'button', cls: 'link small', text: '← All teams', onclick(){ state.slTeam = 'ALL'; state.slTeamTouched = true; state.slSelNode = null; renderSlPlan(); } }));
+  }
+  const key = el('span', { cls: 'mkey' });
+  key.innerHTML =
+    '<span><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="currentColor" opacity=".8"/></svg>Building</span>' +
+    '<span><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><polygon points="7,1 13,7 7,13 1,7" fill="currentColor" opacity=".8"/></svg>Buff</span>' +
+    '<span><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="3 2"/></svg>Undercellar</span>' +
+    '<span><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="3.2" opacity=".7"/><circle cx="8" cy="8" r="5.5" fill="none" stroke="#E0B243" stroke-width="2"><animate attributeName="r" values="4;6.5;4" dur="1.6s" repeatCount="indefinite"/><animate attributeName="opacity" values="1;.45;1" dur="1.6s" repeatCount="indefinite"/></circle></svg>Target</span>' +
+    '<span><svg width="22" height="12" viewBox="0 0 22 12" aria-hidden="true"><defs><marker id="slLgA" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="currentColor"/></marker></defs><line x1="2" y1="6" x2="17" y2="6" stroke="currentColor" stroke-width="2" marker-end="url(#slLgA)"/></svg>Route</span>';
+  lg.appendChild(key);
+  if (state.slTeam !== 'ALL'){
+    lg.appendChild(el('button', { type: 'button', cls: 'link small', style: 'margin-left:auto', text: state.slWhole ? 'Zoom in' : 'Whole map', onclick(){ state.slWhole = !state.slWhole; renderSlPlan(); } }));
+  }
+  mb.appendChild(lg);
   if (state.slSelNode){
     const nc = slNodeCard(state.slSelNode, ev, p);
     if (nc) mb.appendChild(nc);
@@ -948,6 +1075,89 @@ export function renderSlAdmin(){
   TEAM_ORDER.forEach(k => box.appendChild(slTeamCard(k, p, ev, spawn, true)));
   if (p.subs.length) box.appendChild(slSimpleCard('Substitutes', p.subs, 'Fill empty spots at start. Keep only confirmed players here.', ev, true));
   if (p.reserve.length) box.appendChild(slSimpleCard('Reserve', p.reserve, 'No place this time.', ev, true));
+  box.appendChild(slReviewBox());
+}
+
+const SL_RV_KEY = ['SHRINE', 'SANCTUM_L', 'SANCTUM_R', 'REFORM', 'MERC', 'BELL', 'STABLES'];
+
+export function renderSlReviewStats(box){
+  if (!box) return;
+  clear(box);
+  const rs = (state.reviews || []).filter(r => /^sl/.test(r.ev));
+  if (!rs.length){
+    box.appendChild(el('div', { cls: 'small muted', style: 'margin-top:10px', text: 'No Swordland reviews yet.' }));
+    return;
+  }
+  const wins = rs.filter(r => +r.place === 1).length;
+  const shrine = rs.filter(r => r.temple === 'Yes').length;
+  box.appendChild(el('h3', { style: 'margin:14px 0 4px', text: 'Last ' + rs.length + ' Swordland battle' + (rs.length > 1 ? 's' : '') }));
+  box.appendChild(el('div', { cls: 'small muted', style: 'margin-bottom:6px', text: 'Wins: ' + wins + '/' + rs.length + ' · Swordshrine held: ' + shrine + '/' + rs.length }));
+  SL_RV_KEY.forEach(code => {
+    const nd = SL_NODES[code]; if (!nd) return;
+    const n = rs.filter(r => String(r.taken || '').split(/,\s*/).indexOf(code) >= 0).length;
+    const pct = Math.round(100 * n / rs.length);
+    box.appendChild(el('div', { cls: 'row' }, [
+      el('span', { cls: 'lbl', text: nd.name }),
+      el('span', { cls: 'tag', style: pct < 50 ? 'color:var(--no)' : 'color:var(--yes)', text: n + '/' + rs.length + ' held' })
+    ]));
+  });
+  rs.slice(0, 5).forEach(r => {
+    const resTxt = +r.place === 1 ? 'Win' : (+r.place === 2 ? 'Loss' : 'Result ?');
+    const takenTxt = String(r.taken || '').split(/,\s*/).filter(Boolean).map(c => SL_NODES[c] ? SL_NODES[c].short : c).join(', ');
+    box.appendChild(el('div', { cls: 'small', style: 'border-top:1px solid var(--line);padding:7px 0;margin-top:6px' }, [
+      el('b', { text: String(r.date || '').slice(0, 10) + ' · ' + evLabel(r.ev) + ' (' + (r.sector || 'Blue') + ') · ' + resTxt }),
+      el('div', { cls: 'muted', text: 'Swordshrine: ' + (r.temple || 'No') + ' · Held: ' + (takenTxt || '—') + (r.note ? ' · ' + r.note : '') })
+    ]));
+  });
+}
+
+function slReviewBox(){
+  const det = el('details', { cls: 'card', id: 'slReviewBox', open: !!state.admSlRvOpen });
+  det.addEventListener('toggle', () => { state.admSlRvOpen = det.open; });
+  det.appendChild(el('summary', { style: 'cursor:pointer;font-weight:700', text: 'After battle' }));
+  const form = el('div', { id: 'slReviewForm' });
+  const stats = el('div', { id: 'slReviewStats' });
+
+  const drawForm = () => {
+    clear(form);
+    if (!state.slRv){
+      state.slRv = { ev: state.admSlEv || 'sl14', place: 0, shrine: false, date: new Date().toISOString().slice(0, 10) };
+    }
+    const rv = state.slRv, sp = slSpawnOf(rv.ev);
+    const evSeg = el('div', { cls: 'seg' });
+    SL_EVENTS.forEach(e => evSeg.appendChild(el('button', {
+      type: 'button', cls: e.k === rv.ev ? 'on' : null, text: e.short,
+      onclick(){ rv.ev = e.k; drawForm(); }
+    })));
+    form.appendChild(el('p', { cls: 'muted small', style: 'margin:8px 0', text: 'Log the outcome right after Swordland. Tracks win rate, Swordshrine control, and key buildings over time.' }));
+    form.appendChild(el('div', { cls: 'row' }, [ el('span', { cls: 'lbl', text: 'Battle' }), evSeg ]));
+    form.appendChild(el('div', { cls: 'row' }, [ el('span', { cls: 'lbl', text: 'Date' }), el('input', { type: 'date', value: rv.date, style: 'max-width:170px', onchange(){ rv.date = this.value; } }) ]));
+    form.appendChild(el('div', { cls: 'row' }, [ el('span', { cls: 'lbl', text: 'Outcome' }), seg([{ v: 1, t: 'Win', c: 'yes' }, { v: 2, t: 'Loss', c: 'no' }], rv.place, v => { rv.place = v; drawForm(); }) ]));
+    form.appendChild(el('div', { cls: 'row' }, [ el('span', { cls: 'lbl', text: 'Swordshrine ours at end' }), seg([{ v: true, t: 'Yes', c: 'yes' }, { v: false, t: 'No', c: 'no' }], rv.shrine, v => { rv.shrine = v === true; drawForm(); }) ]));
+    form.appendChild(el('div', { cls: 'small', style: 'margin-top:10px', text: 'Key buildings we held / captured (' + sp + ' Spawn):' }));
+    const tk = el('div', { cls: 'chk', id: 'slRvTaken' });
+    SL_RV_BLDGS.forEach(code => {
+      const nd = SL_NODES[code]; if (!nd) return;
+      tk.appendChild(el('label', null, [ el('input', { type: 'checkbox', value: code }), nd.short ]));
+    });
+    form.appendChild(tk);
+    const noteEl = el('textarea', { id: 'slRvNote', rows: '3', maxlength: '300', placeholder: 'What worked / what to fix next time (optional)' });
+    form.appendChild(noteEl);
+    form.appendChild(el('button', { type: 'button', cls: 'btn', text: 'Save SL review', onclick(){
+      const picked = [];
+      tk.querySelectorAll('input:checked').forEach(i => picked.push(i.value));
+      run(admin('saveReview', {
+        ev: rv.ev, sector: sp, date: rv.date, place: rv.place,
+        temple: rv.shrine, taken: picked.join(', '), lost: '', note: noteEl.value
+      }).then(() => { state.slRv = null; }), 'Swordland review saved ✓');
+    }}));
+  };
+
+  drawForm();
+  renderSlReviewStats(stats);
+  det.appendChild(form);
+  det.appendChild(stats);
+  return det;
 }
 
 export function initSlEvents(){

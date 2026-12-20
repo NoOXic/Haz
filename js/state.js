@@ -18,6 +18,8 @@ export const state = {
   slTeam: 'ALL',
   slTeamTouched: false,
   slSelNode: null,
+  slWhole: false,
+  slRv: null,
   admPass: null,
   admEv: 'ta14',
   admSlEv: 'sl14',

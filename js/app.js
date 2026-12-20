@@ -178,7 +178,7 @@ function readUrl(){
   if (ev && ['sl14','sl19'].indexOf(ev) >= 0) state.slEv = ev;
   if (g && GROUP_KEYS.indexOf(g) >= 0 && g !== 'CMD') state.group = g;
   if (sg && SL_TEAM_KEYS.indexOf(sg) >= 0) { state.slTeam = sg; state.slTeamTouched = true; }
-  return !!(g && g !== 'ALL');
+  return !!((g && g !== 'ALL') || (sg && sg !== 'ALL'));
 }
 
 let meParamHandled = false;
@@ -210,12 +210,17 @@ if (!API_URL || (API_URL.indexOf('http') !== 0 && API_URL.indexOf('demo://') !==
   // Stale-While-Revalidate: render cached data immediately (<50ms), then refresh silently in background
   const c = cached();
   const toMap = readUrl();
+  const scrollMap = ms => {
+    if (!toMap || state.tab !== 'ta') return;
+    const targetId = state.battleMode === 'sl' ? 'slMapCard' : 'mapCard';
+    setTimeout(() => { const mc = $(targetId); if (mc && mc.scrollIntoView) mc.scrollIntoView({block:'start'}); }, ms);
+  };
   if (c){
     $('loading').classList.add('hide');
     showTab();
     useCache(c, true);
     openMe();
-    if (toMap && state.tab === 'ta' && state.battleMode === 'ta') setTimeout(() => { const mc = $('mapCard'); if (mc && mc.scrollIntoView) mc.scrollIntoView({block:'start'}); }, 200);
+    scrollMap(200);
   }
 
   apiGet().then(d => {
@@ -228,7 +233,7 @@ if (!API_URL || (API_URL.indexOf('http') !== 0 && API_URL.indexOf('demo://') !==
       state.admPass = null; sstore('haz_adm', null); hooks.renderAll();
     });
     renderAll(); openMe();
-    if (!c && toMap && state.tab === 'ta' && state.battleMode === 'ta') setTimeout(() => { const mc = $('mapCard'); if (mc && mc.scrollIntoView) mc.scrollIntoView({block:'start'}); }, 300);
+    if (!c) scrollMap(300);
   }).catch(e => {
     if (c){
       state.offlineAt = c.at; state.syncingBg = false;

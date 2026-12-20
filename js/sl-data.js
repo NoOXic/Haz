@@ -109,6 +109,16 @@ export const SL_NODE_ORDER = [
   'BELL', 'MERC', 'REFORM', 'STABLES', 'UC_NW', 'UC_NE', 'UC_SW', 'UC_SE'
 ];
 
+export const SL_SPAWN_POS = {
+  Blue: { x: 66, y: 340 },
+  Red: { x: 934, y: 340 }
+};
+
+export const SL_RV_BLDGS = [
+  'SHRINE', 'SANCTUM_L', 'SANCTUM_R', 'REFORM', 'MERC',
+  'BELL', 'STABLES', 'ABBEY_W', 'ABBEY_E', 'ABBEY_NE', 'ABBEY_SW'
+];
+
 export const SL_TEAMS = {
   CORE: {
     key: 'CORE', name: 'CORE · Base & Center', short: 'CORE', color: '#E0B243',
@@ -117,6 +127,22 @@ export const SL_TEAMS = {
     nodes: {
       Blue: ['SANCTUM_L', 'ABBEY_W', 'SHRINE'],
       Red: ['SANCTUM_R', 'ABBEY_E', 'SHRINE']
+    },
+    routes: {
+      Blue: {
+        1: ['SPAWN_B', 'ABBEY_W', 'SANCTUM_L'],
+        2: ['SANCTUM_L', 'SHRINE'],
+        3: ['ABBEY_W', 'SANCTUM_L', 'SHRINE']
+      },
+      Red: {
+        1: ['SPAWN_R', 'ABBEY_E', 'SANCTUM_R'],
+        2: ['SANCTUM_R', 'SHRINE'],
+        3: ['ABBEY_E', 'SANCTUM_R', 'SHRINE']
+      }
+    },
+    target: {
+      Blue: { 1: 'SANCTUM_L', 2: 'SHRINE', 3: 'SHRINE' },
+      Red: { 1: 'SANCTUM_R', 2: 'SHRINE', 3: 'SHRINE' }
     },
     job: {
       Blue: 'Lock down home Sanctum (L) & Abbey (W) at 00:00, then seize & hold Swordshrine at 15:00.',
@@ -143,6 +169,22 @@ export const SL_TEAMS = {
       Blue: ['BELL', 'MERC', 'ABBEY_NE', 'UC_NW', 'UC_NE'],
       Red: ['BELL', 'MERC', 'ABBEY_NE', 'UC_NW', 'UC_NE']
     },
+    routes: {
+      Blue: {
+        1: ['SPAWN_B', 'BELL', 'ABBEY_NE'],
+        2: ['BELL', 'MERC', 'ABBEY_NE'],
+        3: ['UC_NW', 'BELL', 'MERC', 'ABBEY_NE', 'UC_NE']
+      },
+      Red: {
+        1: ['SPAWN_R', 'ABBEY_NE', 'BELL'],
+        2: ['ABBEY_NE', 'MERC', 'BELL'],
+        3: ['UC_NE', 'ABBEY_NE', 'MERC', 'BELL', 'UC_NW']
+      }
+    },
+    target: {
+      Blue: { 1: 'BELL', 2: 'MERC', 3: 'UC_NW' },
+      Red: { 1: 'BELL', 2: 'MERC', 3: 'UC_NE' }
+    },
     job: {
       Blue: 'Take Bell Tower & Abbey (NE) at 00:00, Mercenary at 15:00, and sweep UC NW + UC NE in Phase 3.',
       Red: 'Take Bell Tower & Abbey (NE) at 00:00, Mercenary at 15:00, and sweep UC NW + UC NE in Phase 3.'
@@ -168,6 +210,22 @@ export const SL_TEAMS = {
       Blue: ['ABBEY_SW', 'REFORM', 'STABLES', 'UC_SW', 'UC_SE'],
       Red: ['ABBEY_SW', 'REFORM', 'STABLES', 'UC_SW', 'UC_SE']
     },
+    routes: {
+      Blue: {
+        1: ['SPAWN_B', 'ABBEY_SW', 'STABLES'],
+        2: ['ABBEY_SW', 'REFORM', 'STABLES'],
+        3: ['UC_SW', 'ABBEY_SW', 'REFORM', 'STABLES', 'UC_SE']
+      },
+      Red: {
+        1: ['SPAWN_R', 'STABLES', 'ABBEY_SW'],
+        2: ['STABLES', 'REFORM', 'ABBEY_SW'],
+        3: ['UC_SE', 'STABLES', 'REFORM', 'ABBEY_SW', 'UC_SW']
+      }
+    },
+    target: {
+      Blue: { 1: 'STABLES', 2: 'REFORM', 3: 'UC_SW' },
+      Red: { 1: 'STABLES', 2: 'REFORM', 3: 'UC_SE' }
+    },
     job: {
       Blue: 'Take Abbey (SW) & Stables at 00:00, lock down Reformation (+15% dmg/-15% taken) at 15:00, and sweep UC SW + UC SE.',
       Red: 'Take Abbey (SW) & Stables at 00:00, lock down Reformation (+15% dmg/-15% taken) at 15:00, and sweep UC SW + UC SE.'
@@ -192,6 +250,22 @@ export const SL_TEAMS = {
     nodes: {
       Blue: ['SANCTUM_R', 'ABBEY_E'],
       Red: ['SANCTUM_L', 'ABBEY_W']
+    },
+    routes: {
+      Blue: {
+        1: ['SPAWN_B', 'ABBEY_NE', 'ABBEY_E', 'SANCTUM_R'],
+        2: ['ABBEY_E', 'SANCTUM_R'],
+        3: ['UC_NE', 'ABBEY_E', 'SANCTUM_R', 'UC_SE']
+      },
+      Red: {
+        1: ['SPAWN_R', 'ABBEY_SW', 'ABBEY_W', 'SANCTUM_L'],
+        2: ['ABBEY_W', 'SANCTUM_L'],
+        3: ['UC_SW', 'ABBEY_W', 'SANCTUM_L', 'UC_NW']
+      }
+    },
+    target: {
+      Blue: { 1: 'SANCTUM_R', 2: 'SANCTUM_R', 3: 'SANCTUM_R' },
+      Red: { 1: 'SANCTUM_L', 2: 'SANCTUM_L', 3: 'SANCTUM_L' }
     },
     job: {
       Blue: 'Harass enemy Sanctum (R) & Abbey (E), burn garrisoning cities to force teleports, and pull enemy whales out of the center.',
