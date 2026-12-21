@@ -89,6 +89,8 @@ export function setData(d, opts){
   state.reviews = d.reviews || state.reviews || [];
   state.bear = d.bear || state.bear || [];
   state.kvk = d.kvk || state.kvk || [];
+  if (d.attendance) state.attendance = d.attendance;
+  if (d.backups) state.backups = d.backups;
   estimateMt(state.members);
   if (!fromCache){
     try { localStorage.setItem('haz_cache', JSON.stringify({ at: Date.now(), d })); } catch(e){}
@@ -164,4 +166,20 @@ export function admin(op, extra){
 
 export function run(p, okMsg){
   return p.then(() => { if (okMsg) toast(okMsg); }).catch(e => { toast(e.message || 'Error', true); });
+}
+
+export function postDiscord(opts){
+  const cfg = (state.settings && state.settings.discord) || {};
+  const ch = (opts && opts.channel === 'r4') ? 'r4' : 'main';
+  if (!cfg.main && !cfg.r4){
+    toast('Set Discord webhook first in R4/R5 → Discord', true);
+    return Promise.resolve(false);
+  }
+  toast('Posting to Discord…');
+  return run(admin('postDiscord', {
+    channel: ch,
+    text: (opts && opts.text) || '',
+    pngBase64: (opts && opts.pngBase64) || '',
+    filename: (opts && opts.filename) || 'haz-plan.png'
+  }), (opts && opts.okMsg) || 'Posted to Discord ✓');
 }

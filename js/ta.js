@@ -480,16 +480,16 @@ export function linksText(ev){
 }
 
 /* ---------- EXPORT TA PNG ---------- */
-export function exportPng(ev){
+export function exportPng(ev, onReady){
   const p = taPlan(ev), home = sectorOf(ev), U = SECTOR_U[home], L = SECTOR_L[home];
   const img = new Image();
-  img.onload = () => { try { drawPng(img, p, ev, home, U, L); } catch(e){ toast('Export failed', true); } };
+  img.onload = () => { try { drawPng(img, p, ev, home, U, L, onReady); } catch(e){ toast('Export failed', true); } };
   img.onerror = () => toast('Map image did not load', true);
   img.src = MAP_IMG;
-  toast('Making the picture…');
+  if (!onReady) toast('Making the picture…');
 }
 
-function drawPng(img, p, ev, home, U, L){
+function drawPng(img, p, ev, home, U, L, onReady){
   const W = 1600, M = 40, F = 'system-ui,-apple-system,Segoe UI,Roboto,sans-serif';
   const keys = ['L1','L2','L3','L4','L5','L6','SF','RT1','RT2'];
   const ids = ['T0']; for (let n=1;n<=31;n++) ids.push(home+n);
@@ -586,7 +586,8 @@ function drawPng(img, p, ev, home, U, L){
     'Low on energy? Type "energy" in alliance chat.'].forEach(t => { y += wrapText(c, '•  ' + t, M, y, W-2*M, 28) + 6; });
   c.fillStyle = '#5d6a82'; c.font = '500 17px '+F; c.fillText('nooxic.github.io/Haz  ·  type your name there for your own route', M, H - 24);
   const fname = 'HAZ_' + (ev === 'ta14' ? 'TA1400' : 'TA1900') + '_sector' + home + '.png';
-  saveCanvasPng(cv, fname, 'HAZ TA plan', 'PNG saved');
+  if (onReady) onReady(cv, fname);
+  else saveCanvasPng(cv, fname, 'HAZ TA plan', 'PNG saved');
 }
 
 /* ---------- PREP ---------- */
@@ -680,10 +681,25 @@ export function renderReview(){
   const ls = el('div',{cls:'chk',id:'rvLost'});
   RV_OURS.forEach(n => ls.appendChild(el('label',null,[ el('input',{type:'checkbox',value:n}), home + n ])));
   f.appendChild(ls);
+  const signed = state.members.filter(m => m.s[rv.ev] === 'Yes').sort((a, b) => a.name.localeCompare(b.name));
+  const attBox = el('div',{cls:'chk',id:'rvAtt'});
+  if (signed.length){
+    f.appendChild(el('div',{cls:'small',style:'margin-top:10px',text:'Attendance (' + signed.length + ' signed up — uncheck no-shows):'}));
+    signed.forEach(m => {
+      const cb = el('input',{type:'checkbox',value:m.name});
+      cb.checked = true;
+      attBox.appendChild(el('label',null,[ cb, m.name ]));
+    });
+    f.appendChild(attBox);
+  }
   f.appendChild(el('textarea',{id:'rvNote',rows:'3',maxlength:'300',placeholder:'What went wrong / what worked (optional)'}));
   f.appendChild(el('button',{type:'button',cls:'btn',text:'Save review',onclick(){
     const pick = id => { const a = []; $(id).querySelectorAll('input:checked').forEach(i => a.push(i.value)); return a.join(', '); };
-    run(admin('saveReview',{ev:rv.ev, sector:home, date:rv.date, place:rv.place, temple:rv.temple, taken:pick('rvTaken'), lost:pick('rvLost'), note:$('rvNote').value}).then(() => { state.rv = null; }), 'Review saved ✓');
+    const present = [], absent = [];
+    attBox.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      if (cb.checked) present.push(cb.value); else absent.push(cb.value);
+    });
+    run(admin('saveReview',{ev:rv.ev, sector:home, date:rv.date, place:rv.place, temple:rv.temple, taken:pick('rvTaken'), lost:pick('rvLost'), note:$('rvNote').value, present, absent}).then(() => { state.rv = null; }), 'Review & attendance saved ✓');
   }}));
   renderReviewStats();
 }

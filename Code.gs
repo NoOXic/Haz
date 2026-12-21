@@ -18,6 +18,12 @@ var KVK_HEROES = 'Ava, Charles, Wee & Woo, Yang, Triton, Sophia, Vivian, Long Fe
 var KVK_ATTACK = 'Chenko/Rosa, Chenko/Rosa, Amane/Margot, Amane/Margot';
 var KVK_DEFENCE = 'Saul, Saul, Hilde, Hilde';
 var REVIEW_COLS = ['Date', 'Event', 'Sector', 'Place', 'Temple', 'Enemy crossings taken', 'Our crossings lost', 'Note', 'Saved'];
+var BACKUP = '_Backup';
+var BACKUP_COLS = ['ID', 'Timestamp', 'Kind', 'Label', 'Data'];
+var BACKUP_MAX = 5;
+var ATTENDANCE = 'Attendance';
+var ATTENDANCE_COLS = ['Date', 'Event', 'Present', 'Absent', 'Saved'];
+var SITE_URL = 'https://nooxic.github.io/Haz/';
 var EVENTS = ['sl14', 'sl19', 'ta14', 'ta19'];
 var COLS = {
   name: 'Governor', rank: 'Rank', power: 'Power', tc: 'TC', mt: 'Mystic Trial', gid: 'Governor ID',
@@ -179,8 +185,9 @@ function publicData_() {
     members.push(m);
   }
   return { ok: true, members: members, reviews: reviews_(), bear: bearRows_(), kvk: kvkRows_(),
+    attendance: attendanceStats_(), backups: backupList_(),
     settings: { sector: s.sector, slSpawn: s.slSpawn, open: !s.password, kvk: s.kvk,
-      bearDate: s.bearDate, taDate: s.taDate, slDate: s.slDate } };
+      bearDate: s.bearDate, taDate: s.taDate, slDate: s.slDate, discord: discordStatus_() } };
 }
 
 /* ---------- MightPulse (key lives in Script Properties: MIGHTPULSE_KEY) ---------- */
@@ -738,6 +745,23 @@ function admin_(req) {
       : ['sl14', 'sl19', 'ta14', 'ta19', 'g_sl14', 'g_sl19', 'g_ta14', 'g_ta19', 'viking', 'vtroops', 'updated'];
     var n = t.values.length - 1;
     if (n > 0) {
+      var snapRows = [];
+      for (var rnw = 1; rnw < t.values.length; rnw++) {
+        var rVals = {}, hasAny = false;
+        keys.forEach(function (k) {
+          var v0 = String(t.values[rnw][t.idx[k]] || '');
+          if (v0) { rVals[k] = v0; hasAny = true; }
+        });
+        if (hasAny) snapRows.push({
+          gid: String(t.values[rnw][t.idx.gid] || '').trim(),
+          name: String(t.values[rnw][t.idx.name] || '').trim(),
+          vals: rVals
+        });
+      }
+      if (snapRows.length) {
+        var lbl = scope === 'ta' ? 'Clash reset' : (scope === 'sl' ? 'Swordland reset' : 'New week (all)');
+        saveBackup_('newWeek', lbl, { scope: scope, keys: keys, rows: snapRows });
+      }
       keys.forEach(function (k) {
         t.sh.getRange(2, t.idx[k] + 1, n, 1).clearContent();
       });
@@ -803,6 +827,9 @@ function admin_(req) {
     var side = ev2.indexOf('sl') === 0 ? spawn_(req.sector) : sector_(req.sector);
     reviewSheet_(true).appendRow(["'" + revDate, ev2, side, place > 3 ? 0 : place,
       req.temple ? 'Yes' : 'No', codes_(req.taken), codes_(req.lost), String(req.note || '').slice(0, 300), stamp_()]);
+    if (Array.isArray(req.present) || Array.isArray(req.absent)) {
+      saveAttendance_(revDate, ev2, req.present || [], req.absent || []);
+    }
     return { ok: true };
   }
 
@@ -895,7 +922,54 @@ function admin_(req) {
 
   if (op === 'kvkReset') {
     var ktR = kvkSheet_(), nr = ktR.values.length - 1;
-    if (nr > 0) ktR.sh.getRange(2, 10, nr, 2).setValue('');
+    if (nr > 0) {
+      var kSnap = [];
+      for (var rk2 = 1; rk2 < ktR.values.length; rk2++) {
+        var krRole = String(ktR.values[rk2][9] || '').trim();
+        var krAvail = String(ktR.values[rk2][10] || '').trim();
+        if (krRole || krAvail) {
+          kSnap.push({
+            gid: String(ktR.values[rk2][0] || '').trim(),
+            name: String(ktR.values[rk2][1] || '').trim(),
+            role: krRole,
+            avail: krAvail
+          });
+        }
+      }
+      if (kSnap.length) saveBackup_('kvkReset', 'KvK roles & availability', { rows: kSnap });
+      ktR.sh.getRange(2, 10, nr, 2).setValue('');
+    }
+    return { ok: true };
+  }
+
+  if (op === 'restoreBackup') {
+    return restoreBackup_(String(req.id || '').trim());
+  }
+
+  if (op === 'discordConfig') {
+    var props = PropertiesService.getScriptProperties();
+    var whRe = /^https:\/\/(?:ptb\.|canary\.)?(?:discord\.com|discordapp\.com)\/api\/webhooks\/\d+\/[\w-]+$/;
+    if (req.webhook !== undefined) {
+      var wMain = String(req.webhook || '').trim();
+      if (wMain && !whRe.test(wMain)) throw new Error('Invalid Discord webhook URL');
+      if (wMain) props.setProperty('DISCORD_WEBHOOK', wMain); else props.deleteProperty('DISCORD_WEBHOOK');
+    }
+    if (req.webhookR4 !== undefined) {
+      var wR4 = String(req.webhookR4 || '').trim();
+      if (wR4 && !whRe.test(wR4)) throw new Error('Invalid R4 Discord webhook URL');
+      if (wR4) props.setProperty('DISCORD_WEBHOOK_R4', wR4); else props.deleteProperty('DISCORD_WEBHOOK_R4');
+    }
+    var trig = null;
+    if (req.reminders !== undefined) {
+      var en = !!req.reminders;
+      props.setProperty('DISCORD_REMINDERS', en ? '1' : '0');
+      trig = syncReminderTrigger_(en);
+    }
+    return { ok: true, trigger: trig };
+  }
+
+  if (op === 'postDiscord') {
+    sendDiscord_(req.channel === 'r4' ? 'r4' : 'main', req.text, req.pngBase64, req.filename);
     return { ok: true };
   }
 
@@ -909,6 +983,300 @@ function admin_(req) {
   }
 
   return { ok: false, error: 'Unknown tool' };
+}
+
+/* ---------- Backups & Undo (_Backup sheet) ---------- */
+
+function backupSheet_(create) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet() || SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName(BACKUP);
+  if (!sh && create) {
+    sh = ss.insertSheet(BACKUP);
+    sh.appendRow(BACKUP_COLS);
+    try { sh.hideSheet(); } catch (e) {}
+  }
+  return sh;
+}
+
+function saveBackup_(kind, label, dataObj) {
+  var sh = backupSheet_(true);
+  var id = 'bk_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+  sh.appendRow([id, "'" + stamp_(), String(kind || ''), String(label || ''), JSON.stringify(dataObj || {})]);
+  // Keep only the latest BACKUP_MAX backups
+  var last = sh.getLastRow();
+  while (last - 1 > BACKUP_MAX) {
+    sh.deleteRow(2);
+    last--;
+  }
+  return id;
+}
+
+function backupList_() {
+  var sh = backupSheet_(false);
+  if (!sh) return [];
+  var v = sh.getDataRange().getValues(), out = [];
+  for (var r = v.length - 1; r >= 1; r--) {
+    var id = String(v[r][0] || '').trim();
+    if (!id) continue;
+    out.push({
+      id: id,
+      ts: String(v[r][1] || '').replace(/^'/, ''),
+      kind: String(v[r][2] || ''),
+      label: String(v[r][3] || '')
+    });
+  }
+  return out;
+}
+
+function restoreBackup_(id) {
+  if (!id) throw new Error('Pick a backup to restore');
+  var sh = backupSheet_(false);
+  if (!sh) throw new Error('No backups found');
+  var v = sh.getDataRange().getValues();
+  var found = null;
+  for (var r = v.length - 1; r >= 1; r--) {
+    if (String(v[r][0] || '').trim() === id) {
+      found = { kind: String(v[r][2] || ''), label: String(v[r][3] || ''), raw: String(v[r][4] || '') };
+      break;
+    }
+  }
+  if (!found) throw new Error('Backup not found: ' + id);
+  var payload = JSON.parse(found.raw || '{}');
+  var restored = 0;
+
+  if (found.kind === 'newWeek') {
+    var t = table_();
+    var rows = payload.rows || [];
+    rows.forEach(function (item) {
+      var idx = -1;
+      if (item.gid) {
+        for (var i = 1; i < t.values.length; i++) {
+          if (String(t.values[i][t.idx.gid] || '').trim() === item.gid) { idx = i; break; }
+        }
+      }
+      if (idx < 0 && item.name) idx = findRow_(t, item.name);
+      if (idx < 1) return;
+      var vals = item.vals || {};
+      Object.keys(vals).forEach(function (k) {
+        if (t.idx[k] !== undefined) setCell_(t, idx, k, vals[k]);
+      });
+      restored++;
+    });
+    return { ok: true, restored: restored, label: found.label };
+  }
+
+  if (found.kind === 'kvkReset') {
+    var kt = kvkSheet_();
+    if (!kt.values[0] || !kt.values[0][10]) kvkSet_(kt, 0, 10, 'Availability');
+    (payload.rows || []).forEach(function (item) {
+      var kr = kvkRowFor_(kt, item.gid || '', item.name || '');
+      if (item.role !== undefined) kvkSet_(kt, kr, 9, String(item.role || ''));
+      if (item.avail !== undefined) kvkSet_(kt, kr, 10, String(item.avail || ''));
+      restored++;
+    });
+    return { ok: true, restored: restored, label: found.label };
+  }
+
+  throw new Error('Unknown backup type: ' + found.kind);
+}
+
+/* ---------- Attendance tracking (Attendance sheet) ---------- */
+
+function attendanceSheet_(create) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet() || SpreadsheetApp.openById(SHEET_ID);
+  var sh = ss.getSheetByName(ATTENDANCE);
+  if (!sh && create) { sh = ss.insertSheet(ATTENDANCE); sh.appendRow(ATTENDANCE_COLS); }
+  return sh;
+}
+
+function cleanNameList_(arr) {
+  var seen = {}, out = [];
+  (arr || []).slice(0, 80).forEach(function (x) {
+    var s = String(x || '').replace(/,/g, ' ').trim();
+    if (!s || seen[s]) return;
+    seen[s] = 1;
+    out.push(s);
+  });
+  return out;
+}
+
+function saveAttendance_(revDate, ev, presentArr, absentArr) {
+  var p = cleanNameList_(presentArr);
+  var a = cleanNameList_(absentArr);
+  if (!p.length && !a.length) return;
+  attendanceSheet_(true).appendRow(["'" + revDate, String(ev || ''), p.join(', '), a.join(', '), stamp_()]);
+}
+
+function attendanceStats_() {
+  var sh = attendanceSheet_(false);
+  if (!sh) return {};
+  var v = sh.getDataRange().getValues(), map = {};
+  var bump = function (nm, field) {
+    var s = String(nm || '').trim();
+    if (!s) return;
+    if (!map[s]) map[s] = { p: 0, a: 0, n: 0, pct: 0 };
+    map[s][field]++;
+  };
+  for (var r = 1; r < v.length; r++) {
+    String(v[r][2] || '').split(/,\s*/).forEach(function (nm) { bump(nm, 'p'); });
+    String(v[r][3] || '').split(/,\s*/).forEach(function (nm) { bump(nm, 'a'); });
+  }
+  Object.keys(map).forEach(function (k) {
+    map[k].n = map[k].p + map[k].a;
+    map[k].pct = map[k].n ? Math.round(100 * map[k].p / map[k].n) : 0;
+  });
+  return map;
+}
+
+/* ---------- Discord Webhook & 24h / 1h Auto-Reminders ---------- */
+
+function discordStatus_() {
+  var props = PropertiesService.getScriptProperties();
+  return {
+    main: !!props.getProperty('DISCORD_WEBHOOK'),
+    r4: !!props.getProperty('DISCORD_WEBHOOK_R4'),
+    reminders: props.getProperty('DISCORD_REMINDERS') === '1'
+  };
+}
+
+function splitDiscordChunks_(msg, limit) {
+  var max = limit || 1900;
+  var text = String(msg || '').trim();
+  if (!text) return [];
+  if (text.length <= max) return [text];
+  var lines = text.split('\n'), chunks = [], cur = '';
+  lines.forEach(function (line) {
+    if (line.length > max) {
+      if (cur) { chunks.push(cur); cur = ''; }
+      var rem = line;
+      while (rem.length > max) {
+        var cut = Math.max(rem.lastIndexOf(', ', max), rem.lastIndexOf(' ', max));
+        if (cut < Math.floor(max * 0.5)) cut = max;
+        chunks.push(rem.slice(0, cut).trim());
+        rem = rem.slice(cut).replace(/^[,\s]+/, '');
+      }
+      if (rem) cur = rem;
+      return;
+    }
+    var next = cur ? cur + '\n' + line : line;
+    if (next.length > max) {
+      if (cur) chunks.push(cur);
+      cur = line;
+    } else {
+      cur = next;
+    }
+  });
+  if (cur) chunks.push(cur);
+  return chunks;
+}
+
+function sendDiscord_(channel, text, pngBase64, filename) {
+  var props = PropertiesService.getScriptProperties();
+  var url = channel === 'r4'
+    ? (props.getProperty('DISCORD_WEBHOOK_R4') || props.getProperty('DISCORD_WEBHOOK'))
+    : props.getProperty('DISCORD_WEBHOOK');
+  if (!url) throw new Error('Discord webhook is not configured yet (R4/R5 → Discord).');
+  var chunks = splitDiscordChunks_(text, 1900);
+  if (!chunks.length && !pngBase64) throw new Error('Nothing to post to Discord');
+  if (!chunks.length) chunks = [''];
+
+  chunks.forEach(function (part, idx) {
+    if (idx > 0 && typeof Utilities !== 'undefined' && typeof Utilities.sleep === 'function') {
+      Utilities.sleep(350);
+    }
+    var res;
+    if (idx === 0 && pngBase64) {
+      var b64 = String(pngBase64).replace(/^data:image\/png;base64,/, '');
+      var bytes = Utilities.base64Decode(b64);
+      var fname = String(filename || 'haz-plan.png').replace(/[^a-zA-Z0-9._-]/g, '') || 'haz-plan.png';
+      var blob = Utilities.newBlob(bytes, 'image/png', fname);
+      res = UrlFetchApp.fetch(url, {
+        method: 'post',
+        payload: {
+          payload_json: JSON.stringify({ content: part }),
+          file: blob
+        },
+        muteHttpExceptions: true
+      });
+    } else {
+      res = UrlFetchApp.fetch(url, {
+        method: 'post',
+        contentType: 'application/json',
+        payload: JSON.stringify({ content: part }),
+        muteHttpExceptions: true
+      });
+    }
+    var code = res.getResponseCode();
+    if (code < 200 || code >= 300) {
+      throw new Error('Discord error ' + code + ': ' + String(res.getContentText() || '').slice(0, 140));
+    }
+  });
+}
+
+function syncReminderTrigger_(enabled) {
+  try {
+    if (typeof ScriptApp === 'undefined') return 'manual';
+    var existing = ScriptApp.getProjectTriggers();
+    existing.forEach(function (tr) {
+      if (tr.getHandlerFunction() === 'hourlyDiscordReminders') ScriptApp.deleteTrigger(tr);
+    });
+    if (enabled) {
+      ScriptApp.newTrigger('hourlyDiscordReminders').timeBased().everyHours(1).create();
+      return 'installed';
+    }
+    return 'removed';
+  } catch (e) {
+    return 'manual';
+  }
+}
+
+function nextEventOccurrence_(dateStr, stepDays, hour, nowMs) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr || '')) return null;
+  var p = dateStr.split('-').map(Number);
+  var t = Date.UTC(p[0], p[1] - 1, p[2], hour, 0, 0);
+  var stepMs = stepDays * 86400000;
+  if (stepMs > 0) {
+    while (t < nowMs - 3600000) t += stepMs;
+  }
+  return t;
+}
+
+function checkReminders_(nowMs) {
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('DISCORD_REMINDERS') !== '1') return { sent: 0, reason: 'disabled' };
+  if (!props.getProperty('DISCORD_WEBHOOK')) return { sent: 0, reason: 'no_webhook' };
+  var now = nowMs || Date.now();
+  var s = settings_();
+  var specs = [
+    { key: 'bear', name: 'Bear Hunt', date: s.bearDate, step: 2, hours: [14, 19], tab: 'bear' },
+    { key: 'ta',   name: 'Tri-Alliance Clash', date: s.taDate, step: 14, hours: [14, 19], tab: 'ta' },
+    { key: 'sl',   name: 'Swordland Showdown', date: s.slDate, step: 14, hours: [14, 19], tab: 'sl' }
+  ];
+  var sent = 0;
+  specs.forEach(function (ev) {
+    if (!ev.date) return;
+    ev.hours.forEach(function (hr) {
+      var ts = nextEventOccurrence_(ev.date, ev.step, hr, now);
+      if (!ts) return;
+      var diffH = (ts - now) / 3600000;
+      var win = (diffH >= 23 && diffH <= 24.5) ? '24h' : ((diffH >= 0.5 && diffH <= 1.5) ? '1h' : '');
+      if (!win) return;
+      var dayIso = new Date(ts).toISOString().slice(0, 10);
+      var dedupKey = 'REM_' + ev.key + '_' + dayIso + '_' + hr + '_' + win;
+      if (props.getProperty(dedupKey)) return;
+      var leadTxt = win === '24h' ? 'in 24 hours' : 'in 1 hour';
+      var msg = '**[HAZ] ' + ev.name + ' (' + hr + ':00 UTC) starts ' + leadTxt + '!**\n' +
+        'Check your place & orders: ' + SITE_URL + '?tab=' + ev.tab;
+      sendDiscord_('main', msg);
+      props.setProperty(dedupKey, '1');
+      sent++;
+    });
+  });
+  return { sent: sent };
+}
+
+function hourlyDiscordReminders() {
+  return checkReminders_(Date.now());
 }
 
 function renameInAuxSheets_(gid, oldName, newName) {

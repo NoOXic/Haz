@@ -5,6 +5,8 @@ export const state = {
   reviews: [],
   bear: [],
   kvk: [],
+  attendance: {},
+  backups: [],
   settings: { sector: { ta14: 'B', ta19: 'B' }, slSpawn: { sl14: 'Blue', sl19: 'Blue' } },
   ev: 'ta14',
   phase: 2,
@@ -342,4 +344,30 @@ export function initTheme(){
 export function toggleTheme(){
   applyTheme(isDark() ? 'light' : 'dark', true);
   hooks.renderAll();
+}
+
+export function attStats(name){
+  const a = state.attendance && state.attendance[name];
+  return a && a.n ? a : null;
+}
+
+// Reliable-first score: newcomers (0 battles) stay neutral (75) so they are never penalized; proven regulars score 80-100; chronic no-shows (<60%) drop to bottom
+export function attSortScore(name){
+  const a = attStats(name);
+  if (!a) return 75;
+  return a.pct;
+}
+
+export function attBadge(name){
+  const a = attStats(name);
+  if (!a) return null;
+  const bad = a.n >= 2 && a.pct < 60;
+  const good = a.pct >= 80;
+  const col = bad ? 'var(--no)' : (good ? 'var(--yes)' : 'var(--muted)');
+  const txt = (bad ? '⚠ ' : (good ? '✓ ' : '')) + a.p + '/' + a.n + (bad ? ' (' + a.pct + '%)' : '');
+  return el('span', { style: 'margin-left:6px;font-weight:700;font-size:12px;color:' + col, title: 'Attendance: ' + a.p + '/' + a.n + ' (' + a.pct + '%)', text: txt });
+}
+
+export function discordReady(){
+  return (state.settings && state.settings.discord) || { main: false, r4: false, reminders: false };
 }
