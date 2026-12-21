@@ -3,7 +3,7 @@ import {
   state, hooks, $, el, clear, isEditing, fmtDmg, parseDmg, norm, ordinal, daysAgo,
   store, load, toast, copyText, seg, rrect, isDark, hasLocalOffset, utcToLocal, fmtSlot
 } from './state.js';
-import { apiPost, setData, byName, refresh, admin, run, isAdm, admCred } from './api.js';
+import { apiPost, setData, byName, refresh, admin, run, isAdm, admCred, postDiscord } from './api.js';
 
 export function slotById(id){
   for (let i = 0; i < BEAR_GRID.slots.length; i++) if (BEAR_GRID.slots[i].id === id) return BEAR_GRID.slots[i];
@@ -158,7 +158,7 @@ export function bearMapSvg(plan, me){
 }
 
 /* ---------- EXPORT BEAR MAP AS PNG (Direct Canvas 2D for Discord) ---------- */
-export function exportBearPng(plan){
+export function exportBearPng(plan, onReady){
   const p = plan || bearPlan();
   const G = BEAR_GRID, colsCount = G.cols[1] - G.cols[0] + 1, rowsCount = G.rows[1] - G.rows[0] + 2;
   const W = 1640, M = 40, F = 'system-ui,-apple-system,Segoe UI,Roboto,sans-serif';
@@ -297,8 +297,9 @@ export function exportBearPng(plan){
   c.fillStyle = '#8b775a'; c.font = '500 17px ' + F;
   c.fillText('nooxic.github.io/Haz/?tab=bear  ·  pick your name to see your ring & place', M, H - 22);
 
+  const fname = 'HAZ_BearHunt_' + today + '.png';
+  if (onReady){ onReady(cv, fname); return; }
   cv.toBlob(blob => {
-    const fname = 'HAZ_BearHunt_' + today + '.png';
     let file = null; try { file = new File([blob], fname, {type:'image/png'}); } catch(e){}
     if (file && navigator.canShare && navigator.canShare({files:[file]})){
       navigator.share({files:[file], title:'HAZ Bear Hunt map'}).catch(() => {});
@@ -482,6 +483,14 @@ export function renderBearAdmin(plan, renderPickerFn){
     run(admin('bearPublish',{placed}), 'Layout saved ✓ Moves are now counted from this layout');
   }}));
   c.appendChild(el('div',{cls:'btns'},[
+    el('button',{type:'button',cls:'btn ghost',text:'Post Bear layout to Discord',onclick(){
+      exportBearPng(plan, (cv, fname) => postDiscord({
+        text: bearDiscordText(plan),
+        pngBase64: cv.toDataURL('image/png'),
+        filename: fname,
+        okMsg: 'Bear layout + PNG posted to Discord ✓'
+      }));
+    }}),
     el('button',{type:'button',cls:'btn ghost',text:'Export Bear map (PNG)',onclick(){ exportBearPng(plan); }}),
     el('button',{type:'button',cls:'btn ghost',text:'Copy places for Discord',onclick(){ copyText(bearDiscordText(plan), 'Copied ✓ Paste into Discord'); }})
   ]));

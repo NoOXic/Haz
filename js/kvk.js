@@ -3,7 +3,7 @@ import {
   state, hooks, $, el, clear, isEditing, norm, load, toast, copyText, fmtPow, seg, twoTap,
   rrect, saveCanvasPng
 } from './state.js';
-import { apiPost, setData, byName, admin, run, isAdm, admCred } from './api.js';
+import { apiPost, setData, byName, admin, run, isAdm, admCred, postDiscord } from './api.js';
 import { pasteListBox } from './paste.js';
 
 export const KVK_AVAIL_LABEL = { Full: 'Full battle', Start: 'Start only', End: 'End only' };
@@ -273,13 +273,13 @@ export function kvkPlanText(plan){
   return lines.join('\n');
 }
 
-export function exportKvkPng(plan){
+export function exportKvkPng(plan, onReady){
   const pl = plan || kvkPlan(state.kvkWindow || 'all');
   const rallies = [];
   (pl.ATK || []).forEach((ra, i) => rallies.push({ role: 'ATK', n: i + 1, ra }));
   (pl.DEF || []).forEach((ra, i) => rallies.push({ role: 'DEF', n: i + 1, ra }));
   if (!rallies.length){ toast('Pick at least one rally leader first', true); return; }
-  toast('Making KvK PNG…');
+  if (!onReady) toast('Making KvK PNG…');
 
   const F = 'system-ui,-apple-system,Segoe UI,Roboto,sans-serif';
   const W = 1400, M = 40, GAP = 24;
@@ -460,7 +460,8 @@ export function exportKvkPng(plan){
   c.fillText('Put your assigned joiner hero FIRST (max S1). Unassigned fillers join with troops only or weaker S1.   ·   📌 Pinned   ★ Lead', M, fy + 28);
 
   const fname = 'haz-kvk' + (pl.win !== 'all' ? '-' + pl.win : '') + '.png';
-  saveCanvasPng(cv, fname, 'HAZ KvK Plan', 'KvK PNG saved ✓');
+  if (onReady) onReady(cv, fname);
+  else saveCanvasPng(cv, fname, 'HAZ KvK Plan', 'KvK PNG saved ✓');
 }
 
 export function kvkHomeNode(m, sealCardFn){
@@ -673,13 +674,25 @@ export function renderKvkAdmin(force){
   });
   sb.disabled = kvkSyncState.running;
   const resetBtn = el('button',{type:'button',cls:'btn ghost',text:'Reset KvK roles & availability'});
-  resetBtn.addEventListener('click', twoTap(() => run(admin('kvkReset').then(() => { renderKvkAdmin(true); }), 'KvK roles & availability cleared ✓')));
+  resetBtn.addEventListener('click', twoTap(() => run(admin('kvkReset').then(() => { renderKvkAdmin(true); }), 'KvK roles & availability cleared ✓ (backup saved)')));
+  const lastKvkBk = (state.backups || []).find(b => b.kind === 'kvkReset');
+  const undoBtn = lastKvkBk ? el('button',{type:'button',cls:'btn ghost',text:'Undo last reset (' + lastKvkBk.ts.slice(5, 16) + ')'}) : null;
+  if (undoBtn) undoBtn.addEventListener('click', twoTap(() => run(admin('restoreBackup',{ id: lastKvkBk.id }).then(() => { renderKvkAdmin(true); }), 'KvK roles & availability restored ✓')));
   sync.appendChild(el('div',{cls:'btns'},[
     sb,
+    el('button',{type:'button',cls:'btn ghost',text:'Post KvK plan to Discord',onclick(){
+      exportKvkPng(plan, (cv, fname) => postDiscord({
+        text: kvkPlanText(plan),
+        pngBase64: cv.toDataURL('image/png'),
+        filename: fname,
+        okMsg: 'KvK plan + PNG posted to Discord ✓'
+      }));
+    }}),
     el('button',{type:'button',cls:'btn ghost',text:'Copy KvK plan (Discord)',onclick(){ copyText(kvkPlanText(plan), 'KvK plan copied ✓'); }}),
     el('button',{type:'button',cls:'btn ghost',text:'Export KvK plan (PNG)',onclick(){ exportKvkPng(plan); }}),
     el('button',{type:'button',cls:'btn ghost',text:'Copy missing heroes reminder',onclick(){ copyText(kvkRemindersText(), 'KvK reminder copied ✓'); }}),
-    resetBtn
+    resetBtn,
+    undoBtn
   ]));
   box.appendChild(sync);
 

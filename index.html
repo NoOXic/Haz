@@ -237,6 +237,7 @@ try {
 
     <div id="admPanel" class="hide">
       <div id="admToday"></div>
+      <div id="admDiscord"></div>
       <div class="seg subnav" id="admSecs"><button data-sec="ta" type="button" class="on">TA</button><button data-sec="sl" type="button">SL</button><button data-sec="bear" type="button">Bear</button><button data-sec="kvk" type="button">KvK</button><button data-sec="roster" type="button">Players</button><button data-sec="week" type="button">New week</button></div>
       <div id="admSec-ta">
       <div class="chips" id="admChips"></div>
@@ -303,11 +304,12 @@ try {
       <div id="admSec-week" class="hide">
       <div class="card">
         <h2>New week</h2>
-        <p class="muted small" style="margin:0 0 8px">Clear sign-ups and pins for Clash, Swordland, or both at once. Players and roster data stay.</p>
+        <p class="muted small" style="margin:0 0 8px">Clear sign-ups and pins for Clash, Swordland, or both at once. A backup is saved automatically before every reset.</p>
         <button class="btn ghost" id="clearTaBtn" type="button">Clear Clash only</button>
         <button class="btn ghost" id="clearSlBtn" type="button">Clear Swordland only</button>
         <button class="btn danger" id="weekBtn" type="button">Start new week (clear all)</button>
       </div>
+      <div id="admBackups"></div>
       </div>
       <button class="btn ghost" id="logoutBtn" type="button">Log out</button>
     </div>

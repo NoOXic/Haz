@@ -7,9 +7,10 @@ import {
 import {
   state, hooks, $, el, clear, isEditing, fmtPow, norm, firstSentence,
   load, store, toast, copyText, seg, meLink, slSpawnOf, evLabel,
-  rrect, wrapText, saveCanvasPng, isDark, hasLocalOffset, utcToLocal, fmtSlot
+  rrect, wrapText, saveCanvasPng, isDark, hasLocalOffset, utcToLocal, fmtSlot,
+  attBadge, attSortScore
 } from './state.js';
-import { byName, admin, run } from './api.js';
+import { byName, admin, run, postDiscord } from './api.js';
 import { kvkStats } from './kvk.js';
 import { pasteListBox } from './paste.js';
 
@@ -635,9 +636,9 @@ export function selectSlTeam(k){
 }
 
 /* ---------- EXPORT SL PNG (Real sl-map.webp + Canvas 2D for Discord) ---------- */
-export function exportSlPng(ev){
+export function exportSlPng(ev, onReady){
   const p = slPlan(ev), spawn = slSpawnOf(ev), side = spawn === 'Red' ? 'Red' : 'Blue';
-  toast('Making Swordland PNG…');
+  if (!onReady) toast('Making Swordland PNG…');
   const drawPng = img => {
     const W = 1600, M = 40, F = 'system-ui,-apple-system,Segoe UI,Roboto,sans-serif';
     const mw = W - 2 * M, mh = Math.round(mw * (SL_MAP_H / SL_MAP_W));
@@ -766,7 +767,9 @@ export function exportSlPng(ev){
     c.fillStyle = '#8b775a'; c.font = '500 17px ' + F;
     c.fillText('nooxic.github.io/Haz/?tab=sl  ·  pick your name to see your team, role & zone', M, H - 20);
 
-    saveCanvasPng(cv, 'HAZ_' + ev.toUpperCase() + '_' + side + '.png', 'HAZ Swordland Showdown plan', 'Swordland PNG saved ✓');
+    const fname = 'HAZ_' + ev.toUpperCase() + '_' + side + '.png';
+    if (onReady) onReady(cv, fname);
+    else saveCanvasPng(cv, fname, 'HAZ Swordland Showdown plan', 'Swordland PNG saved ✓');
   };
 
   const img = new Image();
@@ -1025,14 +1028,22 @@ export function renderSlAdmin(force){
   const drawWho = () => {
     clear(fb); clear(list);
     const wf = state.admSlWhoFilter || 'all';
+    const relSort = !!state.admSlWhoRel;
     const nSel = state.members.filter(m => m.s[ev] === 'Yes').length;
     fb.appendChild(seg([
       { v: 'all', t: 'All (' + state.members.length + ')', c: '' },
       { v: 'sel', t: 'Selected (' + nSel + ')', c: 'yes' },
       { v: 'bench', t: 'Bench (' + (state.members.length - nSel) + ')', c: 'mid' }
     ], wf, v => { state.admSlWhoFilter = v || 'all'; drawWho(); }));
+    fb.appendChild(el('button', {
+      type: 'button',
+      cls: 'chip' + (relSort ? ' on' : ''),
+      style: 'margin-top:6px',
+      text: relSort ? '✓ Reliable first' : 'Sort: Reliable first',
+      onclick(){ state.admSlWhoRel = !state.admSlWhoRel; drawWho(); }
+    }));
     const q = norm(state.admSlWhoQ || '').trim();
-    state.members.slice().sort((a, b) => (b.power - a.power) || (b.mtSort - a.mtSort))
+    state.members.slice().sort((a, b) => (relSort ? (attSortScore(b.name) - attSortScore(a.name)) : 0) || (b.power - a.power) || (b.mtSort - a.mtSort))
       .filter(m => !q || norm(m.name).indexOf(q) >= 0)
       .filter(m => wf === 'all' || (wf === 'sel') === (m.s[ev] === 'Yes'))
       .forEach(m => {
@@ -1044,7 +1055,7 @@ export function renderSlAdmin(force){
           hooks.renderAll();
           admin('setSignup', { name: m.name, s: patch }).catch(e => { m.s[ev] = old; hooks.renderAll(); toast(e.message, true); });
         }}, [
-          el('span', { cls: 'nm' }, [ el('span', { style: 'display:inline-block;width:22px;color:' + (yes ? 'var(--gold)' : 'var(--muted)'), text: yes ? '✓' : '○' }), m.name ]),
+          el('span', { cls: 'nm' }, [ el('span', { style: 'display:inline-block;width:22px;color:' + (yes ? 'var(--gold)' : 'var(--muted)'), text: yes ? '✓' : '○' }), m.name, attBadge(m.name) ]),
           el('span', { cls: 'tag', text: m.rank + ' · ' + fmtPow(m.power) })
         ]));
       });
@@ -1090,6 +1101,14 @@ export function renderSlAdmin(force){
 
   box.appendChild(el('div', { cls: 'note', text: 'Pin any player to a team/role (📌): CORE/NORTH/SOUTH/RAID Main or Filler, Runner, or Substitute. "Auto" places everyone else by Power around the pins.' }));
   box.appendChild(el('div', { cls: 'btns' }, [
+    el('button', { type: 'button', cls: 'btn ghost', text: 'Post SL plan to Discord', onclick(){
+      exportSlPng(ev, (cv, fname) => postDiscord({
+        text: slLinksText(ev),
+        pngBase64: cv.toDataURL('image/png'),
+        filename: fname,
+        okMsg: 'Swordland plan + PNG posted to Discord ✓'
+      }));
+    } }),
     el('button', { type: 'button', cls: 'btn ghost', text: 'Copy personal links (Discord)', onclick(){ copyText(slLinksText(ev), 'SL links copied ✓'); } }),
     el('button', { type: 'button', cls: 'btn ghost', text: 'Export SL plan (PNG)', onclick(){ exportSlPng(ev); } })
   ]));
@@ -1163,15 +1182,30 @@ function slReviewBox(){
       tk.appendChild(el('label', null, [ el('input', { type: 'checkbox', value: code }), nd.short ]));
     });
     form.appendChild(tk);
+    const signed = state.members.filter(m => m.s[rv.ev] === 'Yes').sort((a, b) => a.name.localeCompare(b.name));
+    const attBox = el('div', { cls: 'chk', id: 'slRvAtt' });
+    if (signed.length){
+      form.appendChild(el('div', { cls: 'small', style: 'margin-top:10px', text: 'Attendance (' + signed.length + ' signed up — uncheck no-shows):' }));
+      signed.forEach(m => {
+        const cb = el('input', { type: 'checkbox', value: m.name });
+        cb.checked = true;
+        attBox.appendChild(el('label', null, [ cb, m.name ]));
+      });
+      form.appendChild(attBox);
+    }
     const noteEl = el('textarea', { id: 'slRvNote', rows: '3', maxlength: '300', placeholder: 'What worked / what to fix next time (optional)' });
     form.appendChild(noteEl);
     form.appendChild(el('button', { type: 'button', cls: 'btn', text: 'Save SL review', onclick(){
       const picked = [];
       tk.querySelectorAll('input:checked').forEach(i => picked.push(i.value));
+      const present = [], absent = [];
+      attBox.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+        if (cb.checked) present.push(cb.value); else absent.push(cb.value);
+      });
       run(admin('saveReview', {
         ev: rv.ev, sector: sp, date: rv.date, place: rv.place,
-        temple: rv.shrine, taken: picked.join(', '), lost: '', note: noteEl.value
-      }).then(() => { state.slRv = null; renderSlAdmin(true); }), 'Swordland review saved ✓');
+        temple: rv.shrine, taken: picked.join(', '), lost: '', note: noteEl.value, present, absent
+      }).then(() => { state.slRv = null; renderSlAdmin(true); }), 'Swordland review & attendance saved ✓');
     }}));
   };
 

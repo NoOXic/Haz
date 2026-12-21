@@ -172,6 +172,8 @@ function makeCodeGsSandbox(sheetData){
       getLastColumn: () => grid.reduce((m, r) => Math.max(m, r.length), 0),
       getDataRange: () => ({ getValues: () => grid.map(r => r.slice()) }),
       appendRow(r){ grid.push(r.slice()); },
+      deleteRow(row){ grid.splice(row - 1, 1); },
+      hideSheet(){},
       getRange(row, col, numRows = 1, numCols = 1){
         return {
           setValue(v){
@@ -183,6 +185,7 @@ function makeCodeGsSandbox(sheetData){
               }
             }
           },
+          clearContent(){ this.setValue(''); },
           setValues(vals){
             for (let i = 0; i < numRows; i++){
               while (grid.length < row + i) grid.push([]);
@@ -205,14 +208,29 @@ function makeCodeGsSandbox(sheetData){
   };
   const props = { ADMIN_PASS: 'secret' };
   const cache = {};
+  const fetches = [];
   const ctx = {
     SpreadsheetApp: { getActiveSpreadsheet: () => ss },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = String(v); } }) },
+    PropertiesService: {
+      getScriptProperties: () => ({
+        getProperty: k => Object.prototype.hasOwnProperty.call(props, k) ? props[k] : null,
+        setProperty: (k, v) => { props[k] = String(v); },
+        deleteProperty: k => { delete props[k]; }
+      })
+    },
     CacheService: { getScriptCache: () => ({ get: k => cache[k] || null, put: (k, v) => { cache[k] = String(v); }, remove: k => { delete cache[k]; } }) },
     LockService: { getScriptLock: () => ({ waitLock(){}, releaseLock(){} }) },
+    UrlFetchApp: {
+      fetch(url, opts){
+        fetches.push({ url, opts });
+        return { getResponseCode: () => 204, getContentText: () => '' };
+      }
+    },
     Utilities: {
       formatDate: (d, _tz, fmt) => fmt.indexOf('HH') >= 0 ? '2026-12-21 12:00' : '2026-12-21',
       computeDigest: () => [1, 2, 3],
+      base64Decode: s => Buffer.from(String(s || ''), 'base64'),
+      newBlob: (bytes, mime, name) => ({ bytes, mime, name }),
       DigestAlgorithm: { SHA_256: 'SHA_256' },
       Charset: { UTF_8: 'UTF_8' }
     },
@@ -224,7 +242,7 @@ function makeCodeGsSandbox(sheetData){
   };
   vm.createContext(ctx);
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'Code.gs'), 'utf8'), ctx);
-  return { ctx, sheets };
+  return { ctx, sheets, props, fetches };
 }
 
 const ROSTER_HDR = [
@@ -597,6 +615,112 @@ await test('PWA manifest.webmanifest and PNG icons are valid and referenced in i
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   assert.match(html, /rel="manifest"\s+href="manifest\.webmanifest"/);
   assert.match(html, /apple-touch-icon\.png/);
+});
+
+await test('Code.gs auto-backups before newWeek & kvkReset and restores cleanly via restoreBackup', () => {
+  const { ctx, sheets } = makeCodeGsSandbox({
+    Roster: [
+      ROSTER_HDR,
+      ['Alice', 'R4', 100000000, 'TG8', 1500, '1001', '', 'Yes', '', 'Yes', '', '', '', 'COREM', '', 'CMD', '', '']
+    ],
+    Settings: [['Key', 'Value']],
+    KvK: [
+      ['Governor ID', 'Governor', 'Infantry', 'Cavalry', 'Archers', 'Arena heroes', 'MightPulse updated', 'Joiner heroes', 'Joiners updated', 'Lead role', 'Availability'],
+      ['1001', 'Alice', 'T11 TG8', 'T11 TG8', 'T11 TG8', '[]', '2026-12-21', '{}', '2026-12-21', 'ATK', 'Full']
+    ]
+  });
+
+  // Reset Clash only -> creates backup, clears TA14 + g_ta14, preserves SL14
+  ctx.admin_({ op: 'newWeek', pass: 'secret', scope: 'ta' });
+  assert.equal(sheets.Roster._grid[1][9], '');
+  assert.equal(sheets.Roster._grid[1][15], '');
+  assert.equal(sheets.Roster._grid[1][7], 'Yes', 'SL14 must stay untouched on Clash-only reset');
+
+  const bks1 = ctx.backupList_();
+  assert.equal(bks1.length, 1);
+  assert.equal(bks1[0].kind, 'newWeek');
+
+  // Restore Clash backup
+  const res1 = ctx.admin_({ op: 'restoreBackup', pass: 'secret', id: bks1[0].id });
+  assert.equal(res1.ok, true);
+  assert.equal(res1.restored, 1);
+  assert.equal(sheets.Roster._grid[1][9], 'Yes');
+  assert.equal(sheets.Roster._grid[1][15], 'CMD');
+
+  // KvK reset -> creates backup, clears role + avail, restores cleanly
+  ctx.admin_({ op: 'kvkReset', pass: 'secret' });
+  assert.equal(sheets.KvK._grid[1][9], '');
+  assert.equal(sheets.KvK._grid[1][10], '');
+  const kvkBk = ctx.backupList_().find(b => b.kind === 'kvkReset');
+  assert.ok(kvkBk);
+  ctx.admin_({ op: 'restoreBackup', pass: 'secret', id: kvkBk.id });
+  assert.equal(sheets.KvK._grid[1][9], 'ATK');
+  assert.equal(sheets.KvK._grid[1][10], 'Full');
+});
+
+await test('Code.gs Attendance tracking + frontend attSortScore newcomer neutrality', async () => {
+  const { ctx } = makeCodeGsSandbox({
+    Roster: [
+      ROSTER_HDR,
+      ['Alice', 'R4', 100000000, 'TG8', 1500, '1001', '', 'Yes', '', '', '', '', '', '', '', '', '', ''],
+      ['Flaker', 'R3', 90000000, 'TG7', 1400, '1002', '', 'Yes', '', '', '', '', '', '', '', '', '', '']
+    ],
+    Settings: [['Key', 'Value']]
+  });
+
+  ctx.admin_({ op: 'saveReview', pass: 'secret', ev: 'sl14', sector: 'Blue', date: '2026-12-14', place: 1, temple: true, taken: 'SHRINE', present: ['Alice'], absent: ['Flaker'] });
+  ctx.admin_({ op: 'saveReview', pass: 'secret', ev: 'sl14', sector: 'Blue', date: '2026-12-21', place: 1, temple: true, taken: 'SHRINE', present: ['Alice'], absent: ['Flaker'] });
+  const att = JSON.parse(JSON.stringify(ctx.attendanceStats_()));
+  assert.deepEqual(att.Alice, { p: 2, a: 0, n: 2, pct: 100 });
+  assert.deepEqual(att.Flaker, { p: 0, a: 2, n: 2, pct: 0 });
+
+  const { attSortScore, attBadge } = await import('../js/state.js');
+  state.attendance = att;
+  assert.equal(attSortScore('Alice'), 100);
+  assert.equal(attSortScore('Newcomer'), 75, 'Newcomers with 0 battles must remain neutral');
+  assert.equal(attSortScore('Flaker'), 0);
+  assert.match(attBadge('Flaker').textContent, /0\/2 \(0%\)/);
+  assert.match(attBadge('Alice').textContent, /2\/2/);
+});
+
+await test('Code.gs Discord webhook validation, PNG multipart post, and 24h/1h reminder dedup', () => {
+  const { ctx, fetches } = makeCodeGsSandbox({
+    Roster: [ROSTER_HDR],
+    Settings: [
+      ['Key', 'Value'],
+      ['Bear date', '2026-12-22']
+    ]
+  });
+
+  // Invalid URL rejected
+  assert.throws(() => ctx.admin_({ op: 'discordConfig', pass: 'secret', webhook: 'https://evil.example.com/hook' }), /Invalid Discord webhook/);
+
+  // Valid webhook saved, never exposed in publicData_()
+  const hook = 'https://discord.com/api/webhooks/123456789/abcDEF_123';
+  ctx.admin_({ op: 'discordConfig', pass: 'secret', webhook: hook, reminders: true });
+  const pub = ctx.publicData_();
+  assert.equal(pub.settings.discord.main, true);
+  assert.equal(pub.settings.discord.reminders, true);
+  assert.ok(!JSON.stringify(pub).includes('abcDEF_123'), 'Webhook secret must NEVER leak into publicData_');
+
+  // Post text + PNG
+  ctx.admin_({ op: 'postDiscord', pass: 'secret', text: 'KvK Plan', pngBase64: 'data:image/png;base64,iVBORw0KGgo=', filename: 'haz-kvk.png' });
+  assert.equal(fetches.length, 1);
+  assert.equal(fetches[0].url, hook);
+  assert.equal(fetches[0].opts.payload.file.mime, 'image/png');
+  assert.equal(fetches[0].opts.payload.file.name, 'haz-kvk.png');
+
+  // Automated 24h reminder fires once at T-24h and deduplicates on second check
+  const t24 = Date.UTC(2026, 11, 21, 14, 0, 0); // 24h before 2026-12-22 14:00 UTC
+  const r1 = ctx.checkReminders_(t24);
+  assert.equal(r1.sent, 1);
+  const r2 = ctx.checkReminders_(t24 + 60000);
+  assert.equal(r2.sent, 0, 'Reminder must not double-post within the same window');
+
+  // Automated 1h reminder fires at T-1h
+  const t1 = Date.UTC(2026, 11, 22, 13, 0, 0); // 1h before 2026-12-22 14:00 UTC
+  const r3 = ctx.checkReminders_(t1);
+  assert.equal(r3.sent, 1);
 });
 
 console.log('\nALL ' + passed + ' TESTS PASSED ✓\n');

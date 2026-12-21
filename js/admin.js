@@ -2,10 +2,10 @@ import { EVENTS, BEAR_GRID } from './data.js';
 import { SL_EVENTS } from './sl-data.js';
 import {
   state, hooks, $, el, clear, isEditing, fmtPow, parseNum, norm, daysAgo,
-  sstore, toast, copyText, twoTap, seg, sectorOf
+  sstore, toast, copyText, twoTap, seg, sectorOf, attBadge, attSortScore, discordReady
 } from './state.js';
-import { mtTxt, byName, admin, run } from './api.js';
-import { taPlan, renderChips, groupCard, lanesCard, simpleCard, checkCard, linksText, renderReview, renderReviewStats } from './ta.js';
+import { mtTxt, byName, admin, run, postDiscord } from './api.js';
+import { taPlan, renderChips, groupCard, lanesCard, simpleCard, checkCard, linksText, exportPng, renderReview, renderReviewStats } from './ta.js';
 import { slPlan } from './sl.js';
 import { bearPlan, bearAll, bearStats, bearMoves, bearRemindersText } from './bear.js';
 import { kvkPlan, kvkStats, kvkRemindersText } from './kvk.js';
@@ -203,12 +203,93 @@ export function renderAdmEdit(){
   box.appendChild(el('button',{type:'button',cls:'btn danger',text:'Remove player',onclick:twoTap(() => { state.admEdit=null; run(admin('removePlayer',{name:m.name}),'Player removed'); })}));
 }
 
+export function renderDiscordCard(){
+  const box = $('admDiscord'); if (!box) return;
+  if (isEditing(box)) return; // protect webhook input while pasting
+  clear(box);
+  const dc = discordReady();
+  const statusTxt = dc.main ? ('Connected ✓' + (dc.reminders ? ' · 24h/1h ON' : '')) : 'Not configured';
+  const det = el('details', { cls: 'card', open: state.admDiscordOpen ? '' : null });
+  det.addEventListener('toggle', () => { state.admDiscordOpen = det.open; });
+  det.appendChild(el('summary', { style: 'cursor:pointer;font-weight:700' }, [
+    'Discord & auto-reminders ',
+    el('span', { cls: 'small muted', style: 'font-weight:500;margin-left:6px;color:' + (dc.main ? 'var(--yes)' : 'var(--muted)'), text: statusTxt })
+  ]));
+  det.appendChild(el('p', { cls: 'small muted', style: 'margin:8px 0', text: 'Webhook URLs are stored privately in Google Apps Script Properties (never in GitHub). Enables one-click "Post to Discord" (text + PNG) and hourly 24h / 1h reminders.' }));
+
+  const wMain = el('input', {
+    id: 'admWhMain', type: 'password', autocomplete: 'off',
+    placeholder: dc.main ? 'Configured ✓ (paste new URL to replace)' : 'https://discord.com/api/webhooks/…'
+  });
+  const wR4 = el('input', {
+    id: 'admWhR4', type: 'password', autocomplete: 'off',
+    placeholder: dc.r4 ? 'R4 channel configured ✓ (paste to replace)' : 'Optional R4 channel webhook URL…'
+  });
+  let remOn = !!dc.reminders;
+  const remRow = el('div', { cls: 'row', style: 'margin-top:8px' }, [
+    el('span', { cls: 'lbl', text: 'Auto reminders (24h & 1h before Bear/Clash/SL)' }),
+    seg([{ v: true, t: 'On', c: 'yes' }, { v: false, t: 'Off', c: 'no' }], remOn, v => {
+      remOn = v === true;
+      run(admin('discordConfig', { reminders: remOn }).then(r => {
+        if (remOn && r && r.trigger === 'manual') toast('Saved ✓ Add hourly trigger for hourlyDiscordReminders in Apps Script');
+      }), remOn ? 'Auto reminders enabled ✓' : 'Auto reminders turned off');
+    })
+  ]);
+
+  det.appendChild(el('label', { cls: 'f', 'for': 'admWhMain', text: 'Main channel Discord webhook' }));
+  det.appendChild(wMain);
+  det.appendChild(el('label', { cls: 'f', 'for': 'admWhR4', text: 'R4 channel webhook (optional)' }));
+  det.appendChild(wR4);
+  det.appendChild(remRow);
+
+  const btns = [
+    el('button', { type: 'button', cls: 'btn', text: 'Save webhook', onclick(){
+      const patch = {};
+      if (wMain.value.trim()) patch.webhook = wMain.value.trim();
+      if (wR4.value.trim()) patch.webhookR4 = wR4.value.trim();
+      if (!Object.keys(patch).length) return toast('Paste a Discord webhook URL first', true);
+      if (document.activeElement && box.contains(document.activeElement) && typeof document.activeElement.blur === 'function') document.activeElement.blur();
+      run(admin('discordConfig', patch).then(() => { wMain.value = ''; wR4.value = ''; }), 'Discord webhook saved ✓');
+    } }),
+    dc.main ? el('button', { type: 'button', cls: 'btn ghost', text: 'Send test message', onclick(){
+      postDiscord({ text: '**[HAZ] Test message** — Discord webhook is connected! ✓', okMsg: 'Test message sent to Discord ✓' });
+    } }) : null,
+    dc.main ? el('button', { type: 'button', cls: 'btn ghost', text: 'Remove webhook', onclick: twoTap(() => run(admin('discordConfig', { webhook: '', webhookR4: '', reminders: false }), 'Discord webhook removed')) }) : null
+  ];
+  det.appendChild(el('div', { cls: 'btns', style: 'margin-top:8px' }, btns));
+  box.appendChild(det);
+}
+
+export function renderBackupsCard(){
+  const box = $('admBackups'); if (!box) return;
+  clear(box);
+  const bks = state.backups || [];
+  const card = el('div', { cls: 'card' }, [
+    el('h2', { text: 'Recent backups (Undo reset)' }),
+    el('p', { cls: 'small muted', style: 'margin:0 0 8px', text: bks.length ? 'Saved automatically before every New week or KvK reset. Tap Restore twice to roll back.' : 'No backups saved yet. One will be created automatically before your next reset.' })
+  ]);
+  bks.forEach(b => {
+    const restoreBtn = el('button', { type: 'button', cls: 'btn ghost', style: 'width:auto;min-height:38px;margin:0;padding:6px 12px;flex:none', text: 'Restore' });
+    restoreBtn.addEventListener('click', twoTap(() => run(admin('restoreBackup', { id: b.id }), 'Restored: ' + b.label + ' ✓')));
+    card.appendChild(el('div', { cls: 'hevt' }, [
+      el('div', null, [
+        el('b', { style: 'font-size:15px', text: b.label || b.kind }),
+        el('div', { cls: 'small muted', text: b.ts })
+      ]),
+      restoreBtn
+    ]));
+  });
+  box.appendChild(card);
+}
+
 export function renderAdmin(){
   const on = state.admPass !== null;
   $('loginCard').classList.toggle('hide', on);
   $('admPanel').classList.toggle('hide', !on);
   if (!on) return;
   renderAdmToday();
+  renderDiscordCard();
+  renderBackupsCard();
   renderChips($('admChips'), state.admEv, k => { state.admEv = k; renderAdmin(); }, true);
   const ev = state.admEv;
   const sb = $('admSector'); clear(sb);
@@ -222,11 +303,12 @@ export function renderAdmin(){
     const p = taPlan(ev);
     $('admWhoSum').textContent = 'Who plays ' + EVENTS.filter(e => e.k === ev)[0].short + ' — ' + p.total + ' selected';
     const list = $('admWhoList'), keepTop = list.scrollTop; clear(list);
-    const q = norm($('admWhoSearch').value).trim(), wf = state.whoFilter || 'all';
+    const q = norm($('admWhoSearch').value).trim(), wf = state.whoFilter || 'all', relSort = !!state.whoRelSort;
     const nSel = state.members.filter(m => m.s[ev] === 'Yes').length;
     const fb = $('admWhoFilter'); clear(fb);
     fb.appendChild(seg([{v:'all',t:'All ('+state.members.length+')',c:''},{v:'sel',t:'Selected ('+nSel+')',c:'yes'},{v:'bench',t:'Bench ('+(state.members.length-nSel)+')',c:'mid'}], wf, v => { state.whoFilter = v || 'all'; renderAdmin(); }));
-    state.members.slice().sort((a,b) => (b.mtSort-a.mtSort) || (b.power-a.power))
+    fb.appendChild(el('button',{type:'button',cls:'chip' + (relSort ? ' on' : ''),style:'margin-top:6px',text: relSort ? '✓ Reliable first' : 'Sort: Reliable first',onclick(){ state.whoRelSort = !state.whoRelSort; renderAdmin(); }}));
+    state.members.slice().sort((a,b) => (relSort ? (attSortScore(b.name) - attSortScore(a.name)) : 0) || (b.mtSort-a.mtSort) || (b.power-a.power))
       .filter(m => !q || norm(m.name).indexOf(q) >= 0)
       .filter(m => wf === 'all' || (wf === 'sel') === (m.s[ev] === 'Yes'))
       .forEach(m => {
@@ -235,7 +317,7 @@ export function renderAdmin(){
           const old = m.s[ev], val = yes ? '' : 'Yes', patch = {}; patch[ev] = val;
           m.s[ev] = val; if (!val) m.g[ev] = ''; hooks.renderAll();
           admin('setSignup',{name:m.name, s:patch}).catch(e => { m.s[ev] = old; hooks.renderAll(); toast(e.message, true); });
-        }},[ el('span',{cls:'nm'},[ el('span',{style:'display:inline-block;width:22px;color:'+(yes?'var(--gold)':'var(--muted)'),text: yes ? '✓' : '○'}), m.name ]), el('span',{cls:'tag',text:m.rank+' · MT '+mtTxt(m)}) ]));
+        }},[ el('span',{cls:'nm'},[ el('span',{style:'display:inline-block;width:22px;color:'+(yes?'var(--gold)':'var(--muted)'),text: yes ? '✓' : '○'}), m.name, attBadge(m.name) ]), el('span',{cls:'tag',text:m.rank+' · MT '+mtTxt(m)}) ]));
       });
     list.scrollTop = keepTop;
   }
@@ -279,7 +361,17 @@ export function renderAdmin(){
     const pl = taPlan(ev);
     ap.appendChild(checkCard(ev, pl));
     ap.appendChild(el('div',{cls:'note',text:'Use the menu next to a player to pin a role (📌): 2 Commanders, a lane Main or Supporter, SF, RT or Substitute. "Auto" lets the site decide. Everyone not pinned is placed automatically by Mystic Trial around the pins.'}));
-    ap.appendChild(el('button',{type:'button',cls:'btn ghost',text:'Copy personal links for Discord',onclick(){ copyText(linksText(ev), 'Links copied ✓ Paste into Discord'); }}));
+    ap.appendChild(el('div',{cls:'btns'},[
+      el('button',{type:'button',cls:'btn ghost',text:'Post Clash plan to Discord',onclick(){
+        exportPng(ev, (cv, fname) => postDiscord({
+          text: linksText(ev),
+          pngBase64: cv.toDataURL('image/png'),
+          filename: fname,
+          okMsg: 'Clash plan + PNG posted to Discord ✓'
+        }));
+      }}),
+      el('button',{type:'button',cls:'btn ghost',text:'Copy personal links for Discord',onclick(){ copyText(linksText(ev), 'Links copied ✓ Paste into Discord'); }})
+    ]));
     ap.appendChild(groupCard('CMD', pl.cmd, ev, true));
     ap.appendChild(lanesCard('strike', pl, ev, sectorOf(ev), true));
     ap.appendChild(lanesCard('hold', pl, ev, sectorOf(ev), true));
@@ -387,9 +479,9 @@ export function initAdminEvents(){
       .catch(e => { state.admPass = null; toast(e.message, true); })
       .then(() => { b.disabled = false; hooks.renderAll(); });
   });
-  if ($('clearTaBtn')) $('clearTaBtn').addEventListener('click', twoTap(() => run(admin('newWeek', {scope:'ta'}), 'Clash sign-ups cleared')));
-  if ($('clearSlBtn')) $('clearSlBtn').addEventListener('click', twoTap(() => run(admin('newWeek', {scope:'sl'}), 'Swordland sign-ups cleared')));
-  $('weekBtn').addEventListener('click', twoTap(() => run(admin('newWeek'),'New week started')));
+  if ($('clearTaBtn')) $('clearTaBtn').addEventListener('click', twoTap(() => run(admin('newWeek', {scope:'ta'}), 'Clash sign-ups cleared (backup saved)')));
+  if ($('clearSlBtn')) $('clearSlBtn').addEventListener('click', twoTap(() => run(admin('newWeek', {scope:'sl'}), 'Swordland sign-ups cleared (backup saved)')));
+  $('weekBtn').addEventListener('click', twoTap(() => run(admin('newWeek'),'New week started (backup saved)')));
   $('addBtn').addEventListener('click', () => {
     const n = $('addName').value.trim(); if (!n) return toast('Enter a name', true);
     run(admin('addPlayer',{name:n, rank:$('addRank').value, mt:$('addMt').value, power:$('addPower').value, tc:$('addTc').value}).then(() => {
