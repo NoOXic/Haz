@@ -4,6 +4,7 @@ import {
   rrect, saveCanvasPng
 } from './state.js';
 import { apiPost, setData, byName, admin, run, isAdm, admCred } from './api.js';
+import { pasteListBox } from './paste.js';
 
 export const KVK_AVAIL_LABEL = { Full: 'Full battle', Start: 'Start only', End: 'End only' };
 
@@ -705,6 +706,39 @@ export function renderKvkAdmin(force){
     rc.appendChild(el('p',{cls:'small',style:'color:var(--gold);font-weight:700',text:'Pinned to a rally without a lead yet: ' + plan.orphanPins.map(o => o.m.name + ' (' + o.code + ')').join(', ') + '.'}));
   }
   box.appendChild(rc);
+
+  // 2b. Paste Discord list for bulk availability / skip marking
+  box.appendChild(pasteListBox({
+    title: 'Paste Discord list (bulk Full / Start / End)',
+    hint: 'Paste player names from a Discord poll — handles [HAZ] tags, @mentions, bullets, and stylized names (e.g. Beat 69 → BΞAT 69).',
+    open: !!state.kvkPasteOpen,
+    onToggle: o => { state.kvkPasteOpen = o; },
+    members: state.members,
+    actions: [
+      { v: 'Full', t: 'Full battle' },
+      { v: 'Start', t: 'Start only' },
+      { v: 'End', t: 'End only' },
+      { v: 'OFF', t: 'Skip (OFF)' },
+      { v: '', t: 'Clear availability' }
+    ],
+    defaultAction: 'Full',
+    isAlready: (m, act) => act === 'OFF' ? kvkStats(m).role === 'OFF' : kvkStats(m).avail === act,
+    async onApply(list, act, onProgress){
+      let ok = 0;
+      for (let i = 0; i < list.length; i++){
+        const m = list[i];
+        onProgress(i + 1, list.length);
+        const patch = act === 'OFF' ? { role: 'OFF' } : { avail: act };
+        await admin('kvkSet', Object.assign({ name: m.name }, patch));
+        const r = ensureKvkRow(m);
+        if (act === 'OFF') r.role = 'OFF'; else r.avail = act;
+        ok++;
+      }
+      if (document.activeElement && box.contains(document.activeElement) && typeof document.activeElement.blur === 'function') document.activeElement.blur();
+      if (hooks.renderAll) hooks.renderAll(); else renderKvkAdmin(true);
+      toast('Updated ' + ok + ' player' + (ok > 1 ? 's' : '') + ' ✓');
+    }
+  }));
 
   // 3. Full alliance roster sorted by troop level (all members!) with inline Availability + Auto/Lead/Group pin selector
   const all = state.members.map(m => ({ m, st: kvkStats(m) }));

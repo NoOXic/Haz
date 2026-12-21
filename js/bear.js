@@ -19,7 +19,7 @@ export function bearRow(m){
 
 export function bearStats(m){
   const r = bearRow(m);
-  const out = {row:r, pref: r ? r.pref : '', tg: r ? r.tg : 0, score: 0, entries: 0, rallies: 0, updated: r ? r.updated : '', est: false};
+  const out = {row:r, pref: r ? r.pref : '', tg: r ? r.tg : 0, score: 0, entries: 0, rallies: 0, updated: r ? r.updated : '', est: false, trend: null};
   if (r && r.d && r.d.length){
     const sums = [];
     r.d.slice(0,3).forEach(e => {
@@ -32,9 +32,26 @@ export function bearStats(m){
       if (!out.updated) out.updated = String(e).split('|')[0];
     });
     if (sums.length){ out.entries = sums.length; out.score = sums.reduce((x,y) => x + y, 0) / sums.length; }
+    if (sums.length >= 2 && sums[1] > 0){
+      out.trend = Math.round(((sums[0] - sums[1]) / sums[1]) * 100);
+    }
   }
   out.stale = out.entries > 0 && daysAgo(out.updated) > BEAR_STALE_DAYS;
   return out;
+}
+
+function bearTrendTxt(st){
+  if (!st || st.trend == null) return '';
+  if (st.trend > 0) return '↑ +' + st.trend + '%';
+  if (st.trend < 0) return '↓ ' + st.trend + '%';
+  return '→ 0%';
+}
+
+function bearTrendNode(st){
+  const txt = bearTrendTxt(st);
+  if (!txt) return null;
+  const col = st.trend > 0 ? 'var(--yes)' : (st.trend < 0 ? 'var(--no)' : 'var(--muted)');
+  return el('span',{style:'margin-left:5px;font-weight:700;font-size:12px;color:' + col,text:txt});
 }
 
 export function bearAll(){
@@ -432,7 +449,7 @@ function bearWhoCard(plan){
       const info = (sl ? '#' + id + ' R' + sl.ring + ', ' : '') + (st.entries ? fmtDmg(st.score) + (st.updated ? ' (' + String(st.updated).slice(5,10) + ')' : '') : 'no damage yet');
       const open = state.bearDmgOpen === m.name;
       list.appendChild(el('div',{cls:'brow'},[
-        el('div',{style:'min-width:0;flex:1'},[ el('div',{cls:'nm',style:'font-weight:700',text:m.name}), el('div',{cls:'small muted'},[ info + ' ', el('button',{type:'button',cls:'link small',style:'padding:0',text: open ? 'close' : '+ damage',onclick(){ state.bearDmgOpen = open ? null : m.name; draw(); }}) ]) ]),
+        el('div',{style:'min-width:0;flex:1'},[ el('div',{cls:'nm',style:'font-weight:700'},[ m.name, bearTrendNode(st) ]), el('div',{cls:'small muted'},[ info + ' ', el('button',{type:'button',cls:'link small',style:'padding:0',text: open ? 'close' : '+ damage',onclick(){ state.bearDmgOpen = open ? null : m.name; draw(); }}) ]) ]),
         seg([{v:'14',t:'14',c:'c14'},{v:'19',t:'19',c:'c19'},{v:'Both',t:'Both',c:'cboth'},{v:'No',t:'No',c:''}], pf, v => {
           bearSetPrefLocal(m, v); renderBear();
           admin('bearSet',{name:m.name, pref:v}).catch(e => { toast((e && e.message) || 'Error', true); refresh().catch(() => {}); });
@@ -488,7 +505,7 @@ export function renderBearAdmin(plan, renderPickerFn){
     const draw = () => {
       clear(ed);
       ed.appendChild(el('div',{cls:'who'},[ el('b',{text:m.name}), el('button',{type:'button',cls:'link',text:'Close',onclick(){ state.bearEdit = null; renderBear(); }}) ]));
-      ed.appendChild(el('div',{cls:'small muted',text:'Score ' + (st.est?'~':'') + fmtDmg(st.score) + (st.entries ? ' · ' + st.entries + ' entries · ' + st.updated : ' · no data')}));
+      ed.appendChild(el('div',{cls:'small muted'},[ 'Score ' + (st.est?'~':'') + fmtDmg(st.score) + (st.entries ? ' · ' + st.entries + ' entries · ' + st.updated : ' · no data'), bearTrendNode(st) ]));
       ed.appendChild(el('div',{style:'margin-top:8px'},[ seg([{v:'14',t:'14:00',c:'c14'},{v:'19',t:'19:00',c:'c19'},{v:'Both',t:'Both',c:'cboth'},{v:'No',t:'No',c:''}], e.pref, v => { e.pref = v; draw(); }) ]));
       const tg = el('input',{id:'edBearTg',type:'number',min:'0',max:'8',value:String(e.tg),placeholder:'TG'}); tg.addEventListener('input', () => { e.tg = tg.value; });
       const ds = [], dw = el('div',{cls:'bdmg',style:'margin-top:8px'});
@@ -537,8 +554,8 @@ function renderBearMe(plan){
     return;
   }
   const rowTxt = ['', 'First row', 'Second row', 'Third row', 'Fourth row', 'Outer row'][sl.ring] || 'Outer row';
-  const rk = bearRank(m);
-  const score = st.est ? 'No rally hits yet, so your place is a guess.' : 'Rally score ' + fmtDmg(st.score) + (rk ? ', ' + ordinal(rk.pos) + ' of ' + rk.of : '') + '.' + (st.stale ? ' Over a month old: send updated hits to R4/R5.' : '');
+  const rk = bearRank(m), trTxt = bearTrendTxt(st);
+  const score = st.est ? 'No rally hits yet, so your place is a guess.' : 'Rally score ' + fmtDmg(st.score) + (trTxt ? ' (' + trTxt + ' vs previous)' : '') + (rk ? ', ' + ordinal(rk.pos) + ' of ' + rk.of : '') + '.' + (st.stale ? ' Over a month old: send updated hits to R4/R5.' : '');
   const trapLead = (ses === '19' ? 'Trap 1 · ' + fmtSlot(19) : 'Trap 2 · ' + fmtSlot(14)) + (st.pref === 'Both' ? ' (you said both)' : '');
   const c = _sealCardFn(['PLACE', String(sl.id)], ses === '19' ? '' : 'red', 'You are at place ' + sl.id,
     trapLead, ses === '19' ? 'blue' : 'red',
@@ -602,7 +619,7 @@ function renderBearRank(plan){
   if (!withData.length){ box.appendChild(el('div',{cls:'empty small',text:'No damage added yet. Until then places use an estimate from Mystic Trial (~).'})); return; }
   const t = el('table',{cls:'btab'}); t.appendChild(el('tr',null,[el('th',{text:'#'}), el('th',{text:'Player'}), el('th',{text:'TG'}), el('th',{text:'Plays'}), el('th',{cls:'n',text:'Avg'}), el('th',{cls:'n',text:'Updated'})]));
   withData.forEach((x, i) => {
-    const tr = el('tr',{cls: x.m.name === load('haz_find') ? 'me' : null},[ el('td',{text:String(i+1)}), el('td',{text:x.m.name}), el('td',{text: x.tg ? String(x.tg) : '–'}), el('td',{text: x.pref === 'Both' ? 'Both' : x.pref ? x.pref + ':00' : '–'}), el('td',{cls:'n',text:fmtDmg(x.score)}), el('td',{cls:'n' + (x.stale ? ' stale' : ''), text: String(x.updated).slice(5,10) || '–'}) ]);
+    const tr = el('tr',{cls: x.m.name === load('haz_find') ? 'me' : null},[ el('td',{text:String(i+1)}), el('td',{text:x.m.name}), el('td',{text: x.tg ? String(x.tg) : '–'}), el('td',{text: x.pref === 'Both' ? 'Both' : x.pref ? x.pref + ':00' : '–'}), el('td',{cls:'n'},[ fmtDmg(x.score), bearTrendNode(x) ]), el('td',{cls:'n' + (x.stale ? ' stale' : ''), text: String(x.updated).slice(5,10) || '–'}) ]);
     if (state.admPass !== null){
       const editRow = () => { state.bearEdit = x.m.name; state.admSec = 'bear'; hooks.showAdmSec(); hooks.setTab('admin'); renderBear(); };
       tr.style.cursor = 'pointer'; tr.setAttribute('tabindex','0'); tr.setAttribute('role','button');

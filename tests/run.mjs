@@ -306,6 +306,7 @@ const { SL_TEAMS } = await import('../js/sl-data.js');
 const { taPlan } = await import('../js/ta.js');
 const { bearPlan, bearStats } = await import('../js/bear.js');
 const { rosterAudit, rosterAuditText, renderRosterAudit } = await import('../js/admin.js');
+const { matchDiscordNames, pasteListBox } = await import('../js/paste.js');
 
 function resetState(){
   state.members = [];
@@ -467,7 +468,7 @@ await test('slPlan, RAID Phase 1 route sanity, and renderSlAdmin isEditing + clo
 
   renderSlAdmin();
   const dets = findAll(domIds.slAdmin, n => n.tagName === 'DETAILS');
-  assert.equal(dets.length, 2);
+  assert.equal(dets.length, 3);
   dets.forEach(d => assert.ok(!('open' in d.attrs), 'SL <details> cards must be closed by default'));
 
   // isEditing guard on SL search input
@@ -492,7 +493,7 @@ await test('taPlan assigns commanders, lanes, and respects pins', () => {
   assert.equal(tp.cmd[0].name, 'T1');
 });
 
-await test('bearPlan places sessions and bearStats flags stale scores (>30d)', () => {
+await test('bearPlan places sessions and bearStats computes stale (>30d) and damage trend %', () => {
   resetState();
   state.members = [
     { name: 'Fresh14', gid: '1', rank: 'R4', power: 100e6, mt: 1500, mtSort: 1500, s: {}, g: {} },
@@ -500,14 +501,16 @@ await test('bearPlan places sessions and bearStats flags stale scores (>30d)', (
   ];
   const today = new Date().toISOString().slice(0, 10);
   state.bear = [
-    { gid: '1', name: 'Fresh14', pref: '14', tg: 8, pin: 0, placed: 0, d: [today + '|900000000,850000000'], updated: today },
+    { gid: '1', name: 'Fresh14', pref: '14', tg: 8, pin: 0, placed: 0, d: [today + '|1200000000', '2026-12-18|1000000000'], updated: today },
     { gid: '2', name: 'Stale19', pref: '19', tg: 7, pin: 0, placed: 0, d: ['2026-01-01|700000000'], updated: '2026-01-01' }
   ];
   const bp = bearPlan();
   assert.ok(bp.placed.Fresh14 > 0, 'Fresh14 must be placed on Bear grid');
   assert.ok(bp.placed.Stale19 > 0, 'Stale19 must be placed on Bear grid');
   assert.equal(bearStats(state.members[0]).stale, false);
+  assert.equal(bearStats(state.members[0]).trend, 20, '1.2B vs 1.0B should give +20% trend');
   assert.equal(bearStats(state.members[1]).stale, true);
+  assert.equal(bearStats(state.members[1]).trend, null, 'Single Bear entry should have null trend');
 });
 
 await test('rosterAudit flags noMp, staleBear, noJoiners, noMt and renders Attention needed card', () => {
@@ -542,6 +545,58 @@ await test('rosterAudit flags noMp, staleBear, noJoiners, noMt and renders Atten
   renderRosterAudit(() => {});
   const h2 = findAll(domIds.admAudit, n => n.tagName === 'H2')[0];
   assert.equal(h2.textContent, 'Attention needed (2)');
+});
+
+await test('matchDiscordNames and pasteListBox handle tags, mentions, stylized names, and typos', async () => {
+  const members = [
+    { name: 'BΞAT 69', gid: '1' },
+    { name: 'Marrowgar', gid: '2' },
+    { name: 'Edgar', gid: '3' },
+    { name: 'NoOX', gid: '4' }
+  ];
+  const raw = [
+    '1. @[HAZ] Beat 69 (Full)',
+    '✅ Marrowgar — 140M',
+    'edgr',
+    'NoOX, NoOX',
+    'UnknownGhost999'
+  ].join('\n');
+  const res = matchDiscordNames(raw, members);
+  assert.deepEqual(res.matched.map(x => x.m.name), ['BΞAT 69', 'Marrowgar', 'Edgar', 'NoOX']);
+  assert.deepEqual(res.unmatched, ['UnknownGhost999']);
+
+  let applied = null;
+  const widget = pasteListBox({
+    title: 'Test paste',
+    members,
+    actions: [{ v: 'Full', t: 'Full battle' }],
+    isAlready: m => m.name === 'NoOX',
+    async onApply(list, act){ applied = { names: list.map(m => m.name), act }; }
+  });
+  assert.ok(!('open' in widget.attrs), 'pasteListBox must be closed by default');
+  const ta = findAll(widget, n => n.tagName === 'TEXTAREA')[0];
+  ta.value = 'Beat 69, NoOX';
+  ta.dispatch('input');
+  const applyBtn = findAll(widget, n => n.tagName === 'BUTTON' && n.textContent.startsWith('Apply'))[0];
+  assert.ok(applyBtn && !applyBtn.disabled, 'Apply button should enable for unmatched-already players');
+  applyBtn.click();
+  await new Promise(r => setTimeout(r, 10));
+  assert.deepEqual(applied, { names: ['BΞAT 69'], act: 'Full' }, 'Already-set player NoOX must be skipped');
+});
+
+await test('PWA manifest.webmanifest and PNG icons are valid and referenced in index.html', () => {
+  const manifestPath = path.join(ROOT, 'manifest.webmanifest');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  assert.equal(manifest.display, 'standalone');
+  assert.ok(Array.isArray(manifest.icons) && manifest.icons.length >= 2);
+  manifest.icons.forEach(ic => {
+    const p = path.join(ROOT, ic.src);
+    assert.ok(fs.existsSync(p) && fs.statSync(p).size > 1000, 'Missing or empty icon: ' + ic.src);
+  });
+  assert.ok(fs.existsSync(path.join(ROOT, 'icons', 'apple-touch-icon.png')));
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.match(html, /rel="manifest"\s+href="manifest\.webmanifest"/);
+  assert.match(html, /apple-touch-icon\.png/);
 });
 
 console.log('\nALL ' + passed + ' TESTS PASSED ✓\n');

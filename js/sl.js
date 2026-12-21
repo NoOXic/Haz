@@ -11,6 +11,7 @@ import {
 } from './state.js';
 import { byName, admin, run } from './api.js';
 import { kvkStats } from './kvk.js';
+import { pasteListBox } from './paste.js';
 
 const TEAM_ORDER = ['CORE', 'NORTH', 'SOUTH', 'RAID'];
 const RUNNER_TEAMS = ['NORTH', 'SOUTH', 'RAID'];
@@ -1052,6 +1053,35 @@ export function renderSlAdmin(force){
   whoBox.appendChild(qInp); whoBox.appendChild(fb); whoBox.appendChild(list);
   drawWho();
   box.appendChild(whoBox);
+
+  const slEvShort = SL_EVENTS.filter(x => x.k === ev)[0].short;
+  box.appendChild(pasteListBox({
+    title: 'Paste Discord list (' + slEvShort + ')',
+    hint: 'Paste player names from Discord to add them to ' + slEvShort + ' (or move to bench) in one go.',
+    open: !!state.admSlPasteOpen,
+    onToggle: o => { state.admSlPasteOpen = o; },
+    members: state.members,
+    actions: [
+      { v: 'Yes', t: 'Add to ' + slEvShort },
+      { v: '', t: 'Move to bench' }
+    ],
+    defaultAction: 'Yes',
+    isAlready: (m, act) => (m.s[ev] === 'Yes') === (act === 'Yes'),
+    async onApply(list, act, onProgress){
+      let ok = 0;
+      for (let i = 0; i < list.length; i++){
+        const m = list[i];
+        onProgress(i + 1, list.length);
+        const patch = {}; patch[ev] = act;
+        await admin('setSignup', { name: m.name, s: patch });
+        m.s[ev] = act; if (!act) m.g[ev] = '';
+        ok++;
+      }
+      if (document.activeElement && box.contains(document.activeElement) && typeof document.activeElement.blur === 'function') document.activeElement.blur();
+      if (hooks.renderAll) hooks.renderAll(); else renderSlAdmin(true);
+      toast('Updated ' + ok + ' player' + (ok > 1 ? 's' : '') + ' for ' + slEvShort + ' ✓');
+    }
+  }));
 
   // Plan check card
   const chkCard = el('div', { cls: 'card' }, [ el('h2', null, ['Plan check']) ]);
