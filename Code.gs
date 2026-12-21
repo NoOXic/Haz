@@ -1139,41 +1139,78 @@ function discordStatus_() {
   };
 }
 
+function splitDiscordChunks_(msg, limit) {
+  var max = limit || 1900;
+  var text = String(msg || '').trim();
+  if (!text) return [];
+  if (text.length <= max) return [text];
+  var lines = text.split('\n'), chunks = [], cur = '';
+  lines.forEach(function (line) {
+    if (line.length > max) {
+      if (cur) { chunks.push(cur); cur = ''; }
+      var rem = line;
+      while (rem.length > max) {
+        var cut = Math.max(rem.lastIndexOf(', ', max), rem.lastIndexOf(' ', max));
+        if (cut < Math.floor(max * 0.5)) cut = max;
+        chunks.push(rem.slice(0, cut).trim());
+        rem = rem.slice(cut).replace(/^[,\s]+/, '');
+      }
+      if (rem) cur = rem;
+      return;
+    }
+    var next = cur ? cur + '\n' + line : line;
+    if (next.length > max) {
+      if (cur) chunks.push(cur);
+      cur = line;
+    } else {
+      cur = next;
+    }
+  });
+  if (cur) chunks.push(cur);
+  return chunks;
+}
+
 function sendDiscord_(channel, text, pngBase64, filename) {
   var props = PropertiesService.getScriptProperties();
   var url = channel === 'r4'
     ? (props.getProperty('DISCORD_WEBHOOK_R4') || props.getProperty('DISCORD_WEBHOOK'))
     : props.getProperty('DISCORD_WEBHOOK');
   if (!url) throw new Error('Discord webhook is not configured yet (R4/R5 → Discord).');
-  var msg = String(text || '').trim();
-  if (msg.length > 1950) msg = msg.slice(0, 1948) + '…';
-  var res;
-  if (pngBase64) {
-    var b64 = String(pngBase64).replace(/^data:image\/png;base64,/, '');
-    var bytes = Utilities.base64Decode(b64);
-    var fname = String(filename || 'haz-plan.png').replace(/[^a-zA-Z0-9._-]/g, '') || 'haz-plan.png';
-    var blob = Utilities.newBlob(bytes, 'image/png', fname);
-    res = UrlFetchApp.fetch(url, {
-      method: 'post',
-      payload: {
-        payload_json: JSON.stringify({ content: msg }),
-        file: blob
-      },
-      muteHttpExceptions: true
-    });
-  } else {
-    if (!msg) throw new Error('Nothing to post to Discord');
-    res = UrlFetchApp.fetch(url, {
-      method: 'post',
-      contentType: 'application/json',
-      payload: JSON.stringify({ content: msg }),
-      muteHttpExceptions: true
-    });
-  }
-  var code = res.getResponseCode();
-  if (code < 200 || code >= 300) {
-    throw new Error('Discord error ' + code + ': ' + String(res.getContentText() || '').slice(0, 140));
-  }
+  var chunks = splitDiscordChunks_(text, 1900);
+  if (!chunks.length && !pngBase64) throw new Error('Nothing to post to Discord');
+  if (!chunks.length) chunks = [''];
+
+  chunks.forEach(function (part, idx) {
+    if (idx > 0 && typeof Utilities !== 'undefined' && typeof Utilities.sleep === 'function') {
+      Utilities.sleep(350);
+    }
+    var res;
+    if (idx === 0 && pngBase64) {
+      var b64 = String(pngBase64).replace(/^data:image\/png;base64,/, '');
+      var bytes = Utilities.base64Decode(b64);
+      var fname = String(filename || 'haz-plan.png').replace(/[^a-zA-Z0-9._-]/g, '') || 'haz-plan.png';
+      var blob = Utilities.newBlob(bytes, 'image/png', fname);
+      res = UrlFetchApp.fetch(url, {
+        method: 'post',
+        payload: {
+          payload_json: JSON.stringify({ content: part }),
+          file: blob
+        },
+        muteHttpExceptions: true
+      });
+    } else {
+      res = UrlFetchApp.fetch(url, {
+        method: 'post',
+        contentType: 'application/json',
+        payload: JSON.stringify({ content: part }),
+        muteHttpExceptions: true
+      });
+    }
+    var code = res.getResponseCode();
+    if (code < 200 || code >= 300) {
+      throw new Error('Discord error ' + code + ': ' + String(res.getContentText() || '').slice(0, 140));
+    }
+  });
 }
 
 function syncReminderTrigger_(enabled) {

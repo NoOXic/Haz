@@ -703,12 +703,20 @@ await test('Code.gs Discord webhook validation, PNG multipart post, and 24h/1h r
   assert.equal(pub.settings.discord.reminders, true);
   assert.ok(!JSON.stringify(pub).includes('abcDEF_123'), 'Webhook secret must NEVER leak into publicData_');
 
-  // Post text + PNG
-  ctx.admin_({ op: 'postDiscord', pass: 'secret', text: 'KvK Plan', pngBase64: 'data:image/png;base64,iVBORw0KGgo=', filename: 'haz-kvk.png' });
-  assert.equal(fetches.length, 1);
+  // Post long message (30+ players, >2500 chars) + PNG -> splits into 2 chunks cleanly with zero data loss
+  const longLines = [];
+  for (let i = 1; i <= 35; i++) longLines.push('CORE · Player' + i + ' — https://nooxic.github.io/Haz/?me=Player' + i + '&extra=padding_text');
+  const longText = longLines.join('\n');
+  assert.ok(longText.length > 2200);
+  ctx.admin_({ op: 'postDiscord', pass: 'secret', text: longText, pngBase64: 'data:image/png;base64,iVBORw0KGgo=', filename: 'haz-sl.png' });
+  assert.equal(fetches.length, 2, 'Long Discord message must split into 2 posts instead of truncating');
   assert.equal(fetches[0].url, hook);
   assert.equal(fetches[0].opts.payload.file.mime, 'image/png');
-  assert.equal(fetches[0].opts.payload.file.name, 'haz-kvk.png');
+  assert.equal(fetches[0].opts.payload.file.name, 'haz-sl.png');
+  const part1 = JSON.parse(fetches[0].opts.payload.payload_json).content;
+  const part2 = JSON.parse(fetches[1].opts.payload).content;
+  assert.ok(part1.length <= 1900 && part2.length <= 1900);
+  assert.equal(part1 + '\n' + part2, longText, 'Joined chunks must preserve every single line');
 
   // Automated 24h reminder fires once at T-24h and deduplicates on second check
   const t24 = Date.UTC(2026, 11, 21, 14, 0, 0); // 24h before 2026-12-22 14:00 UTC
@@ -721,6 +729,25 @@ await test('Code.gs Discord webhook validation, PNG multipart post, and 24h/1h r
   const t1 = Date.UTC(2026, 11, 22, 13, 0, 0); // 1h before 2026-12-22 14:00 UTC
   const r3 = ctx.checkReminders_(t1);
   assert.equal(r3.sent, 1);
+});
+
+await test('renderDiscordCard re-clicking active On button does not turn Auto reminders off', async () => {
+  resetState();
+  resetDom(['admDiscord']);
+  state.settings.discord = { main: true, r4: false, reminders: true };
+  let fetchCalls = 0;
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = () => { fetchCalls++; return Promise.resolve({ json: () => Promise.resolve({ ok: true, data: { ok: true, members: [] } }) }); };
+  try {
+    const { renderDiscordCard } = await import('../js/admin.js');
+    renderDiscordCard();
+    const onBtn = findAll(domIds.admDiscord, n => n.tagName === 'BUTTON' && n.textContent === 'On')[0];
+    assert.ok(onBtn, 'Expected On button');
+    onBtn.click();
+    assert.equal(fetchCalls, 0, 'Re-clicking already-active On button must not call discordConfig');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
 });
 
 console.log('\nALL ' + passed + ' TESTS PASSED ✓\n');

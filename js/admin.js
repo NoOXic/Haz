@@ -229,7 +229,9 @@ export function renderDiscordCard(){
   const remRow = el('div', { cls: 'row', style: 'margin-top:8px' }, [
     el('span', { cls: 'lbl', text: 'Auto reminders (24h & 1h before Bear/Clash/SL)' }),
     seg([{ v: true, t: 'On', c: 'yes' }, { v: false, t: 'Off', c: 'no' }], remOn, v => {
-      remOn = v === true;
+      if (v !== true && v !== false) return; // ignore re-tapping already active On/Off
+      if (v === remOn) return;
+      remOn = v;
       run(admin('discordConfig', { reminders: remOn }).then(r => {
         if (remOn && r && r.trigger === 'manual') toast('Saved ✓ Add hourly trigger for hourlyDiscordReminders in Apps Script');
       }), remOn ? 'Auto reminders enabled ✓' : 'Auto reminders turned off');
