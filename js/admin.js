@@ -10,6 +10,7 @@ import { slPlan } from './sl.js';
 import { bearPlan, bearAll, bearStats, bearMoves, bearRemindersText } from './bear.js';
 import { kvkPlan, kvkStats, kvkRemindersText } from './kvk.js';
 import { renderPicker } from './home.js';
+import { pasteListBox } from './paste.js';
 
 export function showAdmSec(){
   ['ta','sl','bear','kvk','roster','week'].forEach(k => { if ($('admSec-'+k)) $('admSec-'+k).classList.toggle('hide', k !== state.admSec); });
@@ -237,6 +238,41 @@ export function renderAdmin(){
         }},[ el('span',{cls:'nm'},[ el('span',{style:'display:inline-block;width:22px;color:'+(yes?'var(--gold)':'var(--muted)'),text: yes ? '✓' : '○'}), m.name ]), el('span',{cls:'tag',text:m.rank+' · MT '+mtTxt(m)}) ]));
       });
     list.scrollTop = keepTop;
+  }
+  const tpBox = $('admTaPaste');
+  if (tpBox){
+    tpBox.classList.toggle('hide', ev === 'viking');
+    if (ev !== 'viking' && !isEditing(tpBox)){
+      clear(tpBox);
+      const evShort = EVENTS.filter(e => e.k === ev)[0].short;
+      tpBox.appendChild(pasteListBox({
+        title: 'Paste Discord list (' + evShort + ')',
+        hint: 'Paste player names from Discord to add them to ' + evShort + ' (or move to bench) in one go.',
+        open: !!state.admTaPasteOpen,
+        onToggle: o => { state.admTaPasteOpen = o; },
+        members: state.members,
+        actions: [
+          { v: 'Yes', t: 'Add to ' + evShort },
+          { v: '', t: 'Move to bench' }
+        ],
+        defaultAction: 'Yes',
+        isAlready: (m, act) => (m.s[ev] === 'Yes') === (act === 'Yes'),
+        async onApply(list2, act, onProgress){
+          let ok = 0;
+          for (let i = 0; i < list2.length; i++){
+            const m = list2[i];
+            onProgress(i + 1, list2.length);
+            const patch = {}; patch[ev] = act;
+            await admin('setSignup', { name: m.name, s: patch });
+            m.s[ev] = act; if (!act) m.g[ev] = '';
+            ok++;
+          }
+          if (document.activeElement && tpBox.contains(document.activeElement) && typeof document.activeElement.blur === 'function') document.activeElement.blur();
+          hooks.renderAll();
+          toast('Updated ' + ok + ' player' + (ok > 1 ? 's' : '') + ' for ' + evShort + ' ✓');
+        }
+      }));
+    }
   }
   const ap = $('admPlan'); clear(ap);
   if (ev !== 'viking'){
