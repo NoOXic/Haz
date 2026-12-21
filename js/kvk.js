@@ -1,6 +1,6 @@
 import { HERO_GEN } from './data.js';
 import {
-  state, hooks, $, el, clear, norm, load, toast, copyText, fmtPow, seg, twoTap
+  state, hooks, $, el, clear, isEditing, norm, load, toast, copyText, fmtPow, seg, twoTap
 } from './state.js';
 import { apiPost, setData, byName, admin, run, isAdm, admCred } from './api.js';
 
@@ -401,8 +401,10 @@ const KVK_SORTS = {
   pow:  (a,b) => (b.m.power - a.m.power) || (b.st.best - a.st.best) || a.m.name.localeCompare(b.m.name)
 };
 
-export function renderKvkAdmin(){
-  const box = $('kvkAdmin'); if (!box) return; clear(box);
+export function renderKvkAdmin(force){
+  const box = $('kvkAdmin'); if (!box) return;
+  if (!force && isEditing(box)) return; // protect active search / dropdown during background refresh
+  clear(box);
   const win = state.kvkWindow === 'start' || state.kvkWindow === 'end' ? state.kvkWindow : 'all';
   const plan = kvkPlan(win), cfg = kvkCfg();
 
@@ -416,7 +418,7 @@ export function renderKvkAdmin(){
   });
   sb.disabled = kvkSyncState.running;
   const resetBtn = el('button',{type:'button',cls:'btn ghost',text:'Reset KvK roles & availability'});
-  resetBtn.addEventListener('click', twoTap(() => run(admin('kvkReset'), 'KvK roles & availability cleared ✓')));
+  resetBtn.addEventListener('click', twoTap(() => run(admin('kvkReset').then(() => { renderKvkAdmin(true); }), 'KvK roles & availability cleared ✓')));
   sync.appendChild(el('div',{cls:'btns'},[
     sb,
     el('button',{type:'button',cls:'btn ghost',text:'Copy KvK plan (Discord)',onclick(){ copyText(kvkPlanText(plan), 'KvK plan copied ✓'); }}),
@@ -433,7 +435,7 @@ export function renderKvkAdmin(){
         { v: 'all', t: 'All', c: '' },
         { v: 'start', t: 'Start', c: 'yes' },
         { v: 'end', t: 'End', c: 'mid' }
-      ], win, v => { state.kvkWindow = v || 'all'; renderKvkAdmin(); })
+      ], win, v => { state.kvkWindow = v || 'all'; renderKvkAdmin(true); })
     ]),
     el('p',{cls:'small muted',style:'margin:4px 0',text:
       win === 'start' ? 'Opening shift: Full battle + Start only players (End-only excluded from Auto).'
@@ -532,8 +534,8 @@ export function renderKvkAdmin(){
       const jSummary = joinTxt(x.st.joiners, 3);
 
       const sel = el('select',{cls:'pin',title:'KvK role or rally group','aria-label':'KvK role for ' + x.m.name, onchange(){
-        const v = this.value, b = this; b.disabled = true;
-        run(admin('kvkSet',{ name: x.m.name, role: v }).then(() => {}, e => { b.value = cur; b.disabled = false; throw e; }),
+        const v = this.value, b = this; b.blur(); b.disabled = true;
+        run(admin('kvkSet',{ name: x.m.name, role: v }).then(() => { b.disabled = false; renderKvkAdmin(true); }, e => { b.value = cur; b.disabled = false; throw e; }),
           v ? x.m.name + ' → ' + (roleOpts.filter(o => o.v === v)[0] || {t:v}).t : x.m.name + ' back to Auto');
       }});
       const hasCurInOpts = roleOpts.some(o => o.v === cur);
@@ -556,7 +558,7 @@ export function renderKvkAdmin(){
           onclick(){
             const next = on ? '' : a[0];
             const b = this; b.disabled = true;
-            run(admin('kvkSet',{ name: x.m.name, avail: next }).then(() => {}, e => { b.disabled = false; throw e; }),
+            run(admin('kvkSet',{ name: x.m.name, avail: next }).then(() => { b.disabled = false; renderKvkAdmin(true); }, e => { b.disabled = false; throw e; }),
               next ? x.m.name + ': ' + KVK_AVAIL_LABEL[next] : x.m.name + ': availability cleared');
           }
         }));
@@ -595,7 +597,7 @@ export function renderKvkAdmin(){
   box.appendChild(rosterCard);
 
   // 4. Collapsible Heroes in HAZ matrix
-  const hc = el('details',{cls:'card',open: !!state.kvkHeroesOpen});
+  const hc = el('details',{cls:'card',open: state.kvkHeroesOpen ? '' : null});
   hc.addEventListener('toggle', () => { state.kvkHeroesOpen = hc.open; });
   hc.appendChild(el('summary',{style:'cursor:pointer;font-weight:700',text:'Heroes in HAZ (' + plan.reported + ' players reported)'}));
   const t = el('table',{cls:'ktbl',style:'margin-top:8px'},[ el('tr',{},[ el('th',{text:'Hero'}), el('th',{text:'Players (stars)'}) ]) ]);
