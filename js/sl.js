@@ -1012,7 +1012,7 @@ export function renderSlAdmin(){
 
   // Who plays SL collapsible list
   const p = slPlan(ev);
-  const whoBox = el('details', { cls: 'card', open: !!state.admSlWhoOpen });
+  const whoBox = el('details', { cls: 'card', open: state.admSlWhoOpen ? '' : null });
   whoBox.addEventListener('toggle', () => { state.admSlWhoOpen = whoBox.open; });
   whoBox.appendChild(el('summary', { style: 'cursor:pointer;font-weight:700', text: 'Who plays ' + SL_EVENTS.filter(x => x.k === ev)[0].short + ' — ' + p.total + ' selected' }));
   whoBox.appendChild(el('p', { cls: 'muted small', style: 'margin:8px 0', text: 'Tap a player to add or remove them. Sorted by Power.' }));
@@ -1102,7 +1102,7 @@ export function renderSlReviewStats(box){
 }
 
 function slReviewBox(){
-  const det = el('details', { cls: 'card', id: 'slReviewBox', open: !!state.admSlRvOpen });
+  const det = el('details', { cls: 'card', id: 'slReviewBox', open: state.admSlRvOpen ? '' : null });
   det.addEventListener('toggle', () => { state.admSlRvOpen = det.open; });
   det.appendChild(el('summary', { style: 'cursor:pointer;font-weight:700', text: 'After battle' }));
   const form = el('div', { id: 'slReviewForm' });
