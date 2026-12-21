@@ -40,8 +40,10 @@ export const state = {
   kvkSort: 'best',
   kvkFilter: 'all',
   kvkWindow: 'all',
+  kvkViewWindow: 'all',
   kvkQ: '',
   kvkHeroesOpen: false,
+  auditTab: '',
   offlineAt: 0,
   syncingBg: false,
   pickMe: false

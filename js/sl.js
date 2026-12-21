@@ -5,7 +5,7 @@ import {
   SL_TEAMS, SL_TIMELINE, SL_PREP
 } from './sl-data.js';
 import {
-  state, hooks, $, el, clear, fmtPow, norm, firstSentence,
+  state, hooks, $, el, clear, isEditing, fmtPow, norm, firstSentence,
   load, store, toast, copyText, seg, meLink, slSpawnOf, evLabel,
   rrect, wrapText, saveCanvasPng, isDark, hasLocalOffset, utcToLocal, fmtSlot
 } from './state.js';
@@ -482,8 +482,8 @@ function slMemberLine(m, role, ev, adm){
   ]);
   if (adm){
     const sel = el('select', { cls: 'pin', title: 'Pin SL role', 'aria-label': 'Pin SL role for ' + m.name, onchange(){
-      const v = this.value, b = this; b.disabled = true;
-      run(admin('setGroup', { ev, name: m.name, group: v }).then(() => {}, e => { b.value = cur; b.disabled = false; throw e; }),
+      const v = this.value, b = this; b.blur(); b.disabled = true;
+      run(admin('setGroup', { ev, name: m.name, group: v }).then(() => { b.disabled = false; renderSlAdmin(true); }, e => { b.value = cur; b.disabled = false; throw e; }),
         v ? m.name + ' pinned: ' + SL_PIN_LABEL[v] : m.name + ' back to auto');
     }});
     [''].concat(SL_PIN_CODES).forEach(c => {
@@ -978,8 +978,9 @@ export function slChecks(ev, p){
   return out;
 }
 
-export function renderSlAdmin(){
+export function renderSlAdmin(force){
   const box = $('slAdmin'); if (!box) return;
+  if (!force && isEditing(box)) return; // protect active search / dropdown / review note during background refresh
   clear(box);
   if (state.admPass === null) return;
 
@@ -988,7 +989,7 @@ export function renderSlAdmin(){
   const chips = el('div', { cls: 'chips' });
   SL_EVENTS.forEach(e => {
     const pp = e.k === 'sl14' ? p14 : p19;
-    chips.appendChild(el('button', { type: 'button', cls: 'chip' + (ev === e.k ? ' on' : ''), onclick(){ state.admSlEv = e.k; renderSlAdmin(); } }, [
+    chips.appendChild(el('button', { type: 'button', cls: 'chip' + (ev === e.k ? ' on' : ''), onclick(){ state.admSlEv = e.k; renderSlAdmin(true); } }, [
       e.short, el('span', { cls: 'n', text: pp.fighting + '/' + SL_MAX })
     ]));
   });
@@ -1000,7 +1001,7 @@ export function renderSlAdmin(){
   [['Blue', 'Blue (Left)', 'c19'], ['Red', 'Red (Right)', 'c14']].forEach(s => {
     spSeg.appendChild(el('button', {
       type: 'button', cls: (s[0] === spawn ? 'on ' : '') + s[2], text: s[1],
-      onclick(){ run(admin('setSpawn', { ev, spawn: s[0] }), s[0] + ' spawn saved ✓'); }
+      onclick(){ run(admin('setSpawn', { ev, spawn: s[0] }).then(() => { renderSlAdmin(true); }), s[0] + ' spawn saved ✓'); }
     }));
   });
   box.appendChild(el('div', { cls: 'card' }, [
@@ -1038,6 +1039,7 @@ export function renderSlAdmin(){
         list.appendChild(el('button', { type: 'button', cls: 'pick' + (yes ? ' sel' : ''), onclick(){
           const old = m.s[ev], val = yes ? '' : 'Yes', patch = {}; patch[ev] = val;
           m.s[ev] = val; if (!val) m.g[ev] = '';
+          if (document.activeElement && box.contains(document.activeElement) && typeof document.activeElement.blur === 'function') document.activeElement.blur();
           hooks.renderAll();
           admin('setSignup', { name: m.name, s: patch }).catch(e => { m.s[ev] = old; hooks.renderAll(); toast(e.message, true); });
         }}, [
@@ -1139,7 +1141,7 @@ function slReviewBox(){
       run(admin('saveReview', {
         ev: rv.ev, sector: sp, date: rv.date, place: rv.place,
         temple: rv.shrine, taken: picked.join(', '), lost: '', note: noteEl.value
-      }).then(() => { state.slRv = null; }), 'Swordland review saved ✓');
+      }).then(() => { state.slRv = null; renderSlAdmin(true); }), 'Swordland review saved ✓');
     }}));
   };
 

@@ -1,0 +1,547 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+let passed = 0;
+
+async function test(name, fn){
+  try {
+    await fn();
+    passed++;
+    console.log('  ✓ ' + name);
+  } catch (err) {
+    console.error('  ✗ ' + name);
+    throw err;
+  }
+}
+
+/* ---------- Minimal DOM & Canvas mock for ESM browser modules ---------- */
+class MockEl {
+  constructor(tag){
+    this.tagName = String(tag || 'div').toUpperCase();
+    this.attrs = {};
+    this.children = [];
+    this.parent = null;
+    this.textContent = '';
+    this.className = '';
+    this.value = '';
+    this.disabled = false;
+    this.open = false;
+    this.scrollTop = 0;
+    this.listeners = {};
+    this.width = 0;
+    this.height = 0;
+    this.classList = {
+      _set: new Set(),
+      toggle(c, force){
+        if (force === undefined) { if (this._set.has(c)) this._set.delete(c); else this._set.add(c); }
+        else if (force) this._set.add(c);
+        else this._set.delete(c);
+      },
+      add(c){ this._set.add(c); },
+      remove(c){ this._set.delete(c); },
+      contains(c){ return this._set.has(c); }
+    };
+  }
+  setAttribute(k, v){
+    this.attrs[k] = String(v);
+    if (k === 'id') this.id = String(v);
+    if (k === 'value') this.value = String(v);
+    if (k === 'open') this.open = true;
+  }
+  getAttribute(k){ return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; }
+  appendChild(c){
+    if (c && typeof c === 'object') c.parent = this;
+    this.children.push(c);
+    return c;
+  }
+  removeChild(c){
+    const i = this.children.indexOf(c);
+    if (i >= 0) this.children.splice(i, 1);
+  }
+  get firstChild(){ return this.children[0] || null; }
+  addEventListener(ev, fn){ (this.listeners[ev] = this.listeners[ev] || []).push(fn); }
+  dispatch(ev, evtObj){
+    (this.listeners[ev] || []).forEach(fn => fn.call(this, evtObj || { target: this }));
+  }
+  contains(n){
+    let cur = n;
+    while (cur){ if (cur === this) return true; cur = cur.parent; }
+    return false;
+  }
+  blur(){ if (globalThis.document.activeElement === this) globalThis.document.activeElement = null; }
+  focus(){ globalThis.document.activeElement = this; }
+  scrollIntoView(){}
+  remove(){ if (this.parent) this.parent.removeChild(this); }
+  click(){ this.dispatch('click'); }
+  querySelectorAll(){ return []; }
+  getContext(){
+    return {
+      fillStyle: '', strokeStyle: '', lineWidth: 1, lineJoin: '', font: '', textAlign: 'left',
+      fillRect(){}, strokeRect(){}, beginPath(){}, moveTo(){}, lineTo(){}, arcTo(){}, arc(){}, quadraticCurveTo(){},
+      closePath(){}, fill(){}, stroke(){}, save(){}, restore(){}, clip(){}, translate(){}, scale(){},
+      drawImage(){}, fillText(){},
+      measureText(s){ return { width: String(s || '').length * 10 }; }
+    };
+  }
+  toBlob(cb){ cb(new Blob(['png'], { type: 'image/png' })); }
+  toDataURL(){ return 'data:image/png;base64,AAAA'; }
+}
+
+function findAll(root, pred, out = []){
+  if (!root || typeof root !== 'object') return out;
+  if (pred(root)) out.push(root);
+  (root.children || []).forEach(c => findAll(c, pred, out));
+  return out;
+}
+
+const domIds = {};
+function resetDom(ids = []){
+  Object.keys(domIds).forEach(k => delete domIds[k]);
+  ids.forEach(id => { const n = new MockEl('div'); n.id = id; domIds[id] = n; });
+  globalThis.document.activeElement = null;
+}
+
+globalThis.document = {
+  getElementById: id => domIds[id] || null,
+  createElement: tag => new MockEl(tag),
+  createElementNS: (_ns, tag) => new MockEl(tag),
+  createTextNode: s => ({ text: String(s) }),
+  querySelectorAll: () => [],
+  body: new MockEl('body'),
+  documentElement: { getAttribute: () => '' },
+  activeElement: null,
+  hidden: false
+};
+globalThis.window = globalThis;
+globalThis.location = { origin: 'https://nooxic.github.io', pathname: '/Haz/', search: '', href: 'https://nooxic.github.io/Haz/' };
+const lsMap = {};
+globalThis.localStorage = {
+  getItem: k => Object.prototype.hasOwnProperty.call(lsMap, k) ? lsMap[k] : null,
+  setItem: (k, v) => { lsMap[k] = String(v); },
+  removeItem: k => { delete lsMap[k]; }
+};
+globalThis.sessionStorage = {
+  getItem: () => null, setItem(){}, removeItem(){}
+};
+globalThis.URL = Object.assign(globalThis.URL || {}, {
+  createObjectURL: () => 'blob:mock',
+  revokeObjectURL: () => {}
+});
+
+/* ---------- 1. Syntax & Static Regression Checks ---------- */
+console.log('\n1. Syntax & static regression checks');
+
+await test('node --check passes on all js/*.js and sw.js', () => {
+  const jsFiles = fs.readdirSync(path.join(ROOT, 'js')).filter(f => f.endsWith('.js')).map(f => path.join(ROOT, 'js', f));
+  jsFiles.push(path.join(ROOT, 'sw.js'));
+  jsFiles.forEach(f => execFileSync(process.execPath, ['--check', f], { stdio: 'pipe' }));
+});
+
+await test('no el("details", { ..., open: boolean }) bug across js/*.js', () => {
+  const jsDir = path.join(ROOT, 'js');
+  fs.readdirSync(jsDir).filter(f => f.endsWith('.js')).forEach(f => {
+    const src = fs.readFileSync(path.join(jsDir, f), 'utf8');
+    assert.ok(!/el\(\s*['"]details['"][^)]*open\s*:\s*(?:!!|false\b|true\b)/.test(src),
+      'Boolean open attribute on <details> found in js/' + f + ' — use `open: cond ? \'\' : null`');
+  });
+});
+
+await test('renderKvkAdmin and renderSlAdmin both guard with isEditing', () => {
+  const kvkSrc = fs.readFileSync(path.join(ROOT, 'js', 'kvk.js'), 'utf8');
+  const slSrc = fs.readFileSync(path.join(ROOT, 'js', 'sl.js'), 'utf8');
+  assert.match(kvkSrc, /export function renderKvkAdmin[\s\S]{0,200}isEditing\(box\)/);
+  assert.match(slSrc, /export function renderSlAdmin[\s\S]{0,200}isEditing\(box\)/);
+});
+
+/* ---------- 2. Code.gs VM Backend Tests ---------- */
+console.log('\n2. Code.gs VM tests');
+
+function makeCodeGsSandbox(sheetData){
+  const sheets = {};
+  function makeSheet(name, rows){
+    const grid = rows.map(r => r.slice());
+    return {
+      _grid: grid,
+      getName: () => name,
+      getLastRow: () => grid.length,
+      getLastColumn: () => grid.reduce((m, r) => Math.max(m, r.length), 0),
+      getDataRange: () => ({ getValues: () => grid.map(r => r.slice()) }),
+      appendRow(r){ grid.push(r.slice()); },
+      getRange(row, col, numRows = 1, numCols = 1){
+        return {
+          setValue(v){
+            for (let i = 0; i < numRows; i++){
+              while (grid.length < row + i) grid.push([]);
+              for (let j = 0; j < numCols; j++){
+                while (grid[row - 1 + i].length < col + j) grid[row - 1 + i].push('');
+                grid[row - 1 + i][col - 1 + j] = v;
+              }
+            }
+          },
+          setValues(vals){
+            for (let i = 0; i < numRows; i++){
+              while (grid.length < row + i) grid.push([]);
+              for (let j = 0; j < numCols; j++){
+                while (grid[row - 1 + i].length < col + j) grid[row - 1 + i].push('');
+                grid[row - 1 + i][col - 1 + j] = vals[i][j];
+              }
+            }
+          },
+          setNumberFormat(){ return this; }
+        };
+      }
+    };
+  }
+  Object.keys(sheetData).forEach(k => { sheets[k] = makeSheet(k, sheetData[k]); });
+
+  const ss = {
+    getSheetByName: n => sheets[n] || null,
+    insertSheet(n){ sheets[n] = makeSheet(n, []); return sheets[n]; }
+  };
+  const props = { ADMIN_PASS: 'secret' };
+  const cache = {};
+  const ctx = {
+    SpreadsheetApp: { getActiveSpreadsheet: () => ss },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = String(v); } }) },
+    CacheService: { getScriptCache: () => ({ get: k => cache[k] || null, put: (k, v) => { cache[k] = String(v); }, remove: k => { delete cache[k]; } }) },
+    LockService: { getScriptLock: () => ({ waitLock(){}, releaseLock(){} }) },
+    Utilities: {
+      formatDate: (d, _tz, fmt) => fmt.indexOf('HH') >= 0 ? '2026-12-21 12:00' : '2026-12-21',
+      computeDigest: () => [1, 2, 3],
+      DigestAlgorithm: { SHA_256: 'SHA_256' },
+      Charset: { UTF_8: 'UTF_8' }
+    },
+    ContentService: {
+      createTextOutput: s => ({ setMimeType: () => ({ _text: s }) }),
+      MimeType: { JSON: 'JSON' }
+    },
+    console, Date, Math, JSON, Object, Array, String, Number, Boolean, RegExp, Error, parseInt, parseFloat, isNaN
+  };
+  vm.createContext(ctx);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'Code.gs'), 'utf8'), ctx);
+  return { ctx, sheets };
+}
+
+const ROSTER_HDR = [
+  'Governor', 'Rank', 'Power', 'TC', 'Mystic Trial', 'Governor ID', 'PIN',
+  'SL 14:00', 'SL 19:00', 'TA 14:00', 'TA 19:00', 'Viking', 'Viking troops',
+  'Group SL 14:00', 'Group SL 19:00', 'Group TA 14:00', 'Group TA 19:00', 'Updated'
+];
+
+await test('Code.gs kvkRows_, kvkSet (role + avail + auto-header K1), and kvkReset', () => {
+  const { ctx, sheets } = makeCodeGsSandbox({
+    Roster: [
+      ROSTER_HDR,
+      ['Alice', 'R4', 100000000, 'TG8', 1500, '1001', '', '', '', 'Yes', '', '', '', '', '', '', '', ''],
+      ['Bob',   'R3',  80000000, 'TG7', 1300, '1002', '', '', '', '',    '', '', '', '', '', '', '', '']
+    ],
+    Settings: [['Key', 'Value']],
+    KvK: [
+      // Legacy 10-column header (missing Availability col 11)
+      ['Governor ID', 'Governor', 'Infantry', 'Cavalry', 'Archers', 'Arena heroes', 'MightPulse updated', 'Joiner heroes', 'Joiners updated', 'Lead role'],
+      ['1001', 'Alice', 'T11 TG8', 'T11 TG8', 'T11 TG8', '[]', '2026-12-21', '{}', '2026-12-21', '']
+    ]
+  });
+
+  // Safe read on legacy 10-col sheet
+  const rows0 = ctx.kvkRows_();
+  assert.equal(rows0.length, 1);
+  assert.equal(rows0[0].avail, '');
+
+  // Save role + avail -> auto-creates K1 header 'Availability'
+  const r1 = ctx.admin_({ op: 'kvkSet', pass: 'secret', name: 'Alice', role: 'ATK1', avail: 'Full' });
+  assert.equal(r1.ok, true);
+  assert.equal(sheets.KvK._grid[0][10], 'Availability');
+  assert.equal(sheets.KvK._grid[1][9], 'ATK1');
+  assert.equal(sheets.KvK._grid[1][10], 'Full');
+
+  // Invalid avail rejected
+  assert.throws(() => ctx.admin_({ op: 'kvkSet', pass: 'secret', name: 'Alice', avail: 'Maybe' }), /Bad value/);
+
+  // kvkReset clears role & avail while preserving troops
+  const rReset = ctx.admin_({ op: 'kvkReset', pass: 'secret' });
+  assert.equal(rReset.ok, true);
+  assert.equal(sheets.KvK._grid[1][2], 'T11 TG8');
+  assert.equal(sheets.KvK._grid[1][9], '');
+  assert.equal(sheets.KvK._grid[1][10], '');
+});
+
+await test('Code.gs saveReview stores ISO date as text and bearSet blocks duplicate hits', () => {
+  const { ctx, sheets } = makeCodeGsSandbox({
+    Roster: [
+      ROSTER_HDR,
+      ['Alice', 'R4', 100000000, 'TG8', 1500, '1001', '', '', '', '', '', '', '', '', '', '', '', '']
+    ],
+    Settings: [['Key', 'Value']],
+    Bear: [
+      ['Governor ID', 'Governor', 'Session', 'TG', 'Pinned slot', 'Placed slot', 'Updated', 'Damage 1', 'Damage 2', 'Damage 3'],
+      ['1001', 'Alice', '14', 8, '', '', '2026-12-21', '2026-12-21|800000000,750000000', '', '']
+    ]
+  });
+
+  // Duplicate Bear hits should not shift history
+  const rb = ctx.admin_({ op: 'bearSet', pass: 'secret', name: 'Alice', pref: '19', dmg: [800000000, 750000000] });
+  assert.equal(rb.ok, true);
+  assert.equal(sheets.Bear._grid[1][2], '19');
+  assert.equal(sheets.Bear._grid[1][8], '', 'Duplicate Bear damage must not be duplicated into Damage 2');
+
+  // saveReview prefixes date with apostrophe to stop Google Sheets auto-date formatting
+  const rv = ctx.admin_({ op: 'saveReview', pass: 'secret', ev: 'sl14', sector: 'Blue', date: '2026-12-21', place: 1, temple: true, taken: 'SHRINE', lost: '', note: 'Clean win' });
+  assert.equal(rv.ok, true);
+  assert.equal(sheets.Reviews._grid[1][0], "'2026-12-21");
+});
+
+/* ---------- 3. Frontend Module Tests ---------- */
+console.log('\n3. Frontend modules (kvk, sl, ta, bear, admin)');
+
+const { state, hooks } = await import('../js/state.js');
+const { kvkPlan, kvkHomeNode, kvkPlanText, exportKvkPng, renderKvk, renderKvkAdmin } = await import('../js/kvk.js');
+const { slPlan, slChecks, renderSlAdmin } = await import('../js/sl.js');
+const { SL_TEAMS } = await import('../js/sl-data.js');
+const { taPlan } = await import('../js/ta.js');
+const { bearPlan, bearStats } = await import('../js/bear.js');
+const { rosterAudit, rosterAuditText, renderRosterAudit } = await import('../js/admin.js');
+
+function resetState(){
+  state.members = [];
+  state.kvk = [];
+  state.bear = [];
+  state.reviews = [];
+  state.settings = { sector: { ta14: 'A', ta19: 'B' }, slSpawn: { sl14: 'Blue', sl19: 'Red' }, kvk: {} };
+  state.admPass = 'secret';
+  state.kvkSort = 'best';
+  state.kvkFilter = 'all';
+  state.kvkWindow = 'all';
+  state.kvkQ = '';
+  state.kvkHeroesOpen = false;
+  state.admSlEv = 'sl14';
+  state.admSlWhoOpen = false;
+  state.admSlRvOpen = false;
+  state.auditTab = '';
+  hooks.renderAll = () => {};
+}
+
+await test('kvkPlan handles Full/Start/End shifts, leadAway, pins, and kvkHomeNode', () => {
+  resetState();
+  state.members = [
+    { name: 'Lead1', gid: '1', rank: 'R5', power: 200e6, s: {}, g: {} },
+    { name: 'FullJ', gid: '2', rank: 'R4', power: 150e6, s: {}, g: {} },
+    { name: 'StartJ', gid: '3', rank: 'R3', power: 160e6, s: {}, g: {} },
+    { name: 'EndJ', gid: '4', rank: 'R3', power: 170e6, s: {}, g: {} },
+    { name: 'SkipMe', gid: '5', rank: 'R3', power: 180e6, s: {}, g: {} }
+  ];
+  state.kvk = [
+    { gid: '1', name: 'Lead1', inf: 'T11 TG8', cav: 'T11 TG8', arc: 'T11 TG8', joiners: {}, role: 'ATK', avail: 'Start' },
+    { gid: '2', name: 'FullJ', inf: 'T11 TG7', cav: 'T11 TG7', arc: 'T11 TG7', joiners: { Chenko: { s: 5, k: 5 } }, role: '', avail: 'Full' },
+    { gid: '3', name: 'StartJ', inf: 'T11 TG7', cav: 'T11 TG7', arc: 'T11 TG7', joiners: { Chenko: { s: 5, k: 5 } }, role: '', avail: 'Start' },
+    { gid: '4', name: 'EndJ', inf: 'T11 TG7', cav: 'T11 TG7', arc: 'T11 TG7', joiners: { Chenko: { s: 5, k: 5 } }, role: '', avail: 'End' },
+    { gid: '5', name: 'SkipMe', inf: 'T11 TG8', cav: 'T11 TG8', arc: 'T11 TG8', joiners: { Amane: { s: 5, k: 5 } }, role: 'OFF', avail: 'Full' }
+  ];
+
+  const pAll = kvkPlan('all');
+  assert.equal(pAll.ATK.length, 1);
+  assert.equal(pAll.ATK[0].slots[0].who.name, 'FullJ', 'Full-battle player must win equal-skill tie in All');
+  assert.ok(!pAll.placed.SkipMe, 'OFF player must never be placed');
+
+  const pStart = kvkPlan('start');
+  const startNames = pStart.ATK[0].slots.filter(s => s.who).map(s => s.who.name);
+  assert.ok(!startNames.includes('EndJ'), 'End-only player must be excluded from Start shift');
+  assert.equal(pStart.ATK[0].leadAway, false);
+
+  const pEnd = kvkPlan('end');
+  const endNames = pEnd.ATK[0].slots.filter(s => s.who).map(s => s.who.name);
+  assert.ok(!endNames.includes('StartJ'), 'Start-only player must be excluded from End shift');
+  assert.equal(pEnd.ATK[0].leadAway, true, 'Start-only leader must be flagged leadAway in End shift');
+
+  // StartJ lost the 2nd Chenko slot in All to higher-power EndJ, so kvkHomeNode finds their Start shift slot
+  const cardStart = kvkHomeNode(state.members[2], (...args) => args);
+  assert.ok(cardStart, 'Start-only player placed in Start shift should get an Orders card');
+  assert.ok(cardStart[5].some(l => l.includes('Start shift')), 'Orders card should mention Start shift');
+
+  const cardEnd = kvkHomeNode(state.members[3], (...args) => args);
+  assert.ok(cardEnd && cardEnd[5].some(l => l.includes('End only')), 'Orders card should show End only availability');
+
+  const txt = kvkPlanText(pEnd);
+  assert.match(txt, /End shift/);
+});
+
+await test('renderKvkAdmin optimistic toggle, isEditing protection, closed <details>, and exportKvkPng', async () => {
+  resetState();
+  resetDom(['kvkAdmin', 'kvkMe', 'kvkRallies', 'kvkFormBox', 'kfName', 'kfHeroes']);
+  state.members = [
+    { name: 'Lead1', gid: '1', rank: 'R5', power: 200e6, s: {}, g: {} },
+    { name: 'Alice', gid: '2', rank: 'R4', power: 150e6, s: {}, g: {} }
+  ];
+  state.kvk = [
+    { gid: '1', name: 'Lead1', inf: 'T11 TG8', cav: 'T11 TG8', arc: 'T11 TG8', joiners: {}, role: 'ATK', avail: 'Full' },
+    { gid: '2', name: 'Alice', inf: 'T11 TG7', cav: 'T11 TG7', arc: 'T11 TG7', joiners: { Chenko: { s: 5, k: 5 } }, role: '', avail: '' }
+  ];
+
+  // Mock fetch to reject so we can test optimistic update + rollback
+  let rejectFetch;
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = () => new Promise((_res, rej) => { rejectFetch = rej; });
+  try {
+    renderKvkAdmin();
+    const box = domIds.kvkAdmin;
+    const det = findAll(box, n => n.tagName === 'DETAILS')[0];
+    assert.ok(det && !('open' in det.attrs), 'Heroes in HAZ <details> must be closed without open attr');
+
+    // isEditing protects active search input
+    const qInp = findAll(box, n => n.tagName === 'INPUT')[0];
+    globalThis.document.activeElement = qInp;
+    const firstBefore = box.children[0];
+    renderKvkAdmin();
+    assert.equal(box.children[0], firstBefore, 'renderKvkAdmin must not clobber active input');
+    globalThis.document.activeElement = null;
+
+    // Optimistic click on Alice's "Start" availability pill
+    const startBtn = findAll(box, n => n.tagName === 'BUTTON' && n.textContent === 'Start' && (n.attrs.style || '').includes('min-height:26px'))[1];
+    assert.ok(startBtn, 'Expected Start pill on Alice row');
+    startBtn.click();
+    assert.equal(state.kvk[1].avail, 'Start', 'Availability must update optimistically before network finishes');
+
+    // Network error rolls back cleanly
+    rejectFetch(new Error('offline'));
+    await new Promise(r => setTimeout(r, 10));
+    assert.equal(state.kvk[1].avail, '', 'Failed network request must roll back optimistic change');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+
+  // Player-facing renderKvk: regular player sees shift switcher but NOT Export PNG
+  lsMap.haz_find = 'Alice';
+  state.admPass = null;
+  state.kvkWindow = 'end';
+  state.kvkViewWindow = 'all';
+  renderKvk();
+  const playerBtns = findAll(domIds.kvkRallies, n => n.tagName === 'BUTTON').map(b => b.textContent);
+  assert.ok(playerBtns.includes('Start') && playerBtns.includes('End'), 'Player KvK view should have Start/End switcher');
+  assert.ok(!playerBtns.includes('Export KvK plan (PNG)'), 'Regular players must NOT see Export KvK plan (PNG)');
+  assert.equal(state.kvkWindow, 'end', 'Public KvK render must not overwrite R4/R5 kvkWindow');
+
+  // Clicking Start on public KvK tab updates only kvkViewWindow, leaving R4/R5 kvkWindow untouched
+  const pubStartBtn = findAll(domIds.kvkRallies, n => n.tagName === 'BUTTON' && n.textContent === 'Start')[0];
+  pubStartBtn.click();
+  assert.equal(state.kvkViewWindow, 'start');
+  assert.equal(state.kvkWindow, 'end');
+
+  // R4/R5 sees Export KvK plan (PNG) on KvK tab
+  state.admPass = 'secret';
+  renderKvk();
+  const admBtns = findAll(domIds.kvkRallies, n => n.tagName === 'BUTTON').map(b => b.textContent);
+  assert.ok(admBtns.includes('Export KvK plan (PNG)'), 'R4/R5 should see Export KvK plan (PNG)');
+
+  // exportKvkPng executes without throwing
+  exportKvkPng(kvkPlan('all'));
+});
+
+await test('slPlan, RAID Phase 1 route sanity, and renderSlAdmin isEditing + closed <details>', () => {
+  resetState();
+  resetDom(['slAdmin']);
+  // Regression check: RAID Phase 1 goes SPAWN -> Abbey -> Sanctum (never 2 Abbeys)
+  for (const sp of ['Blue', 'Red']){
+    const p1 = SL_TEAMS.RAID.routes[sp][1];
+    assert.equal(p1.length, 3, 'RAID Phase 1 route for ' + sp + ' must have 3 waypoints');
+    assert.match(p1[1], /^ABBEY_/);
+    assert.match(p1[2], /^SANCTUM_/);
+  }
+
+  // 34 players signed up -> 30 fighting + 4 subs
+  for (let i = 1; i <= 34; i++){
+    state.members.push({
+      name: 'P' + i, gid: String(i), rank: 'R3', power: (100 - i) * 1e6,
+      s: { sl14: 'Yes' }, g: i === 1 ? { sl14: 'CORE_M' } : {}
+    });
+  }
+  const p = slPlan('sl14');
+  assert.equal(p.fighting, 30);
+  assert.equal(p.subs.length, 4);
+  assert.equal(p.teams.CORE.mains[0].name, 'P1', 'Pinned CORE_M must lead CORE');
+  assert.ok(slChecks('sl14', p).length > 0);
+
+  renderSlAdmin();
+  const dets = findAll(domIds.slAdmin, n => n.tagName === 'DETAILS');
+  assert.equal(dets.length, 2);
+  dets.forEach(d => assert.ok(!('open' in d.attrs), 'SL <details> cards must be closed by default'));
+
+  // isEditing guard on SL search input
+  const inp = findAll(domIds.slAdmin, n => n.tagName === 'INPUT' && n.attrs.type === 'search')[0];
+  globalThis.document.activeElement = inp;
+  const before = domIds.slAdmin.children[0];
+  renderSlAdmin();
+  assert.equal(domIds.slAdmin.children[0], before, 'renderSlAdmin must preserve active search input');
+});
+
+await test('taPlan assigns commanders, lanes, and respects pins', () => {
+  resetState();
+  for (let i = 1; i <= 32; i++){
+    state.members.push({
+      name: 'T' + i, gid: String(i), rank: 'R3', power: (100 - i) * 1e6, mt: 2000 - i * 10, mtSort: 2000 - i * 10,
+      s: { ta14: 'Yes' }, g: i === 1 ? { ta14: 'CMD' } : {}
+    });
+  }
+  const tp = taPlan('ta14');
+  assert.equal(tp.fighting, 30);
+  assert.equal(tp.subs.length, 2);
+  assert.equal(tp.cmd[0].name, 'T1');
+});
+
+await test('bearPlan places sessions and bearStats flags stale scores (>30d)', () => {
+  resetState();
+  state.members = [
+    { name: 'Fresh14', gid: '1', rank: 'R4', power: 100e6, mt: 1500, mtSort: 1500, s: {}, g: {} },
+    { name: 'Stale19', gid: '2', rank: 'R3', power: 90e6, mt: 1400, mtSort: 1400, s: {}, g: {} }
+  ];
+  const today = new Date().toISOString().slice(0, 10);
+  state.bear = [
+    { gid: '1', name: 'Fresh14', pref: '14', tg: 8, pin: 0, placed: 0, d: [today + '|900000000,850000000'], updated: today },
+    { gid: '2', name: 'Stale19', pref: '19', tg: 7, pin: 0, placed: 0, d: ['2026-01-01|700000000'], updated: '2026-01-01' }
+  ];
+  const bp = bearPlan();
+  assert.ok(bp.placed.Fresh14 > 0, 'Fresh14 must be placed on Bear grid');
+  assert.ok(bp.placed.Stale19 > 0, 'Stale19 must be placed on Bear grid');
+  assert.equal(bearStats(state.members[0]).stale, false);
+  assert.equal(bearStats(state.members[1]).stale, true);
+});
+
+await test('rosterAudit flags noMp, staleBear, noJoiners, noMt and renders Attention needed card', () => {
+  resetState();
+  resetDom(['admAudit']);
+  const today = new Date().toISOString().slice(0, 10);
+  state.members = [
+    { name: 'CleanOne', gid: '1', rank: 'R5', power: 200e6, mt: 1800, mtSort: 1800, s: {}, g: {} },
+    { name: 'GhostMP',  gid: '2', rank: 'R3', power: 100e6, mt: 0,    mtSort: 0,    s: {}, g: {} },
+    { name: 'OldBear',  gid: '3', rank: 'R3', power: 120e6, mt: 1400, mtSort: 1400, s: {}, g: {} }
+  ];
+  state.kvk = [
+    { gid: '1', name: 'CleanOne', inf: 'T11 TG8', cav: 'T11 TG8', arc: 'T11 TG8', joiners: { Chenko: { s: 5, k: 5 } }, role: '', avail: '' },
+    { gid: '3', name: 'OldBear',  inf: 'T11 TG7', cav: 'T11 TG7', arc: 'T11 TG7', joiners: {}, role: '', avail: '' }
+  ];
+  state.bear = [
+    { gid: '1', name: 'CleanOne', pref: '14', tg: 8, d: [today + '|900000000'], updated: today },
+    { gid: '3', name: 'OldBear',  pref: '14', tg: 7, d: ['2026-01-01|500000000'], updated: '2026-01-01' }
+  ];
+
+  const au = rosterAudit();
+  assert.deepEqual(au.noMp.map(m => m.name), ['GhostMP']);
+  assert.deepEqual(au.staleBear.map(x => x.m.name), ['OldBear']);
+  assert.deepEqual(au.noJoiners.map(m => m.name), ['OldBear', 'GhostMP']);
+  assert.deepEqual(au.noMt.map(m => m.name), ['GhostMP']);
+  assert.equal(au.total, 2);
+
+  const txt = rosterAuditText(au);
+  assert.match(txt, /GhostMP/);
+  assert.match(txt, /OldBear/);
+
+  renderRosterAudit(() => {});
+  const h2 = findAll(domIds.admAudit, n => n.tagName === 'H2')[0];
+  assert.equal(h2.textContent, 'Attention needed (2)');
+});
+
+console.log('\nALL ' + passed + ' TESTS PASSED ✓\n');

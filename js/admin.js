@@ -1,19 +1,51 @@
 import { EVENTS, BEAR_GRID } from './data.js';
 import { SL_EVENTS } from './sl-data.js';
 import {
-  state, hooks, $, el, clear, isEditing, fmtPow, parseNum, norm,
+  state, hooks, $, el, clear, isEditing, fmtPow, parseNum, norm, daysAgo,
   sstore, toast, copyText, twoTap, seg, sectorOf
 } from './state.js';
 import { mtTxt, byName, admin, run } from './api.js';
 import { taPlan, renderChips, groupCard, lanesCard, simpleCard, checkCard, linksText, renderReview, renderReviewStats } from './ta.js';
 import { slPlan } from './sl.js';
-import { bearPlan, bearAll, bearMoves, bearRemindersText } from './bear.js';
-import { kvkPlan, kvkRemindersText } from './kvk.js';
+import { bearPlan, bearAll, bearStats, bearMoves, bearRemindersText } from './bear.js';
+import { kvkPlan, kvkStats, kvkRemindersText } from './kvk.js';
 import { renderPicker } from './home.js';
 
 export function showAdmSec(){
   ['ta','sl','bear','kvk','roster','week'].forEach(k => { if ($('admSec-'+k)) $('admSec-'+k).classList.toggle('hide', k !== state.admSec); });
   document.querySelectorAll('#admSecs button').forEach(x => x.classList.toggle('on', x.getAttribute('data-sec') === state.admSec));
+}
+
+export function rosterAudit(){
+  const byPow = (a, b) => (b.power - a.power) || a.name.localeCompare(b.name);
+  const noMp = [], staleBear = [], noJoiners = [], noMt = [];
+  const flagged = {};
+  state.members.forEach(m => {
+    const ks = kvkStats(m), bs = bearStats(m);
+    if (!ks.has){ noMp.push(m); flagged[m.name] = 1; }
+    if (bs.stale){ staleBear.push({ m, days: Math.floor(daysAgo(bs.updated)) }); flagged[m.name] = 1; }
+    if (!Object.keys(ks.joiners).length){ noJoiners.push(m); flagged[m.name] = 1; }
+    if (!m.mt){ noMt.push(m); flagged[m.name] = 1; }
+  });
+  noMp.sort(byPow);
+  staleBear.sort((a, b) => (b.days - a.days) || a.m.name.localeCompare(b.m.name));
+  noJoiners.sort(byPow);
+  noMt.sort(byPow);
+  return { noMp, staleBear, noJoiners, noMt, total: Object.keys(flagged).length };
+}
+
+export function rosterAuditText(au){
+  const a = au || rosterAudit();
+  const lines = ['**[HAZ] Roster Audit — Attention Needed**'];
+  if (!a.total){
+    lines.push('All ' + state.members.length + ' members are synced and up to date! ✓');
+    return lines.join('\n');
+  }
+  if (a.noMp.length) lines.push('', 'No MightPulse data (' + a.noMp.length + ' — may have left or renamed):', a.noMp.map(m => m.name).join(', '));
+  if (a.staleBear.length) lines.push('', 'Bear hits older than 30 days (' + a.staleBear.length + '):', a.staleBear.map(x => x.m.name + ' (' + x.days + 'd)').join(', '));
+  if (a.noJoiners.length) lines.push('', 'No KvK joiner heroes (' + a.noJoiners.length + '):', a.noJoiners.map(m => m.name).join(', '));
+  if (a.noMt.length) lines.push('', 'No Mystic Trial (' + a.noMt.length + '):', a.noMt.map(m => m.name).join(', '));
+  return lines.join('\n');
 }
 
 export function rosterRemindersText(){
@@ -53,7 +85,12 @@ export function renderAdmToday(){
   clear(box);
   const p14 = taPlan('ta14'), p19 = taPlan('ta19'), s14 = slPlan('sl14'), s19 = slPlan('sl19'), bp = bearPlan(), kp = kvkPlan();
   const withDmg = bearAll().filter(x => !x.est).length, free = BEAR_GRID.slots.length - Object.keys(bp.taken).length;
-  const moves = bearMoves(bp).length, noMt = state.members.filter(m => !m.mt).length;
+  const moves = bearMoves(bp).length, au = rosterAudit();
+  const auditParts = [];
+  if (au.noMp.length) auditParts.push(au.noMp.length + ' no MightPulse');
+  if (au.staleBear.length) auditParts.push(au.staleBear.length + ' stale Bear');
+  if (au.noJoiners.length) auditParts.push(au.noJoiners.length + ' no joiners');
+  if (au.noMt.length) auditParts.push(au.noMt.length + ' no MT');
   const go = sec => () => { state.admSec = sec; showAdmSec(); $('admSecs').scrollIntoView({behavior:'smooth'}); };
   const row = (title, txt, btn, fn, warn) => el('div',{cls:'hevt'},[
     el('div',null,[ el('b',{style:'font-size:16px',text:title}), el('div',{cls:'small',style:'color:'+(warn?'var(--no)':'var(--muted)'),text:txt}) ]),
@@ -66,7 +103,7 @@ export function renderAdmToday(){
     row('Tri-Alliance Clash', 'Legion 1: ' + p14.fighting + ' of 30. Legion 2: ' + p19.fighting + ' of 30.', 'Groups', go('ta')),
     row('Bear Hunt', withDmg + ' of ' + state.members.length + ' have rally hits. ' + free + ' places free.' + (moves ? ' ' + moves + ' moves not published yet.' : ''), 'Layout', go('bear'), moves > 0),
     row('KvK', kp.reported + ' of ' + state.members.length + ' added joiner heroes.', 'KvK', go('kvk')),
-    row('Players', state.members.length + ' members.' + (noMt ? ' ' + noMt + ' have no Mystic Trial yet.' : ''), 'Players', go('roster')),
+    row('Players', state.members.length + ' members' + (auditParts.length ? ' · ' + auditParts.join(' · ') : ' · all synced ✓'), 'Players', go('roster'), au.noMp.length > 0 || au.staleBear.length > 0),
     row('New week', 'Clears sign-ups and groups (Clash, Swordland, or all). Players and Bear scores stay.', 'Open', go('week')),
     datesCard(),
     el('div',{cls:'btns',style:'margin-top:6px'},[
@@ -74,6 +111,71 @@ export function renderAdmToday(){
       el('button',{type:'button',cls:'btn ghost',text:'Copy KvK reminders (Discord)',onclick(){ copyText(kvkRemindersText(), 'KvK reminders copied ✓'); }})
     ])
   ]);
+  box.appendChild(card);
+}
+
+export function renderRosterAudit(pickEdit){
+  const box = $('admAudit'); if (!box) return;
+  clear(box);
+  const au = rosterAudit();
+  const card = el('div',{cls:'card'},[
+    el('h2',{text:'Attention needed' + (au.total ? ' (' + au.total + ')' : '')}),
+    el('p',{cls:'small muted',style:'margin:0 0 8px',text:
+      au.total
+        ? 'Roster health check across MightPulse, Bear (> 30 days), KvK joiners, and Mystic Trial. Tap any player to edit or remove.'
+        : 'All ' + state.members.length + ' members look clean — synced with MightPulse, fresh Bear scores, joiners, and MT.'})
+  ]);
+  if (!au.total){ box.appendChild(card); return; }
+
+  const tabs = [
+    { k: 'nomp', t: 'No MightPulse', n: au.noMp.length, hint: 'Not found in MightPulse troop data — may have left the alliance or changed name.' },
+    { k: 'bear', t: 'Bear > 30d', n: au.staleBear.length, hint: 'Last Bear rally score is over 30 days old.' },
+    { k: 'join', t: 'No joiners', n: au.noJoiners.length, hint: 'No KvK joiner heroes recorded yet.' },
+    { k: 'nomt', t: 'No MT', n: au.noMt.length, hint: 'Mystic Trial is not filled in yet.' }
+  ];
+  const validTab = tabs.some(x => x.k === state.auditTab) ? state.auditTab : (tabs.find(x => x.n > 0) || tabs[0]).k;
+  state.auditTab = validTab;
+
+  const chips = el('div',{cls:'chips',style:'margin:0 0 8px'});
+  tabs.forEach(x => {
+    chips.appendChild(el('button',{type:'button',cls:'chip' + (validTab === x.k ? ' on' : ''), onclick(){
+      state.auditTab = x.k; renderRosterAudit(pickEdit);
+    }},[ x.t, el('span',{cls:'n',text:String(x.n)}) ]));
+  });
+  card.appendChild(chips);
+
+  const curTab = tabs.find(x => x.k === validTab) || tabs[0];
+  card.appendChild(el('p',{cls:'small muted',style:'margin:0 0 6px',text: curTab.hint}));
+
+  const list = el('div',{cls:'list',style:'max-height:280px'});
+  const addPick = (m, tag) => {
+    list.appendChild(el('button',{type:'button',cls:'pick',onclick(){
+      if (pickEdit) pickEdit(m);
+      if ($('admEdit')) setTimeout(() => $('admEdit').scrollIntoView({behavior:'smooth'}), 40);
+    }},[
+      el('span',{cls:'nm',text:m.name}),
+      el('span',{cls:'tag',text:tag})
+    ]));
+  };
+
+  if (validTab === 'nomp'){
+    if (!au.noMp.length) list.appendChild(el('div',{cls:'empty small',text:'Everyone has MightPulse data ✓'}));
+    au.noMp.forEach(m => addPick(m, m.rank + ' · ' + fmtPow(m.power) + (m.gid ? '' : ' · no GID')));
+  } else if (validTab === 'bear'){
+    if (!au.staleBear.length) list.appendChild(el('div',{cls:'empty small',text:'No Bear scores older than 30 days ✓'}));
+    au.staleBear.forEach(x => addPick(x.m, x.m.rank + ' · ' + x.days + 'd old'));
+  } else if (validTab === 'join'){
+    if (!au.noJoiners.length) list.appendChild(el('div',{cls:'empty small',text:'Everyone has KvK joiner heroes ✓'}));
+    au.noJoiners.forEach(m => addPick(m, m.rank + ' · ' + fmtPow(m.power)));
+  } else {
+    if (!au.noMt.length) list.appendChild(el('div',{cls:'empty small',text:'Everyone has Mystic Trial filled in ✓'}));
+    au.noMt.forEach(m => addPick(m, m.rank + ' · ' + fmtPow(m.power)));
+  }
+  card.appendChild(list);
+
+  card.appendChild(el('div',{cls:'btns',style:'margin-top:8px'},[
+    el('button',{type:'button',cls:'btn ghost',text:'Copy audit list (Discord)',onclick(){ copyText(rosterAuditText(au), 'Roster audit copied ✓'); }})
+  ]));
   box.appendChild(card);
 }
 
@@ -155,6 +257,7 @@ export function renderAdmin(){
   }
   if (!$('reviewBox').open) renderReview(); else renderReviewStats();
   const pickEdit = m => { state.admEdit = {name:m.name, s:JSON.parse(JSON.stringify(m.s))}; $('admSearch').value=''; renderAdmin(); };
+  renderRosterAudit(pickEdit);
   const RF = {all: () => true, nomt: m => !m.mt};
   const rf = state.rosterF === 'nomt' ? 'nomt' : 'all', rfc = $('admRosterF'); clear(rfc);
   [['all','All'],['nomt','No MT']].forEach(x => {
