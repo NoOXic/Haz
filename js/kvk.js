@@ -50,8 +50,10 @@ function kvkSetOptimistic(m, patch, okMsg){
     document.activeElement.blur();
   }
   if (hooks.renderAll) hooks.renderAll(); else renderKvkAdmin(true);
-  if (okMsg) toast(okMsg);
-  return admin('kvkSet', Object.assign({ name: m.name }, patch)).catch(e => {
+  return admin('kvkSet', Object.assign({ name: m.name }, patch)).then(r => {
+    if (okMsg) toast(okMsg);
+    return r;
+  }, e => {
     Object.keys(prev).forEach(k => { r[k] = prev[k]; });
     if (hooks.renderAll) hooks.renderAll(); else renderKvkAdmin(true);
     toast((e && e.message) || 'Error', true);
@@ -520,7 +522,7 @@ export function drawKf(){
 
 export function renderKvk(){
   const me = byName(load('haz_find') || ''), box = $('kvkMe'); clear(box);
-  const win = state.kvkWindow === 'start' || state.kvkWindow === 'end' ? state.kvkWindow : 'all';
+  const win = state.kvkViewWindow === 'start' || state.kvkViewWindow === 'end' ? state.kvkViewWindow : 'all';
   const plan = kvkPlan(win), adm = isAdm();
   if ($('kvkFormBox')) $('kvkFormBox').classList.toggle('hide', !adm);
   if (me){
@@ -559,7 +561,7 @@ export function renderKvk(){
           { v: 'all', t: 'All', c: '' },
           { v: 'start', t: 'Start', c: 'yes' },
           { v: 'end', t: 'End', c: 'mid' }
-        ], win, v => { state.kvkWindow = v || 'all'; renderKvk(); })
+        ], win, v => { state.kvkViewWindow = v || 'all'; renderKvk(); })
       ]),
       el('p',{cls:'small muted',style:'margin:4px 0',text:
         win === 'start' ? 'Opening shift: Full battle + Start only players.'
@@ -567,9 +569,11 @@ export function renderKvk(){
         : 'Set joiners: put this hero first, with its first skill as high as you can. Everyone else joins with troops and no hero, or a hero with a weaker first skill, so you do not push the set joiners out.'})
     ]);
     ['ATK','DEF'].forEach(role => plan[role].forEach((ra, i) => card.appendChild(rallyNode(ra, role, i + 1, me && me.name))));
-    card.appendChild(el('div',{cls:'btns',style:'margin-top:10px'},[
-      el('button',{type:'button',cls:'btn ghost',text:'Export KvK plan (PNG)',onclick(){ exportKvkPng(plan); }})
-    ]));
+    if (adm){
+      card.appendChild(el('div',{cls:'btns',style:'margin-top:10px'},[
+        el('button',{type:'button',cls:'btn ghost',text:'Export KvK plan (PNG)',onclick(){ exportKvkPng(plan); }})
+      ]));
+    }
     rb.appendChild(card);
   }
   if (!state.kfInit && me){ state.kfInit = true; $('kfName').value = me.name; }

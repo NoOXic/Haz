@@ -414,12 +414,28 @@ await test('renderKvkAdmin optimistic toggle, isEditing protection, closed <deta
     globalThis.fetch = origFetch;
   }
 
-  // Player-facing renderKvk has shift switcher and PNG button
+  // Player-facing renderKvk: regular player sees shift switcher but NOT Export PNG
   lsMap.haz_find = 'Alice';
+  state.admPass = null;
+  state.kvkWindow = 'end';
+  state.kvkViewWindow = 'all';
   renderKvk();
-  const rallyBtns = findAll(domIds.kvkRallies, n => n.tagName === 'BUTTON').map(b => b.textContent);
-  assert.ok(rallyBtns.includes('Start') && rallyBtns.includes('End'), 'Player KvK view should have Start/End switcher');
-  assert.ok(rallyBtns.includes('Export KvK plan (PNG)'), 'Player KvK view should have PNG export button');
+  const playerBtns = findAll(domIds.kvkRallies, n => n.tagName === 'BUTTON').map(b => b.textContent);
+  assert.ok(playerBtns.includes('Start') && playerBtns.includes('End'), 'Player KvK view should have Start/End switcher');
+  assert.ok(!playerBtns.includes('Export KvK plan (PNG)'), 'Regular players must NOT see Export KvK plan (PNG)');
+  assert.equal(state.kvkWindow, 'end', 'Public KvK render must not overwrite R4/R5 kvkWindow');
+
+  // Clicking Start on public KvK tab updates only kvkViewWindow, leaving R4/R5 kvkWindow untouched
+  const pubStartBtn = findAll(domIds.kvkRallies, n => n.tagName === 'BUTTON' && n.textContent === 'Start')[0];
+  pubStartBtn.click();
+  assert.equal(state.kvkViewWindow, 'start');
+  assert.equal(state.kvkWindow, 'end');
+
+  // R4/R5 sees Export KvK plan (PNG) on KvK tab
+  state.admPass = 'secret';
+  renderKvk();
+  const admBtns = findAll(domIds.kvkRallies, n => n.tagName === 'BUTTON').map(b => b.textContent);
+  assert.ok(admBtns.includes('Export KvK plan (PNG)'), 'R4/R5 should see Export KvK plan (PNG)');
 
   // exportKvkPng executes without throwing
   exportKvkPng(kvkPlan('all'));
