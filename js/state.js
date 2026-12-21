@@ -42,6 +42,7 @@ export const state = {
   kvkWindow: 'all',
   kvkQ: '',
   kvkHeroesOpen: false,
+  auditTab: '',
   offlineAt: 0,
   syncingBg: false,
   pickMe: false

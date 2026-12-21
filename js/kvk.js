@@ -1,6 +1,7 @@
 import { HERO_GEN } from './data.js';
 import {
-  state, hooks, $, el, clear, isEditing, norm, load, toast, copyText, fmtPow, seg, twoTap
+  state, hooks, $, el, clear, isEditing, norm, load, toast, copyText, fmtPow, seg, twoTap,
+  rrect, saveCanvasPng
 } from './state.js';
 import { apiPost, setData, byName, admin, run, isAdm, admCred } from './api.js';
 
@@ -28,6 +29,33 @@ export function kvkRow(m){
   for (let i = 0; i < k.length; i++) if (m.gid && k[i].gid === m.gid) return k[i];
   for (let j = 0; j < k.length; j++) if (!k[j].gid && norm(k[j].name) === norm(m.name)) return k[j];
   return null;
+}
+
+function ensureKvkRow(m){
+  let r = kvkRow(m);
+  if (!r){
+    if (!Array.isArray(state.kvk)) state.kvk = [];
+    r = { gid: m.gid || '', name: m.name, inf: '', cav: '', arc: '', heroes: [], mp: '', joiners: {}, jUpdated: '', role: '', avail: '' };
+    state.kvk.push(r);
+  }
+  return r;
+}
+
+function kvkSetOptimistic(m, patch, okMsg){
+  const r = ensureKvkRow(m);
+  const prev = {};
+  Object.keys(patch).forEach(k => { prev[k] = r[k]; r[k] = patch[k]; });
+  const box = $('kvkAdmin');
+  if (box && document.activeElement && box.contains(document.activeElement) && typeof document.activeElement.blur === 'function'){
+    document.activeElement.blur();
+  }
+  if (hooks.renderAll) hooks.renderAll(); else renderKvkAdmin(true);
+  if (okMsg) toast(okMsg);
+  return admin('kvkSet', Object.assign({ name: m.name }, patch)).catch(e => {
+    Object.keys(prev).forEach(k => { r[k] = prev[k]; });
+    if (hooks.renderAll) hooks.renderAll(); else renderKvkAdmin(true);
+    toast((e && e.message) || 'Error', true);
+  });
 }
 
 function troopOf(txt){
@@ -242,8 +270,207 @@ export function kvkPlanText(plan){
   return lines.join('\n');
 }
 
+export function exportKvkPng(plan){
+  const pl = plan || kvkPlan(state.kvkWindow || 'all');
+  const rallies = [];
+  (pl.ATK || []).forEach((ra, i) => rallies.push({ role: 'ATK', n: i + 1, ra }));
+  (pl.DEF || []).forEach((ra, i) => rallies.push({ role: 'DEF', n: i + 1, ra }));
+  if (!rallies.length){ toast('Pick at least one rally leader first', true); return; }
+  toast('Making KvK PNG…');
+
+  const F = 'system-ui,-apple-system,Segoe UI,Roboto,sans-serif';
+  const W = 1400, M = 40, GAP = 24;
+  const cols = rallies.length >= 2 ? 2 : 1;
+  const cw = (W - 2 * M - (cols - 1) * GAP) / cols;
+
+  // Measure card heights cleanly (including wrapped extra fillers)
+  const tmpCv = document.createElement('canvas');
+  const tmpC = tmpCv.getContext('2d');
+  const wrapText = (ctx, text, maxW, font) => {
+    if (!text) return [];
+    ctx.font = font;
+    const words = String(text).split(/\s+/), lines = [];
+    let cur = '';
+    words.forEach(w => {
+      const next = cur ? cur + ' ' + w : w;
+      if (ctx.measureText(next).width > maxW && cur){ lines.push(cur); cur = w; }
+      else cur = next;
+    });
+    if (cur) lines.push(cur);
+    return lines;
+  };
+
+  const extraFont = '500 17px ' + F;
+  const cardMeta = rallies.map(item => {
+    const extraTxt = item.ra.extra && item.ra.extra.length
+      ? 'Fillers: ' + item.ra.extra.map(ex => ex.m.name + availTag(ex.st.avail)).join(', ')
+      : '';
+    const extraLines = wrapText(tmpC, extraTxt, cw - 44, extraFont);
+    const h = 76 + Math.max(1, item.ra.slots.length) * 38 + (extraLines.length ? 16 + extraLines.length * 24 : 0) + 20;
+    return { item, extraLines, h };
+  });
+
+  const rowH = [];
+  for (let i = 0; i < cardMeta.length; i += cols){
+    rowH.push(Math.max.apply(null, cardMeta.slice(i, i + cols).map(x => x.h)));
+  }
+  const gridH = rowH.reduce((a, b) => a + b + GAP, 0);
+  const H = 136 + gridH + 104;
+
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const c = cv.getContext('2d');
+  c.fillStyle = '#120e0a'; c.fillRect(0, 0, W, H);
+
+  // Availability counts across alliance
+  const allSt = state.members.map(m => kvkStats(m));
+  const nFull = allSt.filter(x => x.avail === 'Full').length;
+  const nStart = allSt.filter(x => x.avail === 'Start').length;
+  const nEnd = allSt.filter(x => x.avail === 'End').length;
+  const winTxt = pl.win === 'start' ? 'Opening shift (Start)' : (pl.win === 'end' ? 'Closing shift (End)' : 'All shifts');
+
+  // Header
+  c.fillStyle = '#f2c766'; c.font = '800 40px ' + F;
+  c.fillText('HAZ · KvK Rallies & Groups', M, 62);
+  c.fillStyle = '#e8dcc4'; c.font = '600 21px ' + F;
+  const subParts = [winTxt, (pl.ATK.length + ' Attack'), (pl.DEF.length + ' Defence')];
+  if (nFull || nStart || nEnd) subParts.push('Full ' + nFull + ' · Start ' + nStart + ' · End ' + nEnd);
+  subParts.push(new Date().toISOString().slice(0, 10));
+  c.fillText(subParts.join('  ·  '), M, 100);
+
+  // Shift badge top-right
+  const badgeCol = pl.win === 'start' ? '#54c48a' : (pl.win === 'end' ? '#6eb8ff' : '#f2c766');
+  const badgeTxt = pl.win === 'start' ? 'START SHIFT' : (pl.win === 'end' ? 'END SHIFT' : 'ALL SHIFTS');
+  c.font = '800 17px ' + F;
+  const bw = Math.max(132, c.measureText(badgeTxt).width + 36);
+  rrect(c, W - M - bw, 36, bw, 36, 18);
+  c.fillStyle = badgeCol; c.fill();
+  c.fillStyle = '#111'; c.textAlign = 'center';
+  c.fillText(badgeTxt, W - M - bw / 2, 60);
+  c.textAlign = 'left';
+
+  const drawPill = (text, rx, cy, bg, fg) => {
+    c.font = '700 14px ' + F;
+    const pw = c.measureText(text).width + 18, ph = 24;
+    rrect(c, rx - pw, cy - ph / 2, pw, ph, ph / 2);
+    c.fillStyle = bg; c.fill();
+    c.fillStyle = fg; c.textAlign = 'center';
+    c.fillText(text, rx - pw / 2, cy + 5);
+    c.textAlign = 'left';
+    return pw + 8;
+  };
+  const availColors = a => a === 'Full' ? ['#1d4732', '#6ee0a4'] : (a === 'Start' ? ['#4a3a14', '#f2c766'] : ['#1a3552', '#7ec0ff']);
+
+  let y0 = 132;
+  cardMeta.forEach((cm, idx) => {
+    const { item, extraLines } = cm;
+    const ra = item.ra, isAtk = item.role === 'ATK';
+    const accent = isAtk ? '#e05a47' : '#4BA8FF';
+    const ci = idx % cols, ri = Math.floor(idx / cols);
+    const x = M + ci * (cw + GAP);
+    const y = y0 + rowH.slice(0, ri).reduce((a, b) => a + b + GAP, 0);
+    const h = rowH[ri];
+
+    // Card shell
+    c.fillStyle = '#231a12';
+    rrect(c, x, y, cw, h, 14); c.fill();
+    c.strokeStyle = '#3d2e1f'; c.lineWidth = 1.5; c.stroke();
+    c.fillStyle = accent; c.fillRect(x, y + 14, 6, h - 28);
+
+    // Role pill
+    const rTag = (isAtk ? 'ATK ' : 'DEF ') + item.n;
+    rrect(c, x + 20, y + 16, 78, 30, 15);
+    c.fillStyle = accent; c.fill();
+    c.fillStyle = '#111'; c.font = '800 16px ' + F; c.textAlign = 'center';
+    c.fillText(rTag, x + 59, y + 36);
+    c.textAlign = 'left';
+
+    // Lead right-side badge (availability or away warning)
+    let rightEdge = x + cw - 18;
+    if (ra.leadAway){
+      rightEdge -= drawPill('⚠ ' + (KVK_AVAIL_LABEL[ra.leadAvail] || ra.leadAvail), rightEdge, y + 31, '#5a1e1a', '#ff9b90');
+    } else if (ra.leadAvail){
+      const ac = availColors(ra.leadAvail);
+      rightEdge -= drawPill(ra.leadAvail, rightEdge, y + 31, ac[0], ac[1]);
+    }
+    const lst = kvkStats(ra.lead);
+    const leadTroop = lst.main && lst.ty[lst.main] ? lst.ty[lst.main].txt : '';
+    if (leadTroop){
+      rightEdge -= drawPill(leadTroop, rightEdge, y + 31, '#332619', '#d8c5a3');
+    }
+
+    // Lead name
+    c.fillStyle = '#f2c766'; c.font = '800 22px ' + F;
+    let leadNm = '★ ' + ra.lead.name;
+    const maxLeadW = Math.max(80, rightEdge - (x + 110));
+    while (c.measureText(leadNm).width > maxLeadW && leadNm.length > 4) leadNm = leadNm.slice(0, -2) + '…';
+    c.fillText(leadNm, x + 110, y + 38);
+
+    // Divider
+    c.strokeStyle = '#382a1c'; c.lineWidth = 1;
+    c.beginPath(); c.moveTo(x + 20, y + 58); c.lineTo(x + cw - 18, y + 58); c.stroke();
+
+    // Slots
+    ra.slots.forEach((sl, si) => {
+      const sy = y + 88 + si * 38;
+      c.fillStyle = '#8f7d64'; c.font = '700 17px ' + F;
+      c.fillText((si + 1) + '.', x + 22, sy);
+
+      if (sl.who){
+        let rx = x + cw - 18;
+        if (sl.avail){
+          const ac = availColors(sl.avail);
+          rx -= drawPill(sl.avail, rx, sy - 6, ac[0], ac[1]);
+        }
+        const hTxt = sl.hero + ' ' + jlabel(sl.o);
+        c.font = '600 17px ' + F; c.fillStyle = '#d4c1a0';
+        const hw = c.measureText(hTxt).width;
+        c.fillText(hTxt, rx - hw, sy);
+        rx -= hw + 14;
+
+        c.fillStyle = sl.pinned ? '#f2c766' : '#f1e4ca';
+        c.font = (sl.pinned ? '700 ' : '500 ') + '19px ' + F;
+        let pNm = (sl.pinned ? '📌 ' : '') + sl.who.name;
+        const maxNmW = Math.max(80, rx - (x + 48));
+        while (c.measureText(pNm).width > maxNmW && pNm.length > 4) pNm = pNm.slice(0, -2) + '…';
+        c.fillText(pNm, x + 48, sy);
+      } else {
+        c.fillStyle = '#e07065'; c.font = '600 18px ' + F;
+        c.fillText('Missing: ' + sl.alts.join('/'), x + 48, sy);
+      }
+    });
+
+    // Extra group fillers
+    if (extraLines.length){
+      const ey = y + 76 + Math.max(1, ra.slots.length) * 38 + 14;
+      c.fillStyle = '#b9a486'; c.font = extraFont;
+      extraLines.forEach((ln, li) => c.fillText(ln, x + 22, ey + li * 24));
+    }
+  });
+
+  // Footer
+  const fy = y0 + gridH + 26;
+  const cfg = kvkCfg();
+  c.fillStyle = '#b9a486'; c.font = '600 17px ' + F;
+  c.fillText('Attack set joiners: ' + cfg.attack + '   ·   Defence: ' + cfg.defence, M, fy);
+  c.fillStyle = '#8f7d64'; c.font = '500 16px ' + F;
+  c.fillText('Put your assigned joiner hero FIRST (max S1). Unassigned fillers join with troops only or weaker S1.   ·   📌 Pinned   ★ Lead', M, fy + 28);
+
+  const fname = 'haz-kvk' + (pl.win !== 'all' ? '-' + pl.win : '') + '.png';
+  saveCanvasPng(cv, fname, 'HAZ KvK Plan', 'KvK PNG saved ✓');
+}
+
 export function kvkHomeNode(m, sealCardFn){
-  const plan = kvkPlan(), mine = kvkMyPlace(plan, m.name);
+  const st = kvkStats(m);
+  const planAll = kvkPlan('all');
+  let mine = kvkMyPlace(planAll, m.name), shiftNote = '';
+  if (!mine.length && st.avail === 'Start'){
+    mine = kvkMyPlace(kvkPlan('start'), m.name);
+    if (mine.length) shiftNote = 'Start shift';
+  } else if (!mine.length && st.avail === 'End'){
+    mine = kvkMyPlace(kvkPlan('end'), m.name);
+    if (mine.length) shiftNote = 'End shift';
+  }
   if (!mine.length) return null;
   const x = mine[0], lines = [];
   mine.forEach(p => {
@@ -251,6 +478,7 @@ export function kvkHomeNode(m, sealCardFn){
     else if (p.extra) lines.push((p.role === 'ATK' ? 'Attack group ' : 'Defence group ') + p.n + ': join ' + p.ra.lead.name + ' (troops / filler).');
     else lines.push((p.role === 'ATK' ? 'Attack: join ' : 'Defence: reinforce ') + p.ra.lead.name + ' with ' + p.hero + ' as your first hero.');
   });
+  if (st.avail) lines.push('Availability: ' + (KVK_AVAIL_LABEL[st.avail] || st.avail) + (shiftNote ? ' (' + shiftNote + ').' : '.'));
   return sealCardFn(['KVK', x.lead ? 'LEAD' : x.role], x.role === 'DEF' ? '' : 'red', 'KvK', x.lead ? 'Rally leader' : (x.extra ? 'Group filler' : 'Set joiner'), x.role === 'DEF' ? 'blue' : 'red', lines, 'Open KvK', () => hooks.setTab('kvk'));
 }
 
@@ -292,7 +520,8 @@ export function drawKf(){
 
 export function renderKvk(){
   const me = byName(load('haz_find') || ''), box = $('kvkMe'); clear(box);
-  const plan = kvkPlan(), adm = isAdm();
+  const win = state.kvkWindow === 'start' || state.kvkWindow === 'end' ? state.kvkWindow : 'all';
+  const plan = kvkPlan(win), adm = isAdm();
   if ($('kvkFormBox')) $('kvkFormBox').classList.toggle('hide', !adm);
   if (me){
     const st = kvkStats(me), c = el('div',{cls:'card'},[ el('h2',{text: me.name}) ]);
@@ -313,13 +542,34 @@ export function renderKvk(){
         setTimeout(() => $('kvkFormBox').scrollIntoView({behavior:'smooth'}), 50);
       }}) : null
     ]));
-    kvkMyPlace(plan, me.name).forEach(p => c.appendChild(rallyNode(p.ra, p.role, p.n, me.name)));
+    const myPlaces = kvkMyPlace(plan, me.name);
+    if (myPlaces.length){
+      myPlaces.forEach(p => c.appendChild(rallyNode(p.ra, p.role, p.n, me.name)));
+    } else if (st.avail && !availAllowed(st.avail, win)){
+      c.appendChild(el('p',{cls:'small muted',style:'margin:8px 0 0',text:'You are marked as ' + (KVK_AVAIL_LABEL[st.avail] || st.avail) + ' — switch to ' + (st.avail === 'Start' ? 'Start' : 'End') + ' shift below to see your shift.'}));
+    }
     box.appendChild(c);
   }
   const rb = $('kvkRallies'); clear(rb);
   if ((plan.ATK || []).length || (plan.DEF || []).length){
-    const card = el('div',{cls:'card'},[ el('h2',{text:'Rallies'}), el('p',{cls:'small muted',style:'margin:0 0 4px',text:'Set joiners: put this hero first, with its first skill as high as you can. Everyone else joins with troops and no hero, or a hero with a weaker first skill, so you do not push the set joiners out.'}) ]);
+    const card = el('div',{cls:'card'},[
+      el('div',{cls:'who'},[
+        el('h2',{text:'Rallies'}),
+        seg([
+          { v: 'all', t: 'All', c: '' },
+          { v: 'start', t: 'Start', c: 'yes' },
+          { v: 'end', t: 'End', c: 'mid' }
+        ], win, v => { state.kvkWindow = v || 'all'; renderKvk(); })
+      ]),
+      el('p',{cls:'small muted',style:'margin:4px 0',text:
+        win === 'start' ? 'Opening shift: Full battle + Start only players.'
+        : win === 'end' ? 'Closing shift: Full battle + End only players.'
+        : 'Set joiners: put this hero first, with its first skill as high as you can. Everyone else joins with troops and no hero, or a hero with a weaker first skill, so you do not push the set joiners out.'})
+    ]);
     ['ATK','DEF'].forEach(role => plan[role].forEach((ra, i) => card.appendChild(rallyNode(ra, role, i + 1, me && me.name))));
+    card.appendChild(el('div',{cls:'btns',style:'margin-top:10px'},[
+      el('button',{type:'button',cls:'btn ghost',text:'Export KvK plan (PNG)',onclick(){ exportKvkPng(plan); }})
+    ]));
     rb.appendChild(card);
   }
   if (!state.kfInit && me){ state.kfInit = true; $('kfName').value = me.name; }
@@ -422,6 +672,7 @@ export function renderKvkAdmin(force){
   sync.appendChild(el('div',{cls:'btns'},[
     sb,
     el('button',{type:'button',cls:'btn ghost',text:'Copy KvK plan (Discord)',onclick(){ copyText(kvkPlanText(plan), 'KvK plan copied ✓'); }}),
+    el('button',{type:'button',cls:'btn ghost',text:'Export KvK plan (PNG)',onclick(){ exportKvkPng(plan); }}),
     el('button',{type:'button',cls:'btn ghost',text:'Copy missing heroes reminder',onclick(){ copyText(kvkRemindersText(), 'KvK reminder copied ✓'); }}),
     resetBtn
   ]));
@@ -534,8 +785,8 @@ export function renderKvkAdmin(force){
       const jSummary = joinTxt(x.st.joiners, 3);
 
       const sel = el('select',{cls:'pin',title:'KvK role or rally group','aria-label':'KvK role for ' + x.m.name, onchange(){
-        const v = this.value, b = this; b.blur(); b.disabled = true;
-        run(admin('kvkSet',{ name: x.m.name, role: v }).then(() => { b.disabled = false; renderKvkAdmin(true); }, e => { b.value = cur; b.disabled = false; throw e; }),
+        const v = this.value;
+        kvkSetOptimistic(x.m, { role: v },
           v ? x.m.name + ' → ' + (roleOpts.filter(o => o.v === v)[0] || {t:v}).t : x.m.name + ' back to Auto');
       }});
       const hasCurInOpts = roleOpts.some(o => o.v === cur);
@@ -557,8 +808,7 @@ export function renderKvkAdmin(force){
           text: a[1],
           onclick(){
             const next = on ? '' : a[0];
-            const b = this; b.disabled = true;
-            run(admin('kvkSet',{ name: x.m.name, avail: next }).then(() => { b.disabled = false; renderKvkAdmin(true); }, e => { b.disabled = false; throw e; }),
+            kvkSetOptimistic(x.m, { avail: next },
               next ? x.m.name + ': ' + KVK_AVAIL_LABEL[next] : x.m.name + ': availability cleared');
           }
         }));
