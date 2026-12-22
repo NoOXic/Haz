@@ -20,7 +20,7 @@ export const PIN_LABEL = {
   L3M:'L3 Main', L3S:'L3 Supporter', L4M:'L4 Main', L4S:'L4 Supporter',
   L5M:'L5 Main', L5S:'L5 Supporter', L6M:'L6 Main', L6S:'L6 Supporter'
 };
-export const GROUP_KEYS = ['ALL','CMD','L1','L2','L3','L4','L5','L6','SF','RT1','RT2'];
+export const GROUP_KEYS = ['ALL','CMD','L1','L2','L3','L4','L5','L6','UP','LO','SF','RT1','RT2'];
 export const RV_LANES = ['L1','L2','L3','L4','L5','L6'];
 export const RV_OURS = ['30','31','27','28','18','19'];
 
@@ -150,6 +150,22 @@ export const TA_GROUPS = {
       2:'Take our 19. Every player leaves 1 march on 19. The other 2 marches attack U18 at once.',
       3:'Hold U18. Do not go deeper. 38:00: Conscript on 19, then start walking: the Temple is far from 19.',
       4:'40:00: the 2 attack marches go 19 → 13 → 20 → 24 → 21 → 25 → 29 → 30 → Temple. 1 march stays on 19.'}},
+  UP: {name:'Upper Wing · Crossings 19 → U18 & 28 → U27', short:'UP', tier:'hold', color:'#4fc4c9',
+    job:'Compact upper flank (Lanes 4 + 6): takes 19 → U18 at start, then opens 24 → 28 → U27 at 20:00.',
+    routes:{2:['H1','H2','H5','H9','H13','H19','U18'], 3:['H13','H20','H24','H28','U27'], 4:['U27','H28','H24','H21','H25','H29','H30','T0']},
+    target:{2:'U18',3:'U27',4:'T0'}, anchor:{2:'H19',3:'H28',4:'H28'},
+    orders:{
+      2:'March together along the upper road: 1 → 2 → 5 → 9 → 13 → 19 → U18. Leave 1 march on 19, push U18 together. Help Lane 1 at 30 if needed.',
+      3:'20:00: Garrison 24 opens. Keep 1–2 players holding 19/U18; the rest go 13 → 20 → 24 → 28 → U27 together. Never leave 19 or 28 empty. 38:00: Conscript and start walking to the Temple.',
+      4:'40:00: leave 1 march on 19 and 28, send attack marches 28 → 24 → 21 → 25 → 29 → 30 → Temple.'}},
+  LO: {name:'Lower Wing · Crossings 27 → L28 & 18 → L19', short:'LO', tier:'hold', color:'#e86a5b',
+    job:'Compact lower flank (Lanes 3 + 5): controls hub 12, holds both 27 → L28 and 18 → L19 together.',
+    routes:{2:['H1','H4','H8','H12','H17','H23','H27','L28'], 3:['H12','H18','L19'], 4:['L28','H27','H23','H26','H29','H31','T0']},
+    target:{2:'L28',3:'L19',4:'T0'}, anchor:{2:'H27',3:'H18',4:'H27'},
+    orders:{
+      2:'March together to hub 12: 1 → 4 → 8 → 12. 1–2 players branch 12 → 18 → L19; the main group pushes 12 → 17 → 23 → 27 → L28. Leave 1 march on our crossings.',
+      3:'Hold both L28 and L19 via hub 12. Shift extra marches to whichever lower crossing is under pressure. 38:00: Conscript on 27/18 and start walking to the Temple.',
+      4:'40:00: leave 1 march on 27 and 18, send attack marches 27 → 23 → 26 → 29 → 31 → Temple.'}},
   SF: {name:'Special Force', short:'SF', tier:'sf', color:'#c77ddc',
     job:'6 players, 18 squads, always together. Hammer for the hardest enemy crossing, first wave into the Temple.',
     routes:{2:['H1','H3','H6','H10','H15','H22','H25','H29'], 3:['H29','H30','U31'], 4:['U31','T0']},

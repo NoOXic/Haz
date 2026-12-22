@@ -321,7 +321,8 @@ const { state, hooks } = await import('../js/state.js');
 const { kvkPlan, kvkHomeNode, kvkPlanText, exportKvkPng, renderKvk, renderKvkAdmin } = await import('../js/kvk.js');
 const { slPlan, slChecks, renderSlAdmin } = await import('../js/sl.js');
 const { SL_TEAMS } = await import('../js/sl-data.js');
-const { taPlan } = await import('../js/ta.js');
+const { taPlan, roleOf, membersOf, mapSvg, fullOrder, rosterRows, planChecks } = await import('../js/ta.js');
+const { TA_GROUPS, MAP_ADJ, mapResolve } = await import('../js/data.js');
 const { bearPlan, bearStats } = await import('../js/bear.js');
 const { rosterAudit, rosterAuditText, renderRosterAudit } = await import('../js/admin.js');
 const { matchDiscordNames, pasteListBox } = await import('../js/paste.js');
@@ -497,15 +498,96 @@ await test('slPlan, RAID Phase 1 route sanity, and renderSlAdmin isEditing + clo
   assert.equal(domIds.slAdmin.children[0], before, 'renderSlAdmin must preserve active search input');
 });
 
-await test('taPlan assigns commanders, lanes, and respects pins', () => {
-  resetState();
-  for (let i = 1; i <= 32; i++){
-    state.members.push({
-      name: 'T' + i, gid: String(i), rank: 'R3', power: (100 - i) * 1e6, mt: 2000 - i * 10, mtSort: 2000 - i * 10,
-      s: { ta14: 'Yes' }, g: i === 1 ? { ta14: 'CMD' } : {}
-    });
+await test('taPlan adaptive modes: compact (≤20), mid (21–27), full (28+), pins, and UP/LO routes', () => {
+  const mkMembers = (n, pins = {}) => {
+    const out = [];
+    for (let i = 1; i <= n; i++){
+      const name = 'T' + i;
+      out.push({
+        name, gid: String(i), rank: 'R3', power: (100 - i) * 1e6, mt: 2000 - i * 10, mtSort: 2000 - i * 10,
+        s: { ta14: 'Yes' }, g: pins[name] ? { ta14: pins[name] } : {}
+      });
+    }
+    return out;
+  };
+
+  // Every route step in TA_GROUPS (including UP and LO) must follow valid map edges across A/B/C
+  for (const home of ['A', 'B', 'C']){
+    for (const key of Object.keys(TA_GROUPS)){
+      for (const ph of [2, 3, 4]){
+        const ids = TA_GROUPS[key].routes[ph].map(c => mapResolve(c, home));
+        for (let i = 1; i < ids.length; i++){
+          assert.ok((MAP_ADJ[ids[i - 1]] || []).includes(ids[i]),
+            `Invalid map edge ${ids[i - 1]} -> ${ids[i]} in ${key} ph${ph} (sector ${home})`);
+        }
+      }
+    }
   }
+
+  // 1) Compact mode: 16 players (1 CMD + 15 fighters) -> 4 groups L1/L2/UP/LO sized 4/4/4/3, no SF/RT
+  resetState();
+  state.members = mkMembers(16, { T1: 'CMD', T10: 'L4M', T12: 'L3M' });
+  const c16 = taPlan('ta14');
+  assert.equal(c16.mode, 'compact');
+  assert.equal(c16.fighting, 16);
+  assert.deepEqual(c16.lanes.map(l => l.key), ['L1', 'L2', 'UP', 'LO']);
+  assert.deepEqual(c16.lanes.map(l => 1 + l.sup.length), [4, 4, 4, 3]);
+  assert.equal(c16.lanes.find(l => l.key === 'UP').main.name, 'T10', 'L4M pin must become UP Main in compact mode');
+  assert.equal(c16.lanes.find(l => l.key === 'LO').main.name, 'T12', 'L3M pin must become LO Main in compact mode');
+  assert.equal(c16.force.length, 0);
+  assert.equal(c16.rt1.length, 0);
+  assert.equal(c16.rt2.length, 0);
+  assert.deepEqual(c16.activeKeys, ['L1', 'L2', 'UP', 'LO']);
+  assert.equal(roleOf('ta14', 'T10').key, 'UP');
+  assert.equal(membersOf(c16, 'UP').length, 4);
+  assert.ok(planChecks('ta14', c16).some(x => x[0] === 'ok' && x[1] === 'Plan looks complete.'), '1 CMD should pass compact planChecks');
+  assert.match(fullOrder('ta14'), /20:00 UP:/);
+  assert.ok(!fullOrder('ta14').includes('RT1:'), 'Compact fullOrder must hide RT1');
+  assert.deepEqual(rosterRows(c16, 'A').map(r => r.key), ['L1', 'L2', 'UP', 'LO', 'CMD']);
+  const svgCompact = mapSvg('ta14', c16.activeKeys, 2);
+  assert.match(svgCompact, /data-g="UP"/);
+  assert.match(svgCompact, /data-g="LO"/);
+
+  // 2) Mid mode: 23 players (2 CMD + 21 fighters) -> 6 lanes 3/3/3/2/2/2 + SF 6, no RT
+  resetState();
+  state.members = mkMembers(23, { T1: 'CMD', T2: 'CMD' });
+  const m23 = taPlan('ta14');
+  assert.equal(m23.mode, 'mid');
+  assert.equal(m23.fighting, 23);
+  assert.deepEqual(m23.lanes.map(l => l.key), ['L1', 'L2', 'L3', 'L4', 'L5', 'L6']);
+  assert.deepEqual(m23.lanes.map(l => 1 + l.sup.length), [3, 3, 3, 2, 2, 2]);
+  assert.equal(m23.force.length, 6);
+  assert.equal(m23.rt1.length, 0);
+  assert.equal(m23.rt2.length, 0);
+  assert.deepEqual(m23.activeKeys, ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'SF']);
+  assert.ok(!fullOrder('ta14').includes('RT1:'), 'Mid fullOrder must hide RT1');
+
+  // 3) Mid mode upper edge: 29 players (2 CMD + 27 fighters) -> 6 lanes 3/3/3/3/3/3 + SF 9, still no RT
+  resetState();
+  state.members = mkMembers(29, { T1: 'CMD', T2: 'CMD' });
+  const m29 = taPlan('ta14');
+  assert.equal(m29.mode, 'mid');
+  assert.deepEqual(m29.lanes.map(l => 1 + l.sup.length), [3, 3, 3, 3, 3, 3]);
+  assert.equal(m29.force.length, 9);
+  assert.equal(m29.rt1.length, 0);
+  assert.equal(m29.rt2.length, 0);
+
+  // 4) Full mode threshold: 30 players (2 CMD + 28 fighters) -> 6 lanes 3 each + SF 6 + RT1 2 + RT2 2
+  resetState();
+  state.members = mkMembers(30, { T1: 'CMD', T2: 'CMD' });
+  const f30 = taPlan('ta14');
+  assert.equal(f30.mode, 'full');
+  assert.deepEqual(f30.lanes.map(l => 1 + l.sup.length), [3, 3, 3, 3, 3, 3]);
+  assert.equal(f30.force.length, 6);
+  assert.equal(f30.rt1.length, 2);
+  assert.equal(f30.rt2.length, 2);
+  assert.deepEqual(f30.activeKeys, ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'SF', 'RT1', 'RT2']);
+
+  // 5) Full mode with overflow subs (32 players, 1 CMD -> 30 fighting + 2 subs)
+  resetState();
+  state.members = mkMembers(32, { T1: 'CMD' });
   const tp = taPlan('ta14');
+  assert.equal(tp.mode, 'full');
   assert.equal(tp.fighting, 30);
   assert.equal(tp.subs.length, 2);
   assert.equal(tp.cmd[0].name, 'T1');
