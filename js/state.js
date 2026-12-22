@@ -55,6 +55,7 @@ export const hooks = {
   renderAll(){},
   setTab(){},
   showAdmSec(){},
+  openAdmSec(){},
   writeUrl(){},
   renderBear(){},
   renderPlan(){},

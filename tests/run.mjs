@@ -487,7 +487,7 @@ await test('slPlan, RAID Phase 1 route sanity, and renderSlAdmin isEditing + clo
 
   renderSlAdmin();
   const dets = findAll(domIds.slAdmin, n => n.tagName === 'DETAILS');
-  assert.equal(dets.length, 3);
+  assert.equal(dets.length, 2, 'SL admin should have 2 collapsible steps (1. Roster and 3. After battle)');
   dets.forEach(d => assert.ok(!('open' in d.attrs), 'SL <details> cards must be closed by default'));
 
   // isEditing guard on SL search input
@@ -939,29 +939,56 @@ await test('pasteListBox Replace mode blocks unrecognized/empty matches, default
   assert.deepEqual(got, { add: ['Voter1'], remove: ['OldNonVoter'], act: 'replace' });
 });
 
-await test('R4/R5 hub navigation (Today -> section -> back), Settings consolidation, and KvK reset moved out of KvK', async () => {
-  const { showAdmSec, renderAdmToday, renderDatesCard } = await import('../js/admin.js');
+await test('R4/R5 hub navigation (Today -> section -> Android Back), 3-dates alert, hints, and single-row Battles bar', async () => {
+  const { showAdmSec, openAdmSec, goAdmBack, renderAdmToday, renderDatesCard } = await import('../js/admin.js');
   resetState();
   resetDom(['admNav', 'admNavTitle', 'admSec-today', 'admSec-ta', 'admSec-sl', 'admSec-bear', 'admSec-kvk', 'admSec-roster', 'admSec-settings', 'admToday', 'admDates', 'kvkAdmin']);
   state.members = [
     { name: 'P1', gid: '1', rank: 'R4', power: 100e6, mt: 1500, mtSort: 1500, s: { ta14: 'Yes' }, g: {} }
   ];
+
+  // Mock browser history to verify Android Back / pushState integration
+  const urlCalls = [];
+  let backCalled = 0;
+  hooks.writeUrl = push => { urlCalls.push({ sec: state.admSec, push: !!push }); };
+  globalThis.history = { state: null, back(){ backCalled++; } };
+
   state.admSec = 'today';
   showAdmSec();
   assert.equal(domIds.admNav.classList.contains('hide'), true, 'Back bar must be hidden on Today hub');
   assert.equal(domIds['admSec-today'].classList.contains('hide'), false);
   assert.equal(domIds['admSec-settings'].classList.contains('hide'), true);
 
+  // Only 1 of 3 event dates set -> missing dates warning MUST still appear naming Clash, Swordland
+  state.settings.bearDate = '2026-12-22';
   renderAdmToday();
   assert.equal(findAll(domIds.admToday, n => n.tagName === 'INPUT').length, 0, 'Today hub must not embed date inputs');
+  const alertTexts1 = findAll(domIds.admToday, n => n.className && n.className.includes('hub-alert')).map(n => findAll(n, x => x.textContent).map(x => x.textContent).join(' ')).join('\n');
+  assert.match(alertTexts1, /Clash, Swordland/, 'Missing dates alert must stay visible until all 3 dates are set');
+
+  // All 3 dates set -> missing dates warning disappears
+  state.settings.taDate = '2026-12-26';
+  state.settings.slDate = '2026-12-27';
+  renderAdmToday();
+  const alertTexts3 = findAll(domIds.admToday, n => n.className && n.className.includes('hub-alert')).map(n => findAll(n, x => x.textContent).map(x => x.textContent).join(' ')).join('\n');
+  assert.ok(!/missing event date/i.test(alertTexts3), 'Missing dates alert should clear once all 3 dates are set');
+
   const settingsBtn = findAll(domIds.admToday, n => n.tagName === 'BUTTON' && n.className === 'hub-item').find(b => findAll(b, x => x.textContent === 'Settings').length);
   assert.ok(settingsBtn, 'Today hub must include Settings item');
   settingsBtn.click();
   assert.equal(state.admSec, 'settings');
+  assert.ok(urlCalls.some(c => c.sec === 'settings' && c.push === true), 'Entering a section from Today must push history for Android Back');
   assert.equal(domIds.admNav.classList.contains('hide'), false, 'Back bar must show inside Settings');
   assert.equal(domIds.admNavTitle.textContent, 'Settings');
   assert.equal(domIds['admSec-settings'].classList.contains('hide'), false);
   assert.equal(domIds['admSec-today'].classList.contains('hide'), true);
+
+  // goAdmBack uses history.back() when admPushed is active
+  globalThis.history.state = { tab: 'admin', admSec: 'settings', admPushed: true };
+  goAdmBack();
+  assert.equal(backCalled, 1, 'goAdmBack must invoke history.back() when section was pushed');
+  delete globalThis.history;
+  hooks.writeUrl = () => {};
 
   // Dates live inside Settings and respect isEditing
   renderDatesCard();
@@ -973,9 +1000,15 @@ await test('R4/R5 hub navigation (Today -> section -> back), Settings consolidat
   assert.equal(domIds.admDates.children[0], firstChild, 'renderDatesCard must not clobber active date input');
   globalThis.document.activeElement = null;
 
-  // Reset KvK lives in Settings (index.html), NOT in KvK Data & tools
+  // Reset KvK lives in Settings, Battles uses single-row #battleBar, and stale hints are fixed
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const apiSrc = fs.readFileSync(path.join(ROOT, 'js', 'api.js'), 'utf8');
+  const admSrc = fs.readFileSync(path.join(ROOT, 'js', 'admin.js'), 'utf8');
+  assert.match(html, /id="battleBar"[\s\S]*id="battleMode"[\s\S]*id="prepToggleBtn"/);
+  assert.ok(!html.includes('id="taSub"'), 'Old second-row #taSub bar should be merged into #battleBar');
   assert.match(html, /id="admSec-settings"[\s\S]*id="admDates"[\s\S]*id="admDiscord"[\s\S]*id="clearKvkBtn"[\s\S]*id="admBackups"/);
+  assert.ok(!apiSrc.includes('R4/R5 → Discord'), 'Discord hint in api.js must point to R4/R5 → Settings');
+  assert.ok(!admSrc.includes('"Players" below'), 'Vikings hint in admin.js must point to R4/R5 → Players');
   renderKvkAdmin(true);
   const kvkBtns = findAll(domIds.kvkAdmin, n => n.tagName === 'BUTTON').map(b => b.textContent);
   assert.ok(!kvkBtns.some(t => /Reset KvK/i.test(t)), 'KvK Data & tools must not render destructive Reset KvK button');

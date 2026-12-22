@@ -127,12 +127,16 @@ export function pasteListBox(opts){
   let act = opts.defaultAction != null ? opts.defaultAction : (opts.actions && opts.actions[0] ? opts.actions[0].v : '');
   let busy = false;
 
-  const det = el('details', { cls: 'card', open: open ? '' : null });
-  det.addEventListener('toggle', () => {
-    open = det.open;
-    if (opts.onToggle) opts.onToggle(det.open);
-  });
-  det.appendChild(el('summary', { style: 'cursor:pointer;font-weight:700', text: opts.title || 'Paste Discord list' }));
+  const det = opts.inline
+    ? el('div', { style: 'margin-top:6px' })
+    : el('details', { cls: 'card', open: open ? '' : null });
+  if (!opts.inline){
+    det.addEventListener('toggle', () => {
+      open = det.open;
+      if (opts.onToggle) opts.onToggle(det.open);
+    });
+    det.appendChild(el('summary', { style: 'cursor:pointer;font-weight:700', text: opts.title || 'Paste Discord list' }));
+  }
   if (opts.hint) det.appendChild(el('p', { cls: 'small muted', style: 'margin:8px 0 6px', text: opts.hint }));
 
   const actBar = el('div', { cls: 'chips', style: 'margin:6px 0' });
