@@ -389,14 +389,14 @@ export function renderAdmin(){
       }}),
       el('button',{type:'button',cls:'btn ghost',text:'Copy personal links for Discord',onclick(){ copyText(linksText(ev), 'Links copied ✓ Paste into Discord'); }})
     ]));
-    ap.appendChild(groupCard('CMD', pl.cmd, ev, true));
+    ap.appendChild(groupCard('CMD', pl.cmd, ev, true, pl.mode));
     ap.appendChild(lanesCard('strike', pl, ev, sectorOf(ev), true));
     ap.appendChild(lanesCard('hold', pl, ev, sectorOf(ev), true));
-    ap.appendChild(groupCard('SF', pl.force, ev, true));
-    ap.appendChild(groupCard('RT1', pl.rt1, ev, true));
-    ap.appendChild(groupCard('RT2', pl.rt2, ev, true));
-    if (pl.subs.length) ap.appendChild(simpleCard('Substitutes', pl.subs, 'Fill empty places at the start. Matchmaking counts the squad power of the top 20 governors, substitutes included: keep only confirmed players here.', ev, true));
-    if (pl.reserve.length) ap.appendChild(simpleCard('Reserve', pl.reserve, 'No place this time.', ev, true));
+    if (pl.mode !== 'compact' || pl.force.length) ap.appendChild(groupCard('SF', pl.force, ev, true, pl.mode));
+    if (pl.mode === 'full' || pl.rt1.length) ap.appendChild(groupCard('RT1', pl.rt1, ev, true, pl.mode));
+    if (pl.mode === 'full' || pl.rt2.length) ap.appendChild(groupCard('RT2', pl.rt2, ev, true, pl.mode));
+    if (pl.subs.length) ap.appendChild(simpleCard('Substitutes', pl.subs, 'Fill empty places at the start. Matchmaking counts the squad power of the top 20 governors, substitutes included: keep only confirmed players here.', ev, true, pl.mode));
+    if (pl.reserve.length) ap.appendChild(simpleCard('Reserve', pl.reserve, 'No place this time.', ev, true, pl.mode));
   } else {
     ap.appendChild(el('div',{cls:'note',text:'Vikings: set Online / Offline per player in "Players" below.'}));
   }
