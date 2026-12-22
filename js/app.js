@@ -10,7 +10,7 @@ import { renderSlPlan, renderSlPrep, renderSlMe, renderSlAdmin, selectSlTeam, in
 import { renderBear, setBearHelpers, initBearEvents } from './bear.js';
 import { renderKvk, renderKvkAdmin, setKvkPicker, initKvkEvents } from './kvk.js';
 import { renderPicker, sealCard, renderFind, renderHome, renderMeChip, updateCountdownNodes, initHomeEvents } from './home.js';
-import { showAdmSec, renderAdmin, initAdminEvents } from './admin.js';
+import { showAdmSec, openAdmSec, goAdmBack, renderAdmin, initAdminEvents } from './admin.js';
 
 // Clear any legacy player PIN saved in localStorage before R4/R5-only editing
 store('haz_pin', null);
@@ -34,14 +34,19 @@ function showTab(){
     admin: state.tab === 'admin'
   };
   Object.keys(vis).forEach(k => { if ($('tab-' + k)) $('tab-' + k).classList.toggle('hide', !vis[k]); });
-  if ($('battleMode')) $('battleMode').classList.toggle('hide', !inBattles);
-  $('taSub').classList.toggle('hide', !inBattles);
+  if ($('battleBar')) $('battleBar').classList.toggle('hide', !inBattles);
+  const prepBtn = $('prepToggleBtn');
+  if (prepBtn){
+    const onPrep = state.taSub === 'prep';
+    prepBtn.classList.toggle('on', onPrep);
+    prepBtn.setAttribute('aria-pressed', onPrep ? 'true' : 'false');
+    prepBtn.textContent = onPrep ? '← Plan' : 'Prep';
+  }
   document.querySelectorAll('#battleMode button').forEach(x => x.classList.toggle('on', x.getAttribute('data-mode') === state.battleMode));
-  document.querySelectorAll('#taSub button').forEach(x => x.classList.toggle('on', x.getAttribute('data-sub') === state.taSub));
   document.querySelectorAll('nav.tabs button').forEach(x => x.classList.toggle('on', x.getAttribute('data-tab') === state.tab));
 }
 
-function writeUrl(){
+function writeUrl(push){
   try {
     const q = new URLSearchParams(location.search);
     if (state.tab === 'home') q.delete('tab');
@@ -49,6 +54,9 @@ function writeUrl(){
       if (state.battleMode === 'sl') q.set('tab', state.taSub === 'prep' ? 'slprep' : 'sl');
       else q.set('tab', state.taSub === 'prep' ? 'prep' : 'ta');
     } else q.set('tab', state.tab);
+
+    if (state.tab === 'admin' && state.admSec && state.admSec !== 'today') q.set('sec', state.admSec);
+    else q.delete('sec');
 
     if (state.tab === 'ta' && state.battleMode === 'sl'){
       if (state.slEv && state.slEv !== 'sl14') q.set('ev', state.slEv); else q.delete('ev');
@@ -63,7 +71,11 @@ function writeUrl(){
     }
     q.delete('v');
     const s = q.toString();
-    history.replaceState(null, '', location.pathname + (s ? '?' + s : '') + location.hash);
+    const url = location.pathname + (s ? '?' + s : '') + location.hash;
+    const keepPushed = !push && state.tab === 'admin' && state.admSec !== 'today' && !!(history.state && history.state.admPushed);
+    const stObj = { tab: state.tab, admSec: state.admSec, admPushed: !!push || keepPushed };
+    if (push) history.pushState(stObj, '', url);
+    else history.replaceState(stObj, '', url);
   } catch(e){}
 }
 
@@ -108,6 +120,7 @@ function renderAll(){
 hooks.renderAll = renderAll;
 hooks.setTab = setTab;
 hooks.showAdmSec = showAdmSec;
+hooks.openAdmSec = openAdmSec;
 hooks.writeUrl = writeUrl;
 hooks.renderBear = renderBear;
 hooks.renderPlan = renderPlan;
@@ -133,8 +146,7 @@ document.querySelectorAll('nav.tabs button').forEach(b => {
   b.addEventListener('click', () => {
     const t = b.getAttribute('data-tab');
     if (t === 'admin' && state.tab === 'admin' && state.admSec !== 'today'){
-      state.admSec = 'today'; showAdmSec();
-      try { window.scrollTo(0, 0); } catch(e){}
+      goAdmBack();
       return;
     }
     setTab(t); refresh().catch(() => {});
@@ -147,8 +159,22 @@ document.querySelectorAll('#battleMode button').forEach(b => {
     showTab(); writeUrl();
   });
 });
-document.querySelectorAll('#taSub button').forEach(b => {
-  b.addEventListener('click', () => setTab('ta', b.getAttribute('data-sub')));
+if ($('prepToggleBtn')){
+  $('prepToggleBtn').addEventListener('click', () => {
+    setTab('ta', state.taSub === 'prep' ? 'plan' : 'prep');
+  });
+}
+window.addEventListener('popstate', e => {
+  const st = e && e.state;
+  const q = new URLSearchParams(location.search);
+  const tb = (st && st.tab) || q.get('tab') || 'home';
+  const sec = (st && st.admSec) || q.get('sec') || 'today';
+  if (tb === 'sl' || tb === 'slprep'){ state.tab = 'ta'; state.battleMode = 'sl'; state.taSub = tb === 'slprep' ? 'prep' : 'plan'; }
+  else if (tb === 'prep'){ state.tab = 'ta'; state.battleMode = 'ta'; state.taSub = 'prep'; }
+  else if (['home','ta','bear','kvk','admin'].indexOf(tb) >= 0){ state.tab = tb; if (tb === 'ta') state.taSub = 'plan'; }
+  if (state.tab === 'admin') state.admSec = sec;
+  showTab();
+  showAdmSec();
 });
 $('refreshBtn').addEventListener('click', function(){
   const b = this; b.disabled = true;
@@ -175,13 +201,15 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && /github\.i
 
 function readUrl(){
   let q; try { q = new URLSearchParams(location.search); } catch(e){ return false; }
-  const ev = q.get('ev'), g = (q.get('g') || '').toUpperCase(), sg = (q.get('sg') || '').toUpperCase(), tb = q.get('tab');
+  const ev = q.get('ev'), g = (q.get('g') || '').toUpperCase(), sg = (q.get('sg') || '').toUpperCase(), tb = q.get('tab'), sec = q.get('sec');
   if (tb === 'sl' || tb === 'slprep'){ state.tab = 'ta'; state.battleMode = 'sl'; state.battleModeTouched = true; state.taSub = tb === 'slprep' ? 'prep' : 'plan'; }
   else if (tb === 'plan' || tb === 'prep'){ state.tab = 'ta'; state.battleMode = 'ta'; state.battleModeTouched = true; state.taSub = tb; }
   else if (tb && ['home','ta','bear','kvk','admin'].indexOf(tb) >= 0){ state.tab = tb; if (tb === 'ta') state.battleModeTouched = true; }
   else if (ev === 'sl14' || ev === 'sl19' || sg){ state.tab = 'ta'; state.battleMode = 'sl'; state.battleModeTouched = true; }
   else if (ev || g){ state.tab = 'ta'; state.battleMode = 'ta'; state.battleModeTouched = true; }
+  if (state.tab === 'admin' && sec) state.admSec = sec;
   showTab();
+  showAdmSec();
   if (ev && ['ta14','ta19','viking'].indexOf(ev) >= 0) state.ev = ev;
   if (ev && ['sl14','sl19'].indexOf(ev) >= 0) state.slEv = ev;
   if (g && GROUP_KEYS.indexOf(g) >= 0 && g !== 'CMD') state.group = g;

@@ -630,7 +630,7 @@ function renderBearRank(plan){
   withData.forEach((x, i) => {
     const tr = el('tr',{cls: x.m.name === load('haz_find') ? 'me' : null},[ el('td',{text:String(i+1)}), el('td',{text:x.m.name}), el('td',{text: x.tg ? String(x.tg) : '–'}), el('td',{text: x.pref === 'Both' ? 'Both' : x.pref ? x.pref + ':00' : '–'}), el('td',{cls:'n'},[ fmtDmg(x.score), bearTrendNode(x) ]), el('td',{cls:'n' + (x.stale ? ' stale' : ''), text: String(x.updated).slice(5,10) || '–'}) ]);
     if (state.admPass !== null){
-      const editRow = () => { state.bearEdit = x.m.name; state.admSec = 'bear'; hooks.showAdmSec(); hooks.setTab('admin'); renderBear(); };
+      const editRow = () => { state.bearEdit = x.m.name; hooks.setTab('admin'); hooks.openAdmSec('bear'); renderBear(); };
       tr.style.cursor = 'pointer'; tr.setAttribute('tabindex','0'); tr.setAttribute('role','button');
       tr.addEventListener('click', editRow);
       tr.addEventListener('keydown', ev => { if (ev.key === 'Enter' || ev.key === ' '){ ev.preventDefault(); editRow(); } });

@@ -989,7 +989,10 @@ export function renderSlAdmin(force){
   if (state.admPass === null) return;
 
   const ev = state.admSlEv || 'sl14';
+  const slEvShort = SL_EVENTS.filter(x => x.k === ev)[0].short;
   const p14 = slPlan('sl14'), p19 = slPlan('sl19');
+  const spawn = slSpawnOf(ev);
+  const topCard = el('div', { cls: 'card' });
   const chips = el('div', { cls: 'chips' });
   SL_EVENTS.forEach(e => {
     const pp = e.k === 'sl14' ? p14 : p19;
@@ -997,10 +1000,8 @@ export function renderSlAdmin(force){
       e.short, el('span', { cls: 'n', text: pp.fighting + '/' + SL_MAX })
     ]));
   });
-  box.appendChild(chips);
+  topCard.appendChild(chips);
 
-  // Spawn selector (Blue left / Red right)
-  const spawn = slSpawnOf(ev);
   const spSeg = el('div', { cls: 'seg' });
   [['Blue', 'Blue (Left)', 'c19'], ['Red', 'Red (Right)', 'c14']].forEach(s => {
     spSeg.appendChild(el('button', {
@@ -1008,19 +1009,82 @@ export function renderSlAdmin(force){
       onclick(){ run(admin('setSpawn', { ev, spawn: s[0] }).then(() => { renderSlAdmin(true); }), s[0] + ' spawn saved ✓'); }
     }));
   });
-  box.appendChild(el('div', { cls: 'card' }, [
-    el('div', { cls: 'row', style: 'padding:0;border:0' }, [
-      el('div', null, [ el('div', { cls: 'lbl', text: 'Our start spawn' }), el('div', { cls: 'small muted', text: 'Mirrors CORE and RAID buildings automatically.' }) ]),
-      spSeg
-    ])
+  topCard.appendChild(el('div', { cls: 'row', style: 'padding:8px 0 0;border-bottom:0;border-top:1px solid var(--line);margin-top:6px' }, [
+    el('div', null, [ el('div', { cls: 'lbl', text: 'Start spawn' }), el('div', { cls: 'small muted', text: 'Mirrors CORE & RAID.' }) ]),
+    spSeg
   ]));
+  box.appendChild(topCard);
 
-  // Who plays SL collapsible list
+  // 1. Roster (Paste Discord | Pick manually inside one collapsible step)
   const p = slPlan(ev);
+  const step1Tab = state.admSlStep1 === 'manual' ? 'manual' : 'paste';
   const whoBox = el('details', { cls: 'card', open: state.admSlWhoOpen ? '' : null });
   whoBox.addEventListener('toggle', () => { state.admSlWhoOpen = whoBox.open; });
-  whoBox.appendChild(el('summary', { style: 'cursor:pointer;font-weight:700', text: 'Who plays ' + SL_EVENTS.filter(x => x.k === ev)[0].short + ' — ' + p.total + ' selected' }));
-  whoBox.appendChild(el('p', { cls: 'muted small', style: 'margin:8px 0', text: 'Tap a player to add or remove them. Sorted by Power.' }));
+  whoBox.appendChild(el('summary', { style: 'cursor:pointer;font-weight:700', text: '1. Roster — ' + slEvShort + ' (' + p.total + ' selected)' }));
+
+  const tabBar = el('div', { style: 'margin:10px 0 6px' });
+  const pasteWrap = el('div', { cls: step1Tab === 'paste' ? '' : 'hide' });
+  const manualWrap = el('div', { cls: step1Tab === 'manual' ? '' : 'hide' });
+  const drawTabs = () => {
+    clear(tabBar);
+    const cur = state.admSlStep1 === 'manual' ? 'manual' : 'paste';
+    tabBar.appendChild(seg([
+      { v: 'paste', t: 'Paste Discord', c: '' },
+      { v: 'manual', t: 'Pick manually', c: '' }
+    ], cur, v => {
+      if (!v || v === cur) return;
+      state.admSlStep1 = v;
+      pasteWrap.classList.toggle('hide', v !== 'paste');
+      manualWrap.classList.toggle('hide', v !== 'manual');
+      drawTabs();
+    }));
+  };
+  drawTabs();
+  whoBox.appendChild(tabBar);
+
+  pasteWrap.appendChild(pasteListBox({
+    inline: true,
+    hint: 'Paste names from Discord. Defaults to Add; pick "Replace" to keep ONLY the pasted players in ' + slEvShort + '.',
+    members: state.members,
+    actions: [
+      { v: 'Yes', t: 'Add to ' + slEvShort },
+      { v: 'replace', t: 'Replace (only pasted)' },
+      { v: '', t: 'Move to bench' }
+    ],
+    defaultAction: 'Yes',
+    isAlready: (m, act) => (m.s[ev] === 'Yes') === (act === 'Yes' || act === 'replace'),
+    getRemovals: (matched, act) => {
+      if (act !== 'replace') return [];
+      const keep = {}; matched.forEach(m => { keep[m.name] = 1; });
+      return state.members.filter(m => m.s[ev] === 'Yes' && !keep[m.name]);
+    },
+    async onApply(list2, act, onProgress, removals){
+      const rem = removals || [];
+      const total = list2.length + rem.length;
+      const setVal = act === '' ? '' : 'Yes';
+      let done = 0;
+      for (let i = 0; i < list2.length; i++){
+        const m = list2[i];
+        onProgress(++done, total);
+        const patch = {}; patch[ev] = setVal;
+        await admin('setSignup', { name: m.name, s: patch });
+        m.s[ev] = setVal; if (!setVal) m.g[ev] = '';
+      }
+      for (let j = 0; j < rem.length; j++){
+        const m = rem[j];
+        onProgress(++done, total);
+        const patch = {}; patch[ev] = '';
+        await admin('setSignup', { name: m.name, s: patch });
+        m.s[ev] = ''; m.g[ev] = '';
+      }
+      if (document.activeElement && box.contains(document.activeElement) && typeof document.activeElement.blur === 'function') document.activeElement.blur();
+      if (hooks.renderAll) hooks.renderAll(); else renderSlAdmin(true);
+      toast('Updated ' + done + ' player' + (done > 1 ? 's' : '') + ' for ' + slEvShort + ' ✓');
+    }
+  }));
+  whoBox.appendChild(pasteWrap);
+
+  manualWrap.appendChild(el('p', { cls: 'muted small', style: 'margin:6px 0', text: 'Tap a player to add or remove them. Sorted by Power.' }));
   const qInp = el('input', { type: 'search', 'aria-label': 'Filter SL players by name', placeholder: 'Filter by name…', autocomplete: 'off', value: state.admSlWhoQ || '' });
   const fb = el('div', { style: 'margin:8px 0' });
   const list = el('div', { cls: 'list', style: 'max-height:420px' });
@@ -1061,72 +1125,28 @@ export function renderSlAdmin(force){
       });
   };
   qInp.addEventListener('input', () => { state.admSlWhoQ = qInp.value; drawWho(); });
-  whoBox.appendChild(qInp); whoBox.appendChild(fb); whoBox.appendChild(list);
+  manualWrap.appendChild(qInp); manualWrap.appendChild(fb); manualWrap.appendChild(list);
   drawWho();
+  whoBox.appendChild(manualWrap);
   box.appendChild(whoBox);
 
-  const slEvShort = SL_EVENTS.filter(x => x.k === ev)[0].short;
-  box.appendChild(pasteListBox({
-    title: 'Paste Discord list (' + slEvShort + ')',
-    hint: 'Paste player names from Discord. Defaults to Add; pick "Replace" to keep ONLY the pasted players in ' + slEvShort + '.',
-    open: !!state.admSlPasteOpen,
-    onToggle: o => { state.admSlPasteOpen = o; },
-    members: state.members,
-    actions: [
-      { v: 'Yes', t: 'Add to ' + slEvShort },
-      { v: 'replace', t: 'Replace (only pasted)' },
-      { v: '', t: 'Move to bench' }
-    ],
-    defaultAction: 'Yes',
-    isAlready: (m, act) => (m.s[ev] === 'Yes') === (act === 'Yes' || act === 'replace'),
-    getRemovals: (matched, act) => {
-      if (act !== 'replace') return [];
-      const keep = {}; matched.forEach(m => { keep[m.name] = 1; });
-      return state.members.filter(m => m.s[ev] === 'Yes' && !keep[m.name]);
-    },
-    async onApply(list, act, onProgress, removals){
-      const rem = removals || [];
-      const total = list.length + rem.length;
-      const setVal = act === '' ? '' : 'Yes';
-      let done = 0;
-      for (let i = 0; i < list.length; i++){
-        const m = list[i];
-        onProgress(++done, total);
-        const patch = {}; patch[ev] = setVal;
-        await admin('setSignup', { name: m.name, s: patch });
-        m.s[ev] = setVal; if (!setVal) m.g[ev] = '';
-      }
-      for (let j = 0; j < rem.length; j++){
-        const m = rem[j];
-        onProgress(++done, total);
-        const patch = {}; patch[ev] = '';
-        await admin('setSignup', { name: m.name, s: patch });
-        m.s[ev] = ''; m.g[ev] = '';
-      }
-      if (document.activeElement && box.contains(document.activeElement) && typeof document.activeElement.blur === 'function') document.activeElement.blur();
-      if (hooks.renderAll) hooks.renderAll(); else renderSlAdmin(true);
-      toast('Updated ' + done + ' player' + (done > 1 ? 's' : '') + ' for ' + slEvShort + ' ✓');
-    }
-  }));
-
-  // Plan check card
-  const chkCard = el('div', { cls: 'card' }, [ el('h2', null, ['Plan check']) ]);
+  // 2. Plan & publish card
+  const chkCard = el('div', { cls: 'card' }, [ el('h2', null, ['2. Plan & publish']) ]);
   slChecks(ev, p).forEach(x => chkCard.appendChild(el('div', { cls: 'ck ' + x[0], text: (x[0] === 'ok' ? '✓ ' : x[0] === 'bad' ? '✗ ' : '• ') + x[1] })));
-  box.appendChild(chkCard);
-
-  box.appendChild(el('div', { cls: 'note', text: 'Pin any player to a team/role (📌): CORE/NORTH/SOUTH/RAID Main or Filler, Runner, or Substitute. "Auto" places everyone else by Power around the pins.' }));
-  box.appendChild(el('div', { cls: 'btns' }, [
-    el('button', { type: 'button', cls: 'btn ghost', text: 'Post SL plan to Discord', onclick(){
-      exportSlPng(ev, (cv, fname) => postDiscord({
-        text: slLinksText(ev),
-        pngBase64: cv.toDataURL('image/png'),
-        filename: fname,
-        okMsg: 'Swordland plan + PNG posted to Discord ✓'
-      }));
-    } }),
-    el('button', { type: 'button', cls: 'btn ghost', text: 'Copy personal links (Discord)', onclick(){ copyText(slLinksText(ev), 'SL links copied ✓'); } }),
-    el('button', { type: 'button', cls: 'btn ghost', text: 'Export SL plan (PNG)', onclick(){ exportSlPng(ev); } })
+  chkCard.appendChild(el('button', { type: 'button', cls: 'btn', text: 'Post SL plan to Discord', onclick(){
+    exportSlPng(ev, (cv, fname) => postDiscord({
+      text: slLinksText(ev),
+      pngBase64: cv.toDataURL('image/png'),
+      filename: fname,
+      okMsg: 'Swordland plan + PNG posted to Discord ✓'
+    }));
+  } }));
+  chkCard.appendChild(el('div', { cls: 'btns' }, [
+    el('button', { type: 'button', cls: 'btn ghost', text: 'Copy personal links', onclick(){ copyText(slLinksText(ev), 'SL links copied ✓'); } }),
+    el('button', { type: 'button', cls: 'btn ghost', text: 'Export PNG', onclick(){ exportSlPng(ev); } })
   ]));
+  chkCard.appendChild(el('p', { cls: 'small muted', style: 'margin:8px 0 0', text: 'Pin any role (📌) via the dropdown next to a player. Auto places the rest by Power.' }));
+  box.appendChild(chkCard);
 
   TEAM_ORDER.forEach(k => box.appendChild(slTeamCard(k, p, ev, spawn, true)));
   if (p.subs.length) box.appendChild(slSimpleCard('Substitutes', p.subs, 'Fill empty spots at start. Keep only confirmed players here.', ev, true));
@@ -1170,7 +1190,7 @@ export function renderSlReviewStats(box){
 function slReviewBox(){
   const det = el('details', { cls: 'card', id: 'slReviewBox', open: state.admSlRvOpen ? '' : null });
   det.addEventListener('toggle', () => { state.admSlRvOpen = det.open; });
-  det.appendChild(el('summary', { style: 'cursor:pointer;font-weight:700', text: 'After battle' }));
+  det.appendChild(el('summary', { style: 'cursor:pointer;font-weight:700', text: '3. After battle' }));
   const form = el('div', { id: 'slReviewForm' });
   const stats = el('div', { id: 'slReviewStats' });
 

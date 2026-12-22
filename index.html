@@ -51,8 +51,10 @@ try {
     <button data-tab="admin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 L20 6 V12 C20 17 16 20 12 21 C8 20 4 17 4 12 V6 Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>R4/R5</button>
   </nav>
   <main>
-  <div id="battleMode" class="seg subnav hide"><button data-mode="ta" type="button" class="on">Clash</button><button data-mode="sl" type="button">Swordland</button></div>
-  <div id="taSub" class="seg subnav hide"><button data-sub="plan" type="button" class="on">Battle plan</button><button data-sub="prep" type="button">Prep</button></div>
+  <div id="battleBar" class="battle-bar hide">
+    <div id="battleMode" class="seg" style="flex:1"><button data-mode="ta" type="button" class="on">Clash</button><button data-mode="sl" type="button">Swordland</button></div>
+    <button id="prepToggleBtn" type="button" class="prep-btn" aria-pressed="false">Prep</button>
+  </div>
 
   <div id="loading" class="card empty"><span class="spin"></span> Loading…</div>
   <div id="fatal" class="card hide"></div>
@@ -246,19 +248,21 @@ try {
       </div>
 
       <div id="admSec-ta" class="hide">
-      <div class="chips" id="admChips"></div>
-      <div id="admSector"></div>
+      <div id="admTaTop"></div>
       <details id="admWhoBox" class="card">
         <summary id="admWhoSum" style="cursor:pointer;font-weight:700"></summary>
-        <p class="muted small" style="margin:8px 0">Tap a player to add or remove them. Sorted by Mystic Trial.</p>
-        <input id="admWhoSearch" type="search" aria-label="Filter players by name" placeholder="Filter by name…" autocomplete="off">
-        <div id="admWhoFilter" style="margin:8px 0"></div>
-        <div id="admWhoList" class="list" style="max-height:420px"></div>
+        <div id="admTaStep1Tabs" style="margin:10px 0 6px"></div>
+        <div id="admTaPaste"></div>
+        <div id="admTaManual" class="hide">
+          <p class="muted small" style="margin:6px 0">Tap a player to add or remove them. Sorted by Mystic Trial.</p>
+          <input id="admWhoSearch" type="search" aria-label="Filter players by name" placeholder="Filter by name…" autocomplete="off">
+          <div id="admWhoFilter" style="margin:8px 0"></div>
+          <div id="admWhoList" class="list" style="max-height:420px"></div>
+        </div>
       </details>
-      <div id="admTaPaste"></div>
       <div id="admPlan"></div>
       <details class="card" id="reviewBox">
-        <summary style="cursor:pointer;font-weight:700">After battle</summary>
+        <summary style="cursor:pointer;font-weight:700">3. After battle</summary>
         <div id="reviewForm"></div>
         <div id="reviewStats"></div>
       </details>

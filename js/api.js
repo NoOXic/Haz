@@ -172,7 +172,7 @@ export function postDiscord(opts){
   const cfg = (state.settings && state.settings.discord) || {};
   const ch = (opts && opts.channel === 'r4') ? 'r4' : 'main';
   if (!cfg.main && !cfg.r4){
-    toast('Set Discord webhook first in R4/R5 → Discord', true);
+    toast('Set Discord webhook first in R4/R5 → Settings', true);
     return Promise.resolve(false);
   }
   toast('Posting to Discord…');
