@@ -1091,4 +1091,75 @@ await test('PR 3/3: chips-wrap (no .wrap collision), Bear moves/search reset, an
   assert.match(html, /<details class="card" id="addPlayerBox">/, 'Add player manually should be collapsed by default');
 });
 
+await test('Player Card dirty tracking: external Bear/Power change + event edit sends ONLY setSignup (no bearSet / no updatePlayer) and resets originals', async () => {
+  const { renderAdmEdit } = await import('../js/admin.js');
+  resetState();
+  resetDom(['admEdit']);
+  const today = new Date().toISOString().slice(0, 10);
+  state.members = [
+    { name: 'BearHero', gid: '1', rank: 'R4', power: 150000000, mt: 1600, mtSort: 1600, s: { ta14: 'Yes', ta19: '', sl14: 'Yes', sl19: '', viking: '', vtroops: '' }, g: {} }
+  ];
+  state.bear = [
+    { gid: '1', name: 'BearHero', pref: '14', tg: 7, pin: 0, placed: 0, d: [today + '|900000000'], updated: today }
+  ];
+
+  // 1. Open card
+  state.admEdit = { name: 'BearHero' };
+  renderAdmEdit();
+  assert.equal(state.admEdit.orig.bearPref, '14');
+  assert.equal(state.admEdit.orig.power, '150000000');
+
+  // 2. External changes happen elsewhere (Bear session changed to '19', MightPulse bumped power to 160M)
+  state.bear[0].pref = '19';
+  state.members[0].power = 160000000;
+
+  // 3. Edit ONLY one event (TA 19:00 -> Yes) in the open card
+  const ta19Row = findAll(domIds.admEdit, n => n.className === 'row').find(r => findAll(r, x => x.textContent === 'TA 19:00').length);
+  const ta19Yes = findAll(ta19Row, n => n.tagName === 'BUTTON' && n.textContent === 'Yes')[0];
+  assert.ok(ta19Yes, 'Expected TA 19:00 Yes button');
+  ta19Yes.click();
+
+  // Untouched fields must refresh from live data on re-render (power -> 160000000, bearPref -> '19')
+  assert.equal(findAll(domIds.admEdit, n => n.tagName === 'INPUT' && n.id === 'edPower')[0].value, '160000000', 'Untouched Power must refresh from live member');
+  assert.equal(state.admEdit.vals.bearPref, '19', 'Untouched Bear session must refresh from live data');
+  assert.equal(state.admEdit.orig.bearPref, '19', 'Untouched Bear orig must stay synced with live data');
+
+  // 4. Intercept fetch and click Save player -> ONLY setSignup({ ta19: 'Yes' }) must be sent!
+  const sent = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (_url, init) => {
+    const body = JSON.parse(init.body);
+    sent.push(body);
+    if (body.op === 'setSignup') Object.assign(state.members[0].s, body.s);
+    return Promise.resolve({
+      json: () => Promise.resolve({
+        ok: true,
+        data: { ok: true, members: state.members, bear: state.bear, kvk: state.kvk, reviews: [], settings: state.settings }
+      })
+    });
+  };
+  try {
+    const saveBtn = findAll(domIds.admEdit, n => n.tagName === 'BUTTON' && n.textContent === 'Save player')[0];
+    assert.ok(saveBtn);
+    saveBtn.click();
+    await new Promise(r => setTimeout(r, 20));
+
+    assert.equal(sent.length, 1, 'Only one admin request should be sent for event-only edit');
+    assert.equal(sent[0].op, 'setSignup');
+    assert.deepEqual(sent[0].s, { ta19: 'Yes' }, 'setSignup must send ONLY the changed event key');
+    assert.ok(!sent.some(x => x.op === 'bearSet'), 'bearSet must NOT be sent when Bear was only changed externally');
+    assert.ok(!sent.some(x => x.op === 'updatePlayer'), 'updatePlayer must NOT be sent (numeric power comparison & untouched profile)');
+
+    // 5. Originals & dirty flags reset after save -> clicking Save again sends ZERO requests
+    assert.deepEqual(state.admEdit.dirty, {}, 'Dirty flags must reset after successful save');
+    assert.equal(state.admEdit.orig.ta19, 'Yes', 'Originals must reflect saved values');
+    const saveBtn2 = findAll(domIds.admEdit, n => n.tagName === 'BUTTON' && n.textContent === 'Save player')[0];
+    saveBtn2.click();
+    await new Promise(r => setTimeout(r, 15));
+    assert.equal(sent.length, 1, 'Second Save click with no new edits must send zero requests');
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
 console.log('\nALL ' + passed + ' TESTS PASSED ✓\n');
