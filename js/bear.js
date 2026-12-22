@@ -397,6 +397,14 @@ function bearSetPrefLocal(m, pref){
   if (pref === 'No' || pref === '') r.pin = 0;
 }
 
+function closeBearInline(){
+  state.bearDmgOpen = null;
+  if (state.bearEditQ){
+    state.bearListQ = '';
+    state.bearEditQ = false;
+  }
+}
+
 function bearDmgBox(m){
   const st = bearStats(m);
   const box = el('div',{cls:'dmgbox'}), ds = [], dw = el('div',{cls:'bdmg'});
@@ -429,7 +437,7 @@ function bearDmgBox(m){
     admin('bearSet', payload).then(() => {
       save.disabled = false;
       ds.forEach(x => { x.value = ''; });
-      state.bearDmgOpen = null;
+      closeBearInline();
       toast('Saved for ' + m.name + ' ✓');
       renderBear();
     }).catch(e => { save.disabled = false; toast((e && e.message) || 'Error', true); });
@@ -448,7 +456,7 @@ function bearDmgBox(m){
   if (st.entries){
     const clrBtn = el('button',{type:'button',cls:'btn danger',style:'margin-top:8px',text:'Delete all damage data'});
     clrBtn.addEventListener('click', () => {
-      if (confirm('Delete damage data of ' + m.name + '?')) run(admin('bearSet',{name:m.name, clearDmg:true}).then(() => { state.bearDmgOpen = null; }), 'Damage deleted');
+      if (confirm('Delete damage data of ' + m.name + '?')) run(admin('bearSet',{name:m.name, clearDmg:true}).then(() => { closeBearInline(); }), 'Damage deleted');
     });
     box.appendChild(clrBtn);
   }
@@ -460,6 +468,7 @@ function bearWhoCard(plan){
     state.bearDmgOpen = state.bearEdit;
     state.bearListF = 'all';
     state.bearListQ = state.bearEdit;
+    state.bearEditQ = true;
     state.bearEdit = null;
   }
   const c = el('div',{cls:'card'},[
@@ -467,7 +476,7 @@ function bearWhoCard(plan){
     el('p',{cls:'muted small',style:'margin:0 0 8px',text:'Set session in 1 tap. Tap "Edit" on any player for TG, rally damage, or clearing old hits.'})
   ]);
   const q = el('input',{type:'search',placeholder:'Filter by name…',autocomplete:'off',value: state.bearListQ || ''});
-  const chips = el('div',{cls:'chips wrap',style:'margin:8px 0'}), list = el('div',{cls:'list',style:'max-height:520px'});
+  const chips = el('div',{cls:'chips chips-wrap',style:'margin:8px 0'}), list = el('div',{cls:'list',style:'max-height:520px'});
   const prefOf = m => { const st = bearStats(m); return ['14','19','Both','No'].indexOf(st.pref) >= 0 ? st.pref : ''; };
   const F = [['all','All'],['14','14:00'],['19','19:00'],['Both','Both'],['No','No'],['','Not set'],['nodmg','No damage']];
   const noDmg = m => { const st = bearStats(m); return !st.entries && st.pref !== 'No'; };
@@ -486,7 +495,11 @@ function bearWhoCard(plan){
       const info = (sl ? '#' + id + ' R' + sl.ring + ', ' : '') + (st.tg ? 'TG' + st.tg + ' · ' : '') + (st.entries ? fmtDmg(st.score) + (st.updated ? ' (' + String(st.updated).slice(5,10) + ')' : '') : 'no damage yet');
       const open = state.bearDmgOpen === m.name;
       list.appendChild(el('div',{cls:'brow'},[
-        el('div',{style:'min-width:0;flex:1'},[ el('div',{cls:'nm',style:'font-weight:700'},[ m.name, bearTrendNode(st) ]), el('div',{cls:'small muted'},[ info + ' ', el('button',{type:'button',cls:'link small',style:'padding:0',text: open ? 'Close' : 'Edit',onclick(){ state.bearDmgOpen = open ? null : m.name; draw(); }}) ]) ]),
+        el('div',{style:'min-width:0;flex:1'},[ el('div',{cls:'nm',style:'font-weight:700'},[ m.name, bearTrendNode(st) ]), el('div',{cls:'small muted'},[ info + ' ', el('button',{type:'button',cls:'link small',style:'padding:0',text: open ? 'Close' : 'Edit',onclick(){
+          if (open){ closeBearInline(); q.value = state.bearListQ || ''; }
+          else state.bearDmgOpen = m.name;
+          draw();
+        }}) ]) ]),
         seg([{v:'14',t:'14',c:'c14'},{v:'19',t:'19',c:'c19'},{v:'Both',t:'Both',c:'cboth'},{v:'No',t:'No',c:''}], pf, v => {
           bearSetPrefLocal(m, v); renderBear();
           admin('bearSet',{name:m.name, pref:v}).catch(e => { toast((e && e.message) || 'Error', true); refresh().catch(() => {}); });
@@ -495,7 +508,7 @@ function bearWhoCard(plan){
       if (open) list.appendChild(bearDmgBox(m));
     });
   };
-  q.addEventListener('input', () => { state.bearListQ = q.value; draw(); list.scrollTop = 0; });
+  q.addEventListener('input', () => { state.bearListQ = q.value; state.bearEditQ = false; draw(); list.scrollTop = 0; });
   list.addEventListener('scroll', () => { state.bearListScroll = list.scrollTop; });
   c.appendChild(q); c.appendChild(chips); c.appendChild(list);
   draw();
@@ -512,7 +525,7 @@ export function renderBearAdmin(plan){
   bearChecks(plan).forEach(x => c.appendChild(el('div',{cls:'ck ' + x[0], text:(x[0]==='ok'?'✓ ':x[0]==='bad'?'✗ ':'• ') + x[1]})));
   const mv = bearMoves(plan);
   if (mv.length){
-    const mvDet = el('details',{cls:'more-box',open:''},[
+    const mvDet = el('details',{cls:'more-box'},[
       el('summary',{text:'Moves since last published layout (' + mv.length + ')'})
     ]);
     mv.slice(0,60).forEach(v => mvDet.appendChild(el('div',{cls:'small',style:'padding:3px 0;border-bottom:1px solid var(--line)',text: v.name + ': ' + (v.from ? '#' + v.from : 'new') + ' → #' + v.to})));

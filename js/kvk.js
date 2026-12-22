@@ -761,7 +761,7 @@ export function renderKvkAdmin(force){
   ]);
 
   const sortKey = KVK_SORTS[state.kvkSort] ? state.kvkSort : 'best';
-  const sortBar = el('div',{cls:'chips wrap',style:'margin:0 0 8px'});
+  const sortBar = el('div',{cls:'chips chips-wrap',style:'margin:0 0 8px'});
   [['best','Best troops'],['inf','Infantry'],['cav','Cavalry'],['arc','Archers'],['pow','Power']].forEach(x => {
     sortBar.appendChild(el('button',{type:'button',cls:'chip' + (sortKey === x[0] ? ' on' : ''), text: x[1], onclick(){
       state.kvkSort = x[0]; drawList(); updateSortUi();
@@ -780,11 +780,12 @@ export function renderKvkAdmin(force){
 
   const troopBadgeFor = (st, sk) => {
     if (!st.hasTroops) return null;
-    if (sk === 'inf') return st.ty.Inf || '—';
-    if (sk === 'cav') return st.ty.Cav || '—';
-    if (sk === 'arc') return st.ty.Arc || '—';
+    const pick = o => (o && o.txt) || null;
+    if (sk === 'inf') return pick(st.ty.Inf);
+    if (sk === 'cav') return pick(st.ty.Cav);
+    if (sk === 'arc') return pick(st.ty.Arc);
     const bestPair = [[st.inf, st.ty.Inf], [st.cav, st.ty.Cav], [st.arc, st.ty.Arc]].sort((a, b) => b[0] - a[0])[0];
-    return (bestPair && bestPair[1]) || '—';
+    return pick(bestPair && bestPair[1]);
   };
 
   const drawList = () => {
@@ -798,7 +799,7 @@ export function renderKvkAdmin(force){
     const nNoMp = all.filter(x => !x.st.hasTroops).length;
 
     clear(fBox);
-    fBox.className = 'chips wrap';
+    fBox.className = 'chips chips-wrap';
     [
       { v: 'all', t: 'All', n: all.length },
       { v: 'full', t: 'Full', n: nFull },
@@ -852,15 +853,20 @@ export function renderKvkAdmin(force){
         sel.appendChild(op);
       });
 
+      const metaBadges = [];
+      if (tBadge) metaBadges.push(el('span',{cls:'tchip' + (/T11/i.test(tBadge) ? ' t11' : ''),style:'margin:0;font-size:11.5px',text:tBadge}));
+      if (curAvail) metaBadges.push(el('span',{cls:'tag',text:curAvail}));
+
       const mainBtn = el('button',{
         type:'button', cls:'kvk-main', 'aria-expanded': isOpen ? 'true' : 'false',
         onclick(){ state.kvkOpen = isOpen ? null : x.m.name; drawList(); }
       },[
-        el('span',{cls:'idx',text:'#' + (idx + 1)}),
-        el('span',{cls:'nm',text:x.m.name}),
-        tBadge ? el('span',{cls:'tchip' + (/T11/i.test(tBadge) ? ' t11' : ''),style:'margin:0;font-size:11.5px',text:tBadge}) : null,
-        curAvail ? el('span',{cls:'tag',text:curAvail}) : null,
-        el('span',{cls:'small muted',style:'flex:none',text: isOpen ? '▴' : '▾'})
+        el('span',{cls:'kvk-top'},[
+          el('span',{cls:'idx',text:'#' + (idx + 1)}),
+          el('span',{cls:'nm',text:x.m.name}),
+          el('span',{cls:'small muted',style:'flex:none',text: isOpen ? '▴' : '▾'})
+        ]),
+        metaBadges.length ? el('span',{cls:'kvk-meta'}, metaBadges) : null
       ]);
 
       listBox.appendChild(el('div',{cls:'kvk-row' + (isOpen ? ' open' : '')},[ mainBtn, sel ]));
@@ -869,7 +875,7 @@ export function renderKvkAdmin(force){
         const pl = plan.placed[x.m.name];
         const autoTag = !cur && pl ? ('Auto → ' + pl.role + ' ' + pl.n + (pl.hero ? ' (' + pl.hero + ')' : '')) : '';
         const jSummary = joinTxt(x.st.joiners, 4);
-        const avBar = el('div',{cls:'chips wrap',style:'margin:6px 0 4px;gap:4px'});
+        const avBar = el('div',{cls:'chips chips-wrap',style:'margin:6px 0 4px;gap:4px'});
         [['Full','Full'],['Start','Start'],['End','End']].forEach(a => {
           const on = curAvail === a[0];
           avBar.appendChild(el('button',{

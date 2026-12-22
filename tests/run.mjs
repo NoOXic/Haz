@@ -420,8 +420,11 @@ await test('renderKvkAdmin optimistic toggle, isEditing protection, closed <deta
     assert.equal(box.children[0], firstBefore, 'renderKvkAdmin must not clobber active input');
     globalThis.document.activeElement = null;
 
-    // Compact 1-row-per-player: details are collapsed by default until tapped
+    // Compact 1-row-per-player: details are collapsed by default until tapped, troop badge shows .txt (never [object Object])
     assert.equal(findAll(box, n => n.className === 'kvk-det').length, 0, 'KvK roster rows must start collapsed (1 line per player)');
+    const tBadges = findAll(box, n => n.className && n.className.includes('tchip')).map(n => n.textContent);
+    assert.ok(tBadges.some(t => /T11 TG8/.test(t)) && tBadges.some(t => /T11 TG7/.test(t)), 'KvK compact troop badges must display .txt strings');
+    assert.ok(!tBadges.some(t => /\[object/i.test(t)), 'KvK troop badge must never render [object Object]');
     const aliceBtn = findAll(box, n => n.className === 'kvk-main').find(b => findAll(b, x => x.textContent === 'Alice').length);
     assert.ok(aliceBtn, 'Expected compact 1-line row for Alice');
     aliceBtn.click();
@@ -1024,7 +1027,7 @@ await test('R4/R5 hub navigation (Today -> section -> Android Back), 3-dates ale
   assert.ok(!kvkBtns.some(t => /Reset KvK/i.test(t)), 'KvK Data & tools must not render destructive Reset KvK button');
 });
 
-await test('PR 3/3: Bear inline editor (TG + clear damage, no duplicate Edit card), Unified Player Card, and wrapped chips', async () => {
+await test('PR 3/3: chips-wrap (no .wrap collision), Bear moves/search reset, and unified Player Card single Save + draft retention', async () => {
   const { renderBearAdmin } = await import('../js/bear.js');
   const { renderAdmEdit } = await import('../js/admin.js');
   resetState();
@@ -1037,31 +1040,54 @@ await test('PR 3/3: Bear inline editor (TG + clear damage, no duplicate Edit car
     { gid: '1', name: 'BearHero', pref: '14', tg: 7, pin: 0, placed: 0, d: [today + '|900000000'], updated: today }
   ];
 
-  // Clicking a player from Bear rating opens inline editor inside Who plays with TG + Delete damage (no duplicate Edit a player card)
+  // Bear: moves list collapsed by default, inline editor has TG + Delete damage, closing resets bearListQ opened via bearEdit
   state.bearEdit = 'BearHero';
   renderBearAdmin(bearPlan());
   const h3s = findAll(domIds.bearAdmin, n => n.tagName === 'H3').map(x => x.textContent);
   assert.ok(!h3s.includes('Edit a player'), 'Duplicate Bear "Edit a player" card must be removed');
+  const mvDet = findAll(domIds.bearAdmin, n => n.tagName === 'DETAILS').find(d => findAll(d, x => x.tagName === 'SUMMARY' && /Moves since/i.test(x.textContent)).length);
+  assert.ok(mvDet && !('open' in mvDet.attrs), 'Bear moves list must be collapsed by default');
   const bearTgInp = findAll(domIds.bearAdmin, n => n.tagName === 'INPUT' && n.attrs.type === 'number')[0];
   assert.ok(bearTgInp && bearTgInp.value === '7', 'Inline Bear editor must include True Gold input pre-filled with TG');
   const bearBtns = findAll(domIds.bearAdmin, n => n.tagName === 'BUTTON').map(b => b.textContent);
   assert.ok(bearBtns.includes('Delete all damage data'), 'Inline Bear editor must preserve Delete all damage data');
+  assert.equal(state.bearListQ, 'BearHero');
+  const closeBearBtn = findAll(domIds.bearAdmin, n => n.tagName === 'BUTTON' && n.textContent === 'Close')[0];
+  assert.ok(closeBearBtn);
+  closeBearBtn.click();
+  assert.equal(state.bearListQ, '', 'Closing Bear inline editor opened via bearEdit must reset bearListQ');
 
-  // Unified Player Card includes Profile, Weekly events, Bear (TG + Delete damage), and KvK heroes shortcut
+  // Unified Player Card: single Save player button + preserves typed profile inputs across event/Bear pill re-renders
   state.admEdit = { name: 'BearHero', s: { ta14: 'Yes', sl14: 'Yes' } };
   renderAdmEdit();
   const secHeads = findAll(domIds.admEdit, n => n.tagName === 'H3').map(x => x.textContent);
   assert.deepEqual(secHeads, ['Profile', 'Weekly events', 'Bear Hunt', 'KvK']);
   const edBtns = findAll(domIds.admEdit, n => n.tagName === 'BUTTON').map(b => b.textContent);
-  assert.ok(edBtns.includes('Save Bear session & TG') && edBtns.includes('Delete Bear damage data'));
-  assert.ok(edBtns.includes('Edit KvK joiner heroes →'));
+  assert.ok(edBtns.includes('Save player'), 'Unified player card must have a single Save player button');
+  assert.ok(!edBtns.includes('Save profile') && !edBtns.includes('Save events') && !edBtns.includes('Save Bear session & TG'),
+    'Unified player card must not split saving across 3 separate Save buttons');
+  assert.ok(edBtns.includes('Delete Bear damage data') && edBtns.includes('Edit KvK joiner heroes →'));
 
-  // Mobile clipping fix: pasteListBox & Clash/SL top chips wrap cleanly, and Add player is collapsed in index.html
-  const pasteSrc = fs.readFileSync(path.join(ROOT, 'js', 'paste.js'), 'utf8');
-  const admSrc = fs.readFileSync(path.join(ROOT, 'js', 'admin.js'), 'utf8');
+  // Type into Name and MT, then click Bear session "19" (triggers renderAdmEdit) -> typed values must survive
+  const nameInp = findAll(domIds.admEdit, n => n.tagName === 'INPUT' && n.id === 'edName')[0];
+  const mtInp = findAll(domIds.admEdit, n => n.tagName === 'INPUT' && n.id === 'edMt')[0];
+  nameInp.value = 'BearHeroRenamed'; nameInp.dispatch('input');
+  mtInp.value = '1750'; mtInp.dispatch('input');
+  const bear19Btn = findAll(domIds.admEdit, n => n.tagName === 'BUTTON' && n.textContent === '19')[0];
+  bear19Btn.click();
+  assert.equal(findAll(domIds.admEdit, n => n.tagName === 'INPUT' && n.id === 'edName')[0].value, 'BearHeroRenamed', 'Typed Name must survive re-render');
+  assert.equal(findAll(domIds.admEdit, n => n.tagName === 'INPUT' && n.id === 'edMt')[0].value, '1750', 'Typed MT must survive re-render');
+
+  // CSS/JS check: never use `chips wrap` (collides with page `.wrap { min-height: 100vh }`), always `chips-wrap`
+  const cssSrc = fs.readFileSync(path.join(ROOT, 'css', 'styles.css'), 'utf8');
+  const jsFiles = fs.readdirSync(path.join(ROOT, 'js')).filter(f => f.endsWith('.js'));
+  assert.ok(!cssSrc.includes('.chips.wrap'), 'css/styles.css must use .chips-wrap, not .chips.wrap');
+  assert.ok(cssSrc.includes('.chips-wrap'), 'css/styles.css must define .chips-wrap');
+  jsFiles.forEach(f => {
+    const src = fs.readFileSync(path.join(ROOT, 'js', f), 'utf8');
+    assert.ok(!/chips wrap/.test(src), 'js/' + f + ' must use chips-wrap instead of chips wrap');
+  });
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-  assert.match(pasteSrc, /cls:\s*'chips wrap'/, 'pasteListBox action chips must wrap so Move to bench does not clip');
-  assert.match(admSrc, /cls:'chips wrap'/, 'Clash top chips must wrap so Vikings does not clip');
   assert.match(html, /<details class="card" id="addPlayerBox">/, 'Add player manually should be collapsed by default');
 });
 

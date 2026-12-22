@@ -139,7 +139,7 @@ export function pasteListBox(opts){
   }
   if (opts.hint) det.appendChild(el('p', { cls: 'small muted', style: 'margin:8px 0 6px', text: opts.hint }));
 
-  const actBar = el('div', { cls: 'chips wrap', style: 'margin:6px 0' });
+  const actBar = el('div', { cls: 'chips chips-wrap', style: 'margin:6px 0' });
   const drawActs = () => {
     clear(actBar);
     (opts.actions || []).forEach(a => {

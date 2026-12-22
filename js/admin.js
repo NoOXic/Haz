@@ -221,7 +221,7 @@ export function renderRosterAudit(pickEdit){
     el('span',{cls:'small muted',style:'font-weight:500;margin-left:6px',text: badgeBits.join(' · ')})
   ]));
 
-  const chips = el('div',{cls:'chips wrap',style:'margin:10px 0 8px'});
+  const chips = el('div',{cls:'chips chips-wrap',style:'margin:10px 0 8px'});
   tabs.forEach(x => {
     chips.appendChild(el('button',{type:'button',cls:'chip' + (validTab === x.k ? ' on' : ''), onclick(){
       state.auditTab = x.k; state.admAuditOpen = true; renderRosterAudit(pickEdit);
@@ -272,6 +272,10 @@ export function renderAdmEdit(){
   const e = state.admEdit; box.classList.toggle('hide', !e); if (!e) return;
   const m = byName(e.name); if (!m){ state.admEdit = null; box.classList.add('hide'); return; }
   const bs = bearStats(m), ks = kvkStats(m);
+  if (e.newName === undefined) e.newName = m.name;
+  if (e.rank === undefined) e.rank = m.rank || 'R1';
+  if (e.power === undefined) e.power = m.power ? String(m.power) : '';
+  if (e.mt === undefined) e.mt = m.mt ? String(m.mt) : '';
   if (e.bearPref === undefined) e.bearPref = bs.pref || '';
   if (e.bearTg === undefined) e.bearTg = bs.tg ? String(bs.tg) : '';
 
@@ -280,16 +284,22 @@ export function renderAdmEdit(){
     el('button',{type:'button',cls:'link',text:'Close',onclick(){ state.admEdit=null; renderAdmEdit(); }})
   ]));
 
-  // 1. Profile
+  // 1. Profile (persists draft inputs in state.admEdit across re-renders)
   const profSec = el('div',{cls:'ed-sec'},[ el('h3',{text:'Profile'}) ]);
-  const inp = (id, lbl, val, type) => el('div',null,[ el('label',{cls:'f','for':id,text:lbl}), el('input',{id, type:type||'number', inputmode: type ? null : 'numeric', value: val == null ? '' : String(val)}) ]);
-  const rk = el('select',{id:'edRank'}); ['R1','R2','R3','R4','R5'].forEach(r => { const o = el('option',{text:r}); if (r === m.rank) o.selected = true; rk.appendChild(o); });
-  profSec.appendChild(el('div',{cls:'grid2'},[ inp('edName','Name', m.name, 'text'), el('div',null,[el('label',{cls:'f','for':'edRank',text:'Rank'}), rk]),
-    inp('edPower','Power', m.power || ''), inp('edMt','Mystic Trial', m.mt || '') ]));
-  profSec.appendChild(el('button',{type:'button',cls:'btn ghost',text:'Save profile',onclick(){
-    const nn = $('edName').value.trim(); if (!nn) return toast('Enter a name', true);
-    run(admin('updatePlayer',{name:m.name, newName:nn, rank:$('edRank').value, power:parseNum($('edPower').value), mt:$('edMt').value}).then(() => { state.admEdit = Object.assign({}, e, {name:nn}); renderAdmEdit(); }), 'Profile updated ✓');
-  }}));
+  const makeInp = (id, lbl, val, type, onVal) => {
+    const f = el('input',{id, type:type||'number', inputmode: type ? null : 'numeric', value: val == null ? '' : String(val)});
+    f.addEventListener('input', () => onVal(f.value));
+    return el('div',null,[ el('label',{cls:'f','for':id,text:lbl}), f ]);
+  };
+  const rk = el('select',{id:'edRank'});
+  ['R1','R2','R3','R4','R5'].forEach(r => { const o = el('option',{text:r}); if (r === e.rank) o.selected = true; rk.appendChild(o); });
+  rk.addEventListener('change', () => { e.rank = rk.value; });
+  profSec.appendChild(el('div',{cls:'grid2'},[
+    makeInp('edName','Name', e.newName, 'text', v => { e.newName = v; }),
+    el('div',null,[el('label',{cls:'f','for':'edRank',text:'Rank'}), rk]),
+    makeInp('edPower','Power', e.power, null, v => { e.power = v; }),
+    makeInp('edMt','Mystic Trial', e.mt, null, v => { e.mt = v; })
+  ]));
   box.appendChild(profSec);
 
   // 2. Weekly events
@@ -297,8 +307,6 @@ export function renderAdmEdit(){
   EVENTS.concat(SL_EVENTS).forEach(ev => evSec.appendChild(el('div',{cls:'row'},[el('span',{cls:'lbl',text:ev.short}), seg([{v:'Yes',t:'Yes',c:'yes'},{v:'No',t:'No',c:'no'}], e.s[ev.k], v => { e.s[ev.k]=v; renderAdmEdit(); })])));
   evSec.appendChild(el('div',{cls:'row'},[el('span',{cls:'lbl',text:'Vikings'}), seg([{v:'Online',t:'On',c:'yes'},{v:'Offline',t:'Off',c:'mid'},{v:'No',t:'No',c:'no'}], e.s.viking, v => { e.s.viking=v; renderAdmEdit(); })]));
   evSec.appendChild(el('div',{cls:'row'},[el('span',{cls:'lbl',text:'Send troops'}), seg([{v:'Send',t:'Yes',c:'yes'},{v:'No',t:'No',c:'no'}], e.s.vtroops, v => { e.s.vtroops=v; renderAdmEdit(); })]));
-  const patch = {ta14:e.s.ta14, ta19:e.s.ta19, sl14:e.s.sl14, sl19:e.s.sl19, viking:e.s.viking, vtroops:e.s.vtroops};
-  evSec.appendChild(el('button',{type:'button',cls:'btn',text:'Save events',onclick(){ run(admin('setSignup',{name:m.name, s:patch}),'Events saved ✓'); }}));
   box.appendChild(evSec);
 
   // 3. Bear Hunt (session, True Gold, clear damage)
@@ -316,14 +324,9 @@ export function renderAdmEdit(){
     el('label',{cls:'lbl','for':'edUnifiedTg',text:'True Gold (TG)'}),
     el('div',{style:'width:96px;flex:none'},[bTg])
   ]));
-  bearSec.appendChild(el('div',{cls:'btns'},[
-    el('button',{type:'button',cls:'btn ghost',text:'Save Bear session & TG',onclick(){
-      run(admin('bearSet',{name:m.name, pref:e.bearPref, tg:bTg.value.trim()}), 'Bear info saved ✓');
-    }}),
-    el('button',{type:'button',cls:'btn ghost',text:'Add rally damage →',onclick(){
-      state.bearEdit = m.name; openAdmSec('bear'); hooks.renderBear();
-    }})
-  ]));
+  bearSec.appendChild(el('button',{type:'button',cls:'btn ghost',text:'Add rally damage →',onclick(){
+    state.bearEdit = m.name; openAdmSec('bear'); hooks.renderBear();
+  }}));
   if (bs.entries){
     bearSec.appendChild(el('button',{type:'button',cls:'btn danger',text:'Delete Bear damage data',onclick: twoTap(() => run(admin('bearSet',{name:m.name, clearDmg:true}), 'Bear damage deleted'))}));
   }
@@ -343,8 +346,33 @@ export function renderAdmEdit(){
   ]);
   box.appendChild(kvkSec);
 
-  // 5. Remove player
+  // Single Save for Profile + Weekly events + Bear (plus Remove player)
+  const saveAll = async () => {
+    const nn = String(e.newName || '').trim();
+    if (!nn) return toast('Enter a name', true);
+    const newPow = parseNum(e.power);
+    const newMt = String(e.mt || '').trim();
+    const profChanged = nn !== m.name || e.rank !== m.rank || newPow !== (m.power || 0) || newMt !== (m.mt ? String(m.mt) : '');
+    const patch = {ta14:e.s.ta14, ta19:e.s.ta19, sl14:e.s.sl14, sl19:e.s.sl19, viking:e.s.viking, vtroops:e.s.vtroops};
+    const evChanged = Object.keys(patch).some(k => (patch[k] || '') !== ((m.s && m.s[k]) || ''));
+    const newTg = String(e.bearTg || '').trim();
+    const bearChanged = (e.bearPref || '') !== (bs.pref || '') || newTg !== (bs.tg ? String(bs.tg) : '');
+    if (!profChanged && !evChanged && !bearChanged) return toast('Nothing changed');
+    if (document.activeElement && box.contains(document.activeElement) && typeof document.activeElement.blur === 'function') document.activeElement.blur();
+    const p = (async () => {
+      let curName = m.name;
+      if (profChanged){
+        await admin('updatePlayer',{name:curName, newName:nn, rank:e.rank, power:newPow, mt:newMt});
+        curName = nn;
+        state.admEdit = Object.assign({}, e, {name:nn, newName:nn});
+      }
+      if (evChanged) await admin('setSignup',{name:curName, s:patch});
+      if (bearChanged) await admin('bearSet',{name:curName, pref:e.bearPref, tg:newTg});
+    })();
+    run(p.then(() => { renderAdmEdit(); }), 'Player saved ✓');
+  };
   box.appendChild(el('div',{cls:'ed-sec'},[
+    el('button',{type:'button',cls:'btn',text:'Save player',onclick:saveAll}),
     el('button',{type:'button',cls:'btn danger',text:'Remove player',onclick:twoTap(() => { state.admEdit=null; run(admin('removePlayer',{name:m.name}),'Player removed'); })})
   ]));
 }
@@ -446,7 +474,7 @@ export function renderAdmin(){
   if (topBox){
     clear(topBox);
     const topCard = el('div',{cls:'card'});
-    const chips = el('div',{cls:'chips wrap'});
+    const chips = el('div',{cls:'chips chips-wrap'});
     renderChips(chips, ev, k => { state.admEv = k; renderAdmin(); }, true);
     topCard.appendChild(chips);
     if (ev !== 'viking'){

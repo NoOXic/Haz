@@ -993,7 +993,7 @@ export function renderSlAdmin(force){
   const p14 = slPlan('sl14'), p19 = slPlan('sl19');
   const spawn = slSpawnOf(ev);
   const topCard = el('div', { cls: 'card' });
-  const chips = el('div', { cls: 'chips wrap' });
+  const chips = el('div', { cls: 'chips chips-wrap' });
   SL_EVENTS.forEach(e => {
     const pp = e.k === 'sl14' ? p14 : p19;
     chips.appendChild(el('button', { type: 'button', cls: 'chip' + (ev === e.k ? ' on' : ''), onclick(){ state.admSlEv = e.k; renderSlAdmin(true); } }, [
