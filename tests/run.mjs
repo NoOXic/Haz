@@ -321,7 +321,7 @@ const { state, hooks } = await import('../js/state.js');
 const { kvkPlan, kvkHomeNode, kvkPlanText, exportKvkPng, renderKvk, renderKvkAdmin } = await import('../js/kvk.js');
 const { slPlan, slChecks, renderSlAdmin } = await import('../js/sl.js');
 const { SL_TEAMS } = await import('../js/sl-data.js');
-const { taPlan, roleOf, membersOf, mapSvg, fullOrder, rosterRows, planChecks } = await import('../js/ta.js');
+const { taPlan, roleOf, membersOf, mapSvg, fullOrder, rosterRows, planChecks, orderText } = await import('../js/ta.js');
 const { TA_GROUPS, MAP_ADJ, mapResolve } = await import('../js/data.js');
 const { bearPlan, bearStats } = await import('../js/bear.js');
 const { rosterAudit, rosterAuditText, renderRosterAudit } = await import('../js/admin.js');
@@ -524,9 +524,9 @@ await test('taPlan adaptive modes: compact (≤20), mid (21–27), full (28+), p
     }
   }
 
-  // 1) Compact mode: 16 players (1 CMD + 15 fighters) -> 4 groups L1/L2/UP/LO sized 4/4/4/3, no SF/RT
+  // 1) Compact mode: 16 players (1 CMD + 15 fighters) + stray SF pin -> 4 groups L1/L2/UP/LO sized 4/4/4/3, zero SF/RT
   resetState();
-  state.members = mkMembers(16, { T1: 'CMD', T10: 'L4M', T12: 'L3M' });
+  state.members = mkMembers(16, { T1: 'CMD', T10: 'L4M', T12: 'L3M', T15: 'SF' });
   const c16 = taPlan('ta14');
   assert.equal(c16.mode, 'compact');
   assert.equal(c16.fighting, 16);
@@ -534,7 +534,7 @@ await test('taPlan adaptive modes: compact (≤20), mid (21–27), full (28+), p
   assert.deepEqual(c16.lanes.map(l => 1 + l.sup.length), [4, 4, 4, 3]);
   assert.equal(c16.lanes.find(l => l.key === 'UP').main.name, 'T10', 'L4M pin must become UP Main in compact mode');
   assert.equal(c16.lanes.find(l => l.key === 'LO').main.name, 'T12', 'L3M pin must become LO Main in compact mode');
-  assert.equal(c16.force.length, 0);
+  assert.equal(c16.force.length, 0, 'Stray SF pin in compact mode must not create a 1-player SF group');
   assert.equal(c16.rt1.length, 0);
   assert.equal(c16.rt2.length, 0);
   assert.deepEqual(c16.activeKeys, ['L1', 'L2', 'UP', 'LO']);
@@ -543,24 +543,30 @@ await test('taPlan adaptive modes: compact (≤20), mid (21–27), full (28+), p
   assert.ok(planChecks('ta14', c16).some(x => x[0] === 'ok' && x[1] === 'Plan looks complete.'), '1 CMD should pass compact planChecks');
   assert.match(fullOrder('ta14'), /20:00 UP:/);
   assert.ok(!fullOrder('ta14').includes('RT1:'), 'Compact fullOrder must hide RT1');
+  assert.ok(!orderText('CMD', 2, 'A', 'compact').includes('Special Force'), 'Compact CMD ph2 must not mention SF');
+  assert.ok(!orderText('CMD', 3, 'A', 'compact').includes('RT1') && !orderText('CMD', 3, 'A', 'compact').includes('Lane 4'), 'Compact CMD ph3 must not mention RT or Lane 4');
+  assert.ok(!orderText('L1', 2, 'A', 'compact').includes('SF'), 'Compact L1 ph2 must not mention SF');
+  assert.ok(!orderText('L2', 2, 'A', 'compact').includes('SF'), 'Compact L2 ph2 must not mention SF');
   assert.deepEqual(rosterRows(c16, 'A').map(r => r.key), ['L1', 'L2', 'UP', 'LO', 'CMD']);
   const svgCompact = mapSvg('ta14', c16.activeKeys, 2);
   assert.match(svgCompact, /data-g="UP"/);
   assert.match(svgCompact, /data-g="LO"/);
 
-  // 2) Mid mode: 23 players (2 CMD + 21 fighters) -> 6 lanes 3/3/3/2/2/2 + SF 6, no RT
+  // 2) Mid mode: 23 players (2 CMD + 21 fighters) + stray RT1 pin -> 6 lanes 3/3/3/2/2/2 + SF 6, zero RT
   resetState();
-  state.members = mkMembers(23, { T1: 'CMD', T2: 'CMD' });
+  state.members = mkMembers(23, { T1: 'CMD', T2: 'CMD', T20: 'RT1' });
   const m23 = taPlan('ta14');
   assert.equal(m23.mode, 'mid');
   assert.equal(m23.fighting, 23);
   assert.deepEqual(m23.lanes.map(l => l.key), ['L1', 'L2', 'L3', 'L4', 'L5', 'L6']);
   assert.deepEqual(m23.lanes.map(l => 1 + l.sup.length), [3, 3, 3, 2, 2, 2]);
   assert.equal(m23.force.length, 6);
-  assert.equal(m23.rt1.length, 0);
+  assert.ok(m23.force.some(m => m.name === 'T20'), 'Stray RT1 pin in mid mode should fold into SF');
+  assert.equal(m23.rt1.length, 0, 'Stray RT1 pin in mid mode must not create a 1-player RT1 group');
   assert.equal(m23.rt2.length, 0);
   assert.deepEqual(m23.activeKeys, ['L1', 'L2', 'L3', 'L4', 'L5', 'L6', 'SF']);
   assert.ok(!fullOrder('ta14').includes('RT1:'), 'Mid fullOrder must hide RT1');
+  assert.ok(!orderText('CMD', 3, 'A', 'mid').includes('RT1'), 'Mid CMD ph3 must not mention RT1/RT2');
 
   // 3) Mid mode upper edge: 29 players (2 CMD + 27 fighters) -> 6 lanes 3/3/3/3/3/3 + SF 9, still no RT
   resetState();

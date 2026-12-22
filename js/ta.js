@@ -50,20 +50,22 @@ export function taPlan(ev){
       return null;
     };
     compKeys.forEach((k, i) => { laneOf[k] = { lane: i + 1, key: k, main: null, sup: [] }; });
+    const extraCompact = [];
     pinnedF.forEach(m => {
       const g = pinOf(m, ev);
-      if (g === 'SF'){ force.push(m); return; }
+      if (g === 'SF'){ extraCompact.push(m); return; }
       const pt = pinTarget(g);
       if (!pt) return;
       const L = laneOf[pt.k];
       if (pt.main && !L.main) L.main = m; else L.sup.push(m);
     });
+    const pool = extraCompact.concat(auto.slice(0, autoN)).sort((a,b) => (b.mtSort - a.mtSort) || (b.power - a.power));
     const activeLaneKeys = compKeys.filter((k, i) => i < compCount || laneOf[k].main || laneOf[k].sup.length);
     let needM = 0;
     activeLaneKeys.forEach(k => { if (!laneOf[k].main) needM++; });
-    const mTake = Math.min(needM, autoN);
-    const mains = auto.slice(0, mTake);
-    const sAuto = auto.slice(mTake, autoN);
+    const mTake = Math.min(needM, pool.length);
+    const mains = pool.slice(0, mTake);
+    const sAuto = pool.slice(mTake);
     activeLaneKeys.forEach(k => { if (!laneOf[k].main && mains.length) laneOf[k].main = mains.shift(); });
     activeLaneKeys.forEach(k => {
       const L = laneOf[k];
@@ -79,7 +81,7 @@ export function taPlan(ev){
     const rest = auto.slice(autoN);
     const benchAll = pinnedSub.concat(rest), subs = benchAll.slice(0, TA_SUBS), reserve = benchAll.slice(TA_SUBS);
     const fighting = cmd.length + lanes.reduce((a,L) => a + 1 + L.sup.length, 0) + force.length;
-    const activeKeys = ['L1', 'L2', 'UP', 'LO'].concat(force.length ? ['SF'] : []);
+    const activeKeys = ['L1', 'L2', 'UP', 'LO'];
     return { mode, activeKeys, total: yes.length, fighting, cmd, lanes, force, rt1, rt2, subs, reserve, overflow };
   }
 
@@ -93,8 +95,10 @@ export function taPlan(ev){
     if (/^L\dM$/.test(g)){ const L = laneOf[pinLane(g)]; if (!L.main) L.main = m; else { L.sup.push(m); pS++; } }
     else if (/^L\dS$/.test(g)){ laneOf[pinLane(g)].sup.push(m); pS++; }
     else if (g === 'SF'){ force.push(m); pFc++; }
-    else if (g === 'RT1'){ rt1.push(m); pR++; }
-    else if (g === 'RT2'){ rt2.push(m); pR++; }
+    else if (g === 'RT1' || g === 'RT2'){
+      if (mode === 'mid'){ force.push(m); pFc++; }
+      else { (g === 'RT1' ? rt1 : rt2).push(m); pR++; }
+    }
   });
 
   // Target seat counts (no 1-player RT groups!)
@@ -170,7 +174,18 @@ export function routeText(key, ph, home){
 export function resolveText(str, home){
   return String(str).replace(/\b([UL])(\d{1,2})\b/g, (_, s, n) => (s === 'U' ? SECTOR_U[home] : SECTOR_L[home]) + n);
 }
-export function orderText(key, ph, home){ return resolveText(TA_GROUPS[key].orders[ph], home); }
+export function orderText(key, ph, home, mode){
+  let txt = TA_GROUPS[key].orders[ph];
+  if (mode === 'compact'){
+    if (key === 'CMD' && ph === 2) txt = 'Captain slots: Lanes 1 and 2 first (crossings next to the Temple), then Upper Wing (UP) and Lower Wing (LO). Check in chat that our crossings are taken.';
+    else if (key === 'CMD' && ph === 3) txt = 'Every few minutes check the enemy crossings. Coordinate L1, L2, UP and LO if any crossing is lost. 20:00: remind UP to go 24 → 28. At 38:00 call "FULL RESET".';
+    else if (key === 'L1' && ph === 2) txt = txt.replace('with Lane 2 and SF', 'with Lane 2');
+    else if (key === 'L2' && ph === 2) txt = txt.replace('with Lane 1 and SF', 'with Lane 1');
+  } else if (mode === 'mid'){
+    if (key === 'CMD' && ph === 3) txt = txt.replace('Send SF, RT1 or RT2', 'Send SF');
+  }
+  return resolveText(txt, home);
+}
 
 /* ---------- MAP ---------- */
 function xy(id){ const p = MAP_POS[id]; return [p[0], p[1] + 50]; }
@@ -295,7 +310,8 @@ export function renderChips(node, current, onPick, withViking){
   }
 }
 
-const COMPACT_PIN_CODES = ['CMD', 'L1M', 'L1S', 'L2M', 'L2S', 'L4M', 'L4S', 'L3M', 'L3S', 'SF', 'SUB'];
+const COMPACT_PIN_CODES = ['CMD', 'L1M', 'L1S', 'L2M', 'L2S', 'L4M', 'L4S', 'L3M', 'L3S', 'SUB'];
+const MID_PIN_CODES = ['CMD', 'L1M', 'L2M', 'L3M', 'L4M', 'L5M', 'L6M', 'L1S', 'L2S', 'L3S', 'L4S', 'L5S', 'L6S', 'SF', 'SUB'];
 const COMPACT_PIN_LABEL = {
   L4M: 'UP Main (Upper)', L4S: 'UP Supporter',
   L3M: 'LO Main (Lower)', L3S: 'LO Supporter'
@@ -311,7 +327,7 @@ export function admLine(m, ev, isCmd, right, mode){
     run(admin('setGroup',{ev, name:m.name, group:v}).then(() => {}, e => { b.value = cur; b.disabled = false; throw e; }),
       v ? m.name + ' pinned: ' + labelOf(v) : m.name + ' back to auto');
   }});
-  const baseCodes = compact ? COMPACT_PIN_CODES : PIN_CODES;
+  const baseCodes = compact ? COMPACT_PIN_CODES : (mode === 'mid' ? MID_PIN_CODES : PIN_CODES);
   const codes = cur && baseCodes.indexOf(cur) < 0 ? baseCodes.concat([cur]) : baseCodes;
   [''].concat(codes).forEach(c => {
     const o = el('option',{value:c, text: labelOf(c)});
@@ -400,7 +416,7 @@ function orderCard(ev, key, p, home){
     box.appendChild(el('div',{cls:'order',style: n===state.phase ? 'outline:1px solid '+g.color : null},[
       el('div',{cls:'ph',text: TA_PHASE_LABEL[n]+' · '+TA_PHASE_NAME[n]}),
       key === 'CMD' ? null : el('div',{cls:'rt',text: routeText(key, n, home)}),
-      el('div',{cls:'small',text:orderText(key, n, home)})
+      el('div',{cls:'small',text:orderText(key, n, home, p.mode)})
     ]));
   });
   return box;
@@ -508,7 +524,7 @@ export function groupOrder(ev, key){
   const p = taPlan(ev), home = sectorOf(ev), g = TA_GROUPS[key], ms = membersOf(p, key);
   const lines = ['[HAZ] ' + g.short + ' ' + resolveText(g.name, home) + ' — ' + evLabel(ev) + ' — sector ' + home,
     'Players: ' + (ms.length ? ms.map(m => m.name).join(', ') : '—')];
-  [2,3,4].forEach(n => lines.push(TA_PHASE_LABEL[n] + (key==='CMD' ? '' : ' | ' + routeText(key, n, home)) + ' | ' + orderText(key, n, home)));
+  [2,3,4].forEach(n => lines.push(TA_PHASE_LABEL[n] + (key==='CMD' ? '' : ' | ' + routeText(key, n, home)) + ' | ' + orderText(key, n, home, p.mode)));
   return lines.join('\n');
 }
 
