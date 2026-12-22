@@ -1068,16 +1068,16 @@ export function renderSlAdmin(force){
   const slEvShort = SL_EVENTS.filter(x => x.k === ev)[0].short;
   box.appendChild(pasteListBox({
     title: 'Paste Discord list (' + slEvShort + ')',
-    hint: 'Paste voted players: "Replace" keeps ONLY the pasted players in ' + slEvShort + ' and removes everyone else from this legion.',
+    hint: 'Paste player names from Discord. Defaults to Add; pick "Replace" to keep ONLY the pasted players in ' + slEvShort + '.',
     open: !!state.admSlPasteOpen,
     onToggle: o => { state.admSlPasteOpen = o; },
     members: state.members,
     actions: [
-      { v: 'replace', t: 'Replace (only pasted)' },
       { v: 'Yes', t: 'Add to ' + slEvShort },
+      { v: 'replace', t: 'Replace (only pasted)' },
       { v: '', t: 'Move to bench' }
     ],
-    defaultAction: 'replace',
+    defaultAction: 'Yes',
     isAlready: (m, act) => (m.s[ev] === 'Yes') === (act === 'Yes' || act === 'replace'),
     getRemovals: (matched, act) => {
       if (act !== 'replace') return [];

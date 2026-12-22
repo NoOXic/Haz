@@ -205,11 +205,23 @@ export function pasteListBox(opts){
     }
 
     const totalOps = todo.length + removals.length;
-    applyBtn.disabled = busy || !totalOps;
+    const blockReplace = removals.length > 0 && (!curRes.matched.length || curRes.unmatched.length > 0);
+    if (blockReplace){
+      preview.appendChild(el('div', {
+        cls: 'small',
+        style: 'margin-top:6px;color:var(--no);font-weight:700',
+        text: !curRes.matched.length
+          ? 'Replace blocked: no recognized players in the pasted text.'
+          : 'Replace blocked: fix or remove unrecognized names above so nobody gets removed by mistake.'
+      }));
+    }
+    applyBtn.disabled = busy || !totalOps || blockReplace;
     const actLbl = (opts.actions || []).filter(a => a.v === act)[0];
-    applyBtn.textContent = totalOps
-      ? 'Apply ' + (actLbl ? '"' + actLbl.t + '" ' : '') + '(' + totalOps + ' change' + (totalOps > 1 ? 's' : '') + ')'
-      : 'Everyone already matches ✓';
+    applyBtn.textContent = blockReplace
+      ? (!curRes.matched.length ? 'No recognized players' : 'Fix unrecognized names before Replace')
+      : totalOps
+        ? 'Apply ' + (actLbl ? '"' + actLbl.t + '" ' : '') + '(' + totalOps + ' change' + (totalOps > 1 ? 's' : '') + ')'
+        : 'Everyone already matches ✓';
   };
 
   applyBtn.addEventListener('click', async () => {
@@ -218,6 +230,7 @@ export function pasteListBox(opts){
       ? curRes.matched.filter(x => !opts.isAlready(x.m, act))
       : curRes.matched;
     const removals = opts.getRemovals ? (opts.getRemovals(curRes.matched.map(x => x.m), act) || []) : [];
+    if (removals.length > 0 && (!curRes.matched.length || curRes.unmatched.length > 0)) return;
     if (!todo.length && !removals.length) return;
     busy = true;
     applyBtn.disabled = true;

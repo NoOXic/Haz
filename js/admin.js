@@ -331,16 +331,16 @@ export function renderAdmin(){
       const evShort = EVENTS.filter(e => e.k === ev)[0].short;
       tpBox.appendChild(pasteListBox({
         title: 'Paste Discord list (' + evShort + ')',
-        hint: 'Paste voted players: "Replace" keeps ONLY the pasted players in ' + evShort + ' and removes everyone else from this legion.',
+        hint: 'Paste player names from Discord. Defaults to Add; pick "Replace" to keep ONLY the pasted players in ' + evShort + '.',
         open: !!state.admTaPasteOpen,
         onToggle: o => { state.admTaPasteOpen = o; },
         members: state.members,
         actions: [
-          { v: 'replace', t: 'Replace (only pasted)' },
           { v: 'Yes', t: 'Add to ' + evShort },
+          { v: 'replace', t: 'Replace (only pasted)' },
           { v: '', t: 'Move to bench' }
         ],
-        defaultAction: 'replace',
+        defaultAction: 'Yes',
         isAlready: (m, act) => (m.s[ev] === 'Yes') === (act === 'Yes' || act === 'replace'),
         getRemovals: (matched, act) => {
           if (act !== 'replace') return [];
