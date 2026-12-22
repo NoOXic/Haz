@@ -220,23 +220,56 @@ function mpRank_(m) {
   return n >= 1 && n <= 5 ? 'R' + n : '';
 }
 
-// whole alliance + Mystic Trial (top 100 of the kingdom board)
-function mpRoster_() {
+function mpMtFromPlayer_(m) {
+  if (!m) return 0;
+  var r = m.ranks || m;
+  var direct = r.mystic_trial;
+  if (direct && typeof direct === 'object') direct = direct.value || direct.score || 0;
+  if (Number(direct) > 0) return Number(direct);
+  if (r.leaderboards && Array.isArray(r.leaderboards)) {
+    for (var i = 0; i < r.leaderboards.length; i++) {
+      var lb = r.leaderboards[i];
+      var k = String(lb.key || lb.name || '').toLowerCase();
+      if (k.indexOf('mystic') >= 0 && Number(lb.value || lb.score) > 0) return Number(lb.value || lb.score);
+    }
+  }
+  return 0;
+}
+
+// whole alliance + Mystic Trial (uses members_full for ALL members on manual sync, falls back to top-100 board)
+function mpRoster_(useFull) {
   var s = settingsMap_();
   var kid = String(s['MightPulse kingdom'] || '745').trim(), tag = String(s['MightPulse tag'] || 'HAZ').trim();
-  var a = mpGet_('/alliances/' + encodeURIComponent(kid) + '/' + encodeURIComponent(tag) + '?include=info,roster');
-  var members = firstArray_(a, ['members', 'roster']);
+  var members = [], hasRanks = false;
+  if (useFull) {
+    try {
+      var af = mpGet_('/alliances/' + encodeURIComponent(kid) + '/' + encodeURIComponent(tag) + '?include=info,members_full');
+      var mf = firstArray_(af, ['members', 'roster']);
+      if (mf.length) {
+        members = mf;
+        hasRanks = mf.some(function (m) { return mpMtFromPlayer_(m) > 0; });
+      }
+    } catch (x0) {}
+  }
+  if (!members.length) {
+    var a = mpGet_('/alliances/' + encodeURIComponent(kid) + '/' + encodeURIComponent(tag) + '?include=info,roster');
+    members = firstArray_(a, ['members', 'roster']);
+  }
   if (!members.length) throw new Error('MightPulse returned no members for ' + tag + ' in ' + kid);
   var mt = {};
-  try {
-    var rb = mpGet_('/kingdoms/' + encodeURIComponent(kid) + '/ranks?board=mystic_trial&limit=100');
-    var rows = (rb.board && rb.board.rows) || (rb.boards && rb.boards[0] && rb.boards[0].rows) || firstArray_(rb, ['rows', 'ranks', 'entries']);
-    rows.forEach(function (e) { var id = String(e.governor_id || e.fid || e.uid || ''); if (id) mt[id] = Number(e.score) || 0; });
-  } catch (x) {}
+  if (!hasRanks) {
+    try {
+      var rb = mpGet_('/kingdoms/' + encodeURIComponent(kid) + '/ranks?board=mystic_trial&limit=100');
+      var rows = (rb.board && rb.board.rows) || (rb.boards && rb.boards[0] && rb.boards[0].rows) || firstArray_(rb, ['rows', 'ranks', 'entries']);
+      rows.forEach(function (e) { var id = String(e.governor_id || e.fid || e.uid || ''); if (id) mt[id] = Number(e.score) || 0; });
+    } catch (x) {}
+  }
   return members.map(function (m) {
     var gid = String(m.governor_id || m.fid || m.uid || '');
+    var rankLbl = mpRank_(m) || (m.alliance ? mpRank_({ alliance_rank: m.alliance.rank, alliance_rank_label: m.alliance.rank_label }) : '');
+    var mtVal = mpMtFromPlayer_(m) || mt[gid] || 0;
     return { gid: gid, name: String(m.nick_name || m.name || '').trim(), power: Number(m.power) || 0,
-      tc: Number(m.town_center_level) || 0, rank: mpRank_(m), mt: mt[gid] || 0 };
+      tc: Number(m.town_center_level) || 0, rank: rankLbl, mt: mtVal };
   }).filter(function (m) { return m.name; });
 }
 
@@ -256,9 +289,9 @@ function withScriptLock_(fn) {
 // optional: Triggers > Add trigger > mpDailyUpdate > Time-driven > Day timer.
 // Updates power / TC / rank / MT / name of players already in the sheet. Never adds or removes anyone.
 function mpDailyUpdate() {
-  var list = mpRoster_();
+  var list = mpRoster_(false);
   withScriptLock_(function () { syncList_(table_(), list, false); });
-  // KvK: troops + arena heroes, 50 players per call (each id counts as 1 request, limit 60 a minute)
+  // KvK: troops + arena heroes + ranks (full MT for all 107 members!), 50 players per call
   var b = 0, n = 0;
   do { if (b) Utilities.sleep(62000); var res = kvkSync_(b, true); n = res.batches; b++; } while (b < n && b < 4);
 }
@@ -374,15 +407,15 @@ function kvkSync_(batch, useLock) {
   var batches = Math.ceil(ids.length / 50) || 1;
   var part = ids.slice(batch * 50, batch * 50 + 50);
   if (!part.length) return { ok: true, batches: batches, updated: 0, pending: 0 };
-  var res = mpGet_('/players?ids=' + part.join(',') + '&include=base,troops,heroes');
+  var res = mpGet_('/players?ids=' + part.join(',') + '&include=base,troops,heroes,ranks');
   var players = firstArray_(res, ['players']);
   var apply = function () {
-    var tNow = table_(), names = {};
+    var tNow = table_(), names = {}, rowByGid = {};
     for (var r2 = 1; r2 < tNow.values.length; r2++) {
       var gNow = String(tNow.values[r2][tNow.idx.gid] || '').trim();
-      if (/^\d+$/.test(gNow)) names[gNow] = String(tNow.values[r2][tNow.idx.name]);
+      if (/^\d+$/.test(gNow)) { names[gNow] = String(tNow.values[r2][tNow.idx.name]); rowByGid[gNow] = r2; }
     }
-    var kt = kvkSheet_(), updated = 0;
+    var kt = kvkSheet_(), updated = 0, mtDirty = false;
     players.forEach(function (p) {
       var gid2 = String(p.governor_id || p.fid || p.id || '').trim();
       if (!names[gid2]) return;
@@ -392,9 +425,20 @@ function kvkSync_(batch, useLock) {
       if (p.troops) { kt.values[row][2] = troopTxt_(tr.infantry); kt.values[row][3] = troopTxt_(tr.cavalry); kt.values[row][4] = troopTxt_(tr.archer || tr.archers); }
       if (p.heroes) kt.values[row][5] = JSON.stringify(heroList_(p.heroes));
       kt.values[row][6] = stamp_();
+      var mtNew = mpMtFromPlayer_(p);
+      var rr2 = rowByGid[gid2];
+      if (mtNew > 0 && rr2 >= 1 && num_(tNow.values[rr2][tNow.idx.mt]) !== mtNew) {
+        tNow.values[rr2][tNow.idx.mt] = mtNew;
+        mtDirty = true;
+      }
       updated++;
     });
     if (kt.values.length > 1) kt.sh.getRange(2, 1, kt.values.length - 1, 7).setValues(kt.values.slice(1).map(function (x) { return x.slice(0, 7); }));
+    if (mtDirty && tNow.values.length > 1) {
+      var mtCol = tNow.idx.mt, mtOut = [];
+      for (var r3 = 1; r3 < tNow.values.length; r3++) mtOut.push([tNow.values[r3][mtCol]]);
+      tNow.sh.getRange(2, mtCol + 1, mtOut.length, 1).setValues(mtOut);
+    }
     return updated;
   };
   var updated = useLock ? withScriptLock_(apply) : apply();
@@ -799,7 +843,7 @@ function admin_(req) {
     return { ok: true };
   }
 
-  if (op === 'mpFetch') return { ok: true, list: mpRoster_() };
+  if (op === 'mpFetch') return { ok: true, list: mpRoster_(true) };
 
   if (op === 'syncRoster') {
     // list: [{name, power, mt, rank, tc, gid}] -> add new, update; remove only names in req.remove

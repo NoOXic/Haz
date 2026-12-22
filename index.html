@@ -263,6 +263,18 @@ try {
       <div id="admSec-kvk" class="hide"><div id="kvkAdmin"></div></div>
 
       <div id="admSec-roster" class="hide">
+      <div class="card" id="rosterBox">
+        <h2>Update roster & MT</h2>
+        <button class="btn" id="mpBtn" type="button" style="margin-top:6px">Load from MightPulse (all members + MT)</button>
+        <p class="muted small" style="margin:6px 0 10px">Loads the whole alliance from MightPulse: names, Power, TC, Rank, and Mystic Trial for every member. Shows all changes before saving.</p>
+        <div id="syncPreview"></div>
+        <details style="margin-top:8px">
+          <summary class="small muted" style="cursor:pointer;font-weight:700">Or paste a roster list by hand</summary>
+          <p class="muted small" style="margin:8px 0">Paste one player per line: <b>Name, Power, MT, Rank</b> (Rank optional). New players are added, Power/MT/Rank are updated. Nobody is removed unless you tick them.</p>
+          <textarea id="syncText" rows="6" aria-label="Alliance roster list" placeholder="Élikkise, 312000000, 1480, R5&#10;Miss Power, 298.5M, 1796, R4&#10;NewGuy, 85M, 1210"></textarea>
+          <button class="btn ghost" id="syncCheck" type="button">Check list</button>
+        </details>
+      </div>
       <div id="admAudit"></div>
       <div class="card">
         <h2>Players</h2>
@@ -287,17 +299,6 @@ try {
         </div>
         <button class="btn ghost" id="addBtn" type="button">Add player</button>
       </div>
-
-      <details class="card" id="rosterBox">
-        <summary style="cursor:pointer;font-weight:700">Update roster</summary>
-        <button class="btn" id="mpBtn" type="button" style="margin-top:10px">Load from MightPulse</button>
-        <p class="muted small" style="margin:6px 0 12px">Takes the whole alliance from MightPulse: names, power, TC, rank, Mystic Trial (if the player is in the kingdom's top 100). You see the changes before anything is saved.</p>
-        <div class="small muted" style="margin:4px 0">Or paste a list by hand:</div>
-        <p class="muted small" style="margin:8px 0">Paste the alliance list, one player per line: <b>Name, Power, MT, Rank</b> (Rank optional). Copying rows from Google Sheets or Excel also works. New players are added, Power/MT/Rank are updated. Nobody is removed unless you tick them.</p>
-        <textarea id="syncText" rows="7" aria-label="Alliance roster list" placeholder="Élikkise, 312000000, 1480, R5&#10;Miss Power, 298.5M, 1796, R4&#10;NewGuy, 85M, 1210"></textarea>
-        <button class="btn ghost" id="syncCheck" type="button">Check list</button>
-        <div id="syncPreview"></div>
-      </details>
 
       </div>
 
