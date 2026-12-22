@@ -420,9 +420,16 @@ await test('renderKvkAdmin optimistic toggle, isEditing protection, closed <deta
     assert.equal(box.children[0], firstBefore, 'renderKvkAdmin must not clobber active input');
     globalThis.document.activeElement = null;
 
+    // Compact 1-row-per-player: details are collapsed by default until tapped
+    assert.equal(findAll(box, n => n.className === 'kvk-det').length, 0, 'KvK roster rows must start collapsed (1 line per player)');
+    const aliceBtn = findAll(box, n => n.className === 'kvk-main').find(b => findAll(b, x => x.textContent === 'Alice').length);
+    assert.ok(aliceBtn, 'Expected compact 1-line row for Alice');
+    aliceBtn.click();
+    assert.equal(findAll(box, n => n.className === 'kvk-det').length, 1, 'Tapping Alice row must expand her details');
+
     // Optimistic click on Alice's "Start" availability pill
-    const startBtn = findAll(box, n => n.tagName === 'BUTTON' && n.textContent === 'Start' && (n.attrs.style || '').includes('min-height:26px'))[1];
-    assert.ok(startBtn, 'Expected Start pill on Alice row');
+    const startBtn = findAll(box, n => n.tagName === 'BUTTON' && n.textContent === 'Start' && (n.attrs.style || '').includes('min-height:26px'))[0];
+    assert.ok(startBtn, 'Expected Start pill inside expanded Alice details');
     startBtn.click();
     assert.equal(state.kvk[1].avail, 'Start', 'Availability must update optimistically before network finishes');
 
@@ -649,8 +656,11 @@ await test('rosterAudit flags noMp, staleBear, noJoiners, noMt and renders Atten
   assert.match(txt, /OldBear/);
 
   renderRosterAudit(() => {});
-  const h2 = findAll(domIds.admAudit, n => n.tagName === 'H2')[0];
-  assert.equal(h2.textContent, 'Attention needed (2)');
+  const det = findAll(domIds.admAudit, n => n.tagName === 'DETAILS')[0];
+  assert.ok(det && !('open' in det.attrs), 'Attention needed should be collapsed by default');
+  const sum = findAll(det, n => n.tagName === 'SUMMARY')[0];
+  const sumText = findAll(sum, n => true).map(n => n.textContent || n.text || '').join(' ');
+  assert.match(sumText, /Attention needed \(2\)/);
 });
 
 await test('matchDiscordNames and pasteListBox handle tags, mentions, stylized names, and typos', async () => {
@@ -1012,6 +1022,47 @@ await test('R4/R5 hub navigation (Today -> section -> Android Back), 3-dates ale
   renderKvkAdmin(true);
   const kvkBtns = findAll(domIds.kvkAdmin, n => n.tagName === 'BUTTON').map(b => b.textContent);
   assert.ok(!kvkBtns.some(t => /Reset KvK/i.test(t)), 'KvK Data & tools must not render destructive Reset KvK button');
+});
+
+await test('PR 3/3: Bear inline editor (TG + clear damage, no duplicate Edit card), Unified Player Card, and wrapped chips', async () => {
+  const { renderBearAdmin } = await import('../js/bear.js');
+  const { renderAdmEdit } = await import('../js/admin.js');
+  resetState();
+  resetDom(['bearAdmin', 'admEdit']);
+  const today = new Date().toISOString().slice(0, 10);
+  state.members = [
+    { name: 'BearHero', gid: '1', rank: 'R4', power: 150e6, mt: 1600, mtSort: 1600, s: { ta14: 'Yes', sl14: 'Yes' }, g: {} }
+  ];
+  state.bear = [
+    { gid: '1', name: 'BearHero', pref: '14', tg: 7, pin: 0, placed: 0, d: [today + '|900000000'], updated: today }
+  ];
+
+  // Clicking a player from Bear rating opens inline editor inside Who plays with TG + Delete damage (no duplicate Edit a player card)
+  state.bearEdit = 'BearHero';
+  renderBearAdmin(bearPlan());
+  const h3s = findAll(domIds.bearAdmin, n => n.tagName === 'H3').map(x => x.textContent);
+  assert.ok(!h3s.includes('Edit a player'), 'Duplicate Bear "Edit a player" card must be removed');
+  const bearTgInp = findAll(domIds.bearAdmin, n => n.tagName === 'INPUT' && n.attrs.type === 'number')[0];
+  assert.ok(bearTgInp && bearTgInp.value === '7', 'Inline Bear editor must include True Gold input pre-filled with TG');
+  const bearBtns = findAll(domIds.bearAdmin, n => n.tagName === 'BUTTON').map(b => b.textContent);
+  assert.ok(bearBtns.includes('Delete all damage data'), 'Inline Bear editor must preserve Delete all damage data');
+
+  // Unified Player Card includes Profile, Weekly events, Bear (TG + Delete damage), and KvK heroes shortcut
+  state.admEdit = { name: 'BearHero', s: { ta14: 'Yes', sl14: 'Yes' } };
+  renderAdmEdit();
+  const secHeads = findAll(domIds.admEdit, n => n.tagName === 'H3').map(x => x.textContent);
+  assert.deepEqual(secHeads, ['Profile', 'Weekly events', 'Bear Hunt', 'KvK']);
+  const edBtns = findAll(domIds.admEdit, n => n.tagName === 'BUTTON').map(b => b.textContent);
+  assert.ok(edBtns.includes('Save Bear session & TG') && edBtns.includes('Delete Bear damage data'));
+  assert.ok(edBtns.includes('Edit KvK joiner heroes →'));
+
+  // Mobile clipping fix: pasteListBox & Clash/SL top chips wrap cleanly, and Add player is collapsed in index.html
+  const pasteSrc = fs.readFileSync(path.join(ROOT, 'js', 'paste.js'), 'utf8');
+  const admSrc = fs.readFileSync(path.join(ROOT, 'js', 'admin.js'), 'utf8');
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.match(pasteSrc, /cls:\s*'chips wrap'/, 'pasteListBox action chips must wrap so Move to bench does not clip');
+  assert.match(admSrc, /cls:'chips wrap'/, 'Clash top chips must wrap so Vikings does not clip');
+  assert.match(html, /<details class="card" id="addPlayerBox">/, 'Add player manually should be collapsed by default');
 });
 
 console.log('\nALL ' + passed + ' TESTS PASSED ✓\n');

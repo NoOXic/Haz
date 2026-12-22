@@ -665,27 +665,30 @@ export function renderKvkAdmin(force){
   const plan = kvkPlan(win), cfg = kvkCfg();
 
   // 1. Data sync & quick exports
-  const sync = el('div',{cls:'card'},[ el('h2',{text:'Data & tools'}),
-    el('p',{cls:'small muted',style:'margin:0 0 8px',text: plan.withMp + ' of ' + state.members.length + ' players have troop data from MightPulse. ' + plan.reported + ' have joiner heroes recorded.'}) ]);
+  const sync = el('div',{cls:'card'},[ el('h2',{text:'Publish & sync'}),
+    el('p',{cls:'small muted',style:'margin:0 0 8px',text: plan.withMp + ' of ' + state.members.length + ' with troop data · ' + plan.reported + ' with joiner heroes.'}) ]);
   const sb = el('button',{
     id:'kvkSyncBtn', type:'button', cls:'btn ghost',
     text: kvkSyncState.running ? kvkSyncState.text : 'Update troops & heroes now',
     onclick: startKvkSync
   });
   sb.disabled = kvkSyncState.running;
-  sync.appendChild(el('div',{cls:'btns'},[
-    sb,
-    el('button',{type:'button',cls:'btn ghost',text:'Post KvK plan to Discord',onclick(){
-      exportKvkPng(plan, (cv, fname) => postDiscord({
-        text: kvkPlanText(plan),
-        pngBase64: cv.toDataURL('image/png'),
-        filename: fname,
-        okMsg: 'KvK plan + PNG posted to Discord ✓'
-      }));
-    }}),
-    el('button',{type:'button',cls:'btn ghost',text:'Copy KvK plan (Discord)',onclick(){ copyText(kvkPlanText(plan), 'KvK plan copied ✓'); }}),
-    el('button',{type:'button',cls:'btn ghost',text:'Export KvK plan (PNG)',onclick(){ exportKvkPng(plan); }}),
-    el('button',{type:'button',cls:'btn ghost',text:'Copy missing heroes reminder',onclick(){ copyText(kvkRemindersText(), 'KvK reminder copied ✓'); }})
+  sync.appendChild(el('button',{type:'button',cls:'btn',text:'Post KvK plan to Discord',onclick(){
+    exportKvkPng(plan, (cv, fname) => postDiscord({
+      text: kvkPlanText(plan),
+      pngBase64: cv.toDataURL('image/png'),
+      filename: fname,
+      okMsg: 'KvK plan + PNG posted to Discord ✓'
+    }));
+  }}));
+  sync.appendChild(sb);
+  sync.appendChild(el('details',{cls:'more-box'},[
+    el('summary',{text:'More actions (Copy, PNG, Reminders)'}),
+    el('div',{cls:'btns',style:'margin-top:6px'},[
+      el('button',{type:'button',cls:'btn ghost',text:'Copy KvK plan',onclick(){ copyText(kvkPlanText(plan), 'KvK plan copied ✓'); }}),
+      el('button',{type:'button',cls:'btn ghost',text:'Export PNG',onclick(){ exportKvkPng(plan); }}),
+      el('button',{type:'button',cls:'btn ghost',text:'Copy missing heroes reminder',onclick(){ copyText(kvkRemindersText(), 'KvK reminder copied ✓'); }})
+    ])
   ]));
   box.appendChild(sync);
 
@@ -754,11 +757,11 @@ export function renderKvkAdmin(force){
   const roleOpts = kvkRoleOptions(plan);
   const rosterCard = el('div',{cls:'card'},[
     el('h2',{text:'All alliance members (' + all.length + ')'}),
-    el('p',{cls:'small muted',style:'margin:0 0 8px',text:'Sorted by troop tier & Truegold. Availability marked: Full ' + nFull + ' · Start only ' + nStart + ' · End only ' + nEnd + '.'})
+    el('p',{cls:'small muted',style:'margin:0 0 8px',text:'Tap any player for troops, shift availability & joiners. Full ' + nFull + ' · Start ' + nStart + ' · End ' + nEnd + '.'})
   ]);
 
   const sortKey = KVK_SORTS[state.kvkSort] ? state.kvkSort : 'best';
-  const sortBar = el('div',{cls:'chips',style:'margin:0 0 8px'});
+  const sortBar = el('div',{cls:'chips wrap',style:'margin:0 0 8px'});
   [['best','Best troops'],['inf','Infantry'],['cav','Cavalry'],['arc','Archers'],['pow','Power']].forEach(x => {
     sortBar.appendChild(el('button',{type:'button',cls:'chip' + (sortKey === x[0] ? ' on' : ''), text: x[1], onclick(){
       state.kvkSort = x[0]; drawList(); updateSortUi();
@@ -773,7 +776,16 @@ export function renderKvkAdmin(force){
   const qInp = el('input',{type:'search','aria-label':'Filter members by name',placeholder:'Filter by name…',autocomplete:'off',value: state.kvkQ || ''});
   const fBox = el('div',{style:'margin:8px 0'});
   const countLine = el('div',{cls:'small muted',style:'margin:0 0 6px'});
-  const listBox = el('div',{});
+  const listBox = el('div',{style:'border-radius:11px;overflow:hidden;border:1px solid var(--line)'});
+
+  const troopBadgeFor = (st, sk) => {
+    if (!st.hasTroops) return null;
+    if (sk === 'inf') return st.ty.Inf || '—';
+    if (sk === 'cav') return st.ty.Cav || '—';
+    if (sk === 'arc') return st.ty.Arc || '—';
+    const bestPair = [[st.inf, st.ty.Inf], [st.cav, st.ty.Cav], [st.arc, st.ty.Arc]].sort((a, b) => b[0] - a[0])[0];
+    return (bestPair && bestPair[1]) || '—';
+  };
 
   const drawList = () => {
     const sk = KVK_SORTS[state.kvkSort] ? state.kvkSort : 'best';
@@ -786,7 +798,7 @@ export function renderKvkAdmin(force){
     const nNoMp = all.filter(x => !x.st.hasTroops).length;
 
     clear(fBox);
-    fBox.className = 'chips';
+    fBox.className = 'chips wrap';
     [
       { v: 'all', t: 'All', n: all.length },
       { v: 'full', t: 'Full', n: nFull },
@@ -824,9 +836,8 @@ export function renderKvkAdmin(force){
     filtered.forEach((x, idx) => {
       const cur = x.st.role || '';
       const curAvail = x.st.avail || '';
-      const pl = plan.placed[x.m.name];
-      const autoTag = !cur && pl ? ('Auto → ' + pl.role + ' ' + pl.n + (pl.hero ? ' (' + pl.hero + ')' : '')) : '';
-      const jSummary = joinTxt(x.st.joiners, 3);
+      const isOpen = state.kvkOpen === x.m.name;
+      const tBadge = troopBadgeFor(x.st, sk);
 
       const sel = el('select',{cls:'pin',title:'KvK role or rally group','aria-label':'KvK role for ' + x.m.name, onchange(){
         const v = this.value;
@@ -841,44 +852,58 @@ export function renderKvkAdmin(force){
         sel.appendChild(op);
       });
 
-      // Compact 1-tap availability toggle (Full / Start / End; tap active to clear)
-      const avBar = el('div',{cls:'chips',style:'margin:4px 0 2px;gap:4px'});
-      [['Full','Full'],['Start','Start'],['End','End']].forEach(a => {
-        const on = curAvail === a[0];
-        avBar.appendChild(el('button',{
-          type:'button',
-          cls:'chip' + (on ? ' on' : ''),
-          style:'min-height:26px;padding:2px 8px;font-size:12px',
-          text: a[1],
-          onclick(){
-            const next = on ? '' : a[0];
-            kvkSetOptimistic(x.m, { avail: next },
-              next ? x.m.name + ': ' + KVK_AVAIL_LABEL[next] : x.m.name + ': availability cleared');
-          }
-        }));
-      });
+      const mainBtn = el('button',{
+        type:'button', cls:'kvk-main', 'aria-expanded': isOpen ? 'true' : 'false',
+        onclick(){ state.kvkOpen = isOpen ? null : x.m.name; drawList(); }
+      },[
+        el('span',{cls:'idx',text:'#' + (idx + 1)}),
+        el('span',{cls:'nm',text:x.m.name}),
+        tBadge ? el('span',{cls:'tchip' + (/T11/i.test(tBadge) ? ' t11' : ''),style:'margin:0;font-size:11.5px',text:tBadge}) : null,
+        curAvail ? el('span',{cls:'tag',text:curAvail}) : null,
+        el('span',{cls:'small muted',style:'flex:none',text: isOpen ? '▴' : '▾'})
+      ]);
 
-      const subParts = [];
-      if (autoTag) subParts.push(autoTag);
-      if (jSummary) subParts.push('Joiners: ' + jSummary);
-      else subParts.push('No joiners');
-      if (x.st.red) subParts.push(x.st.red + ' red gear');
+      listBox.appendChild(el('div',{cls:'kvk-row' + (isOpen ? ' open' : '')},[ mainBtn, sel ]));
 
-      listBox.appendChild(el('div',{cls:'brow'},[
-        el('div',{style:'min-width:0;flex:1'},[
-          el('div',{},[
-            el('span',{cls:'small muted',style:'margin-right:6px;font-variant-numeric:tabular-nums',text:'#' + (idx + 1)}),
-            el('b',{text:x.m.name}),
-            el('span',{cls:'small muted',style:'margin-left:6px',text: x.m.rank + ' · ' + fmtPow(x.m.power)})
-          ]),
+      if (isOpen){
+        const pl = plan.placed[x.m.name];
+        const autoTag = !cur && pl ? ('Auto → ' + pl.role + ' ' + pl.n + (pl.hero ? ' (' + pl.hero + ')' : '')) : '';
+        const jSummary = joinTxt(x.st.joiners, 4);
+        const avBar = el('div',{cls:'chips wrap',style:'margin:6px 0 4px;gap:4px'});
+        [['Full','Full'],['Start','Start'],['End','End']].forEach(a => {
+          const on = curAvail === a[0];
+          avBar.appendChild(el('button',{
+            type:'button',
+            cls:'chip' + (on ? ' on' : ''),
+            style:'min-height:26px;padding:2px 8px;font-size:12px',
+            text: a[1],
+            onclick(){
+              const next = on ? '' : a[0];
+              kvkSetOptimistic(x.m, { avail: next },
+                next ? x.m.name + ': ' + KVK_AVAIL_LABEL[next] : x.m.name + ': availability cleared');
+            }
+          }));
+        });
+        const subParts = [];
+        if (autoTag) subParts.push(autoTag);
+        subParts.push(jSummary ? 'Joiners: ' + jSummary : 'No joiners recorded');
+        if (x.st.red) subParts.push(x.st.red + ' red gear');
+
+        listBox.appendChild(el('div',{cls:'kvk-det'},[
+          el('div',{cls:'small muted',text: x.m.rank + ' · ' + fmtPow(x.m.power)}),
           x.st.hasTroops
-            ? el('div',{style:'margin-top:2px'},[ tchip('Inf', x.st.ty.Inf), tchip('Cav', x.st.ty.Cav), tchip('Arc', x.st.ty.Arc) ])
-            : el('div',{cls:'small muted',style:'margin-top:2px',text:'No troop data from MightPulse'}),
+            ? el('div',{style:'margin-top:4px'},[ tchip('Inf', x.st.ty.Inf), tchip('Cav', x.st.ty.Cav), tchip('Arc', x.st.ty.Arc) ])
+            : el('div',{cls:'small muted',style:'margin-top:4px',text:'No troop data from MightPulse'}),
           avBar,
-          el('div',{cls:'small muted',style:'margin-top:2px',text: subParts.join(' · ')})
-        ]),
-        sel
-      ]));
+          el('div',{cls:'small muted',style:'margin-top:4px',text: subParts.join(' · ')}),
+          el('button',{type:'button',cls:'link small',style:'padding:6px 0 0',text:'Edit joiner heroes →',onclick(){
+            hooks.setTab('kvk');
+            if ($('kfName')) $('kfName').value = x.m.name;
+            drawKf();
+            if ($('kvkFormBox')){ $('kvkFormBox').open = true; setTimeout(() => $('kvkFormBox').scrollIntoView({behavior:'smooth'}), 50); }
+          }})
+        ]));
+      }
     });
   };
 

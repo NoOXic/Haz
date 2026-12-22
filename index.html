@@ -274,30 +274,28 @@ try {
 
       <div id="admSec-roster" class="hide">
       <div class="card" id="rosterBox">
-        <h2>Update roster & MT</h2>
+        <h2>Update roster &amp; MT</h2>
         <button class="btn" id="mpBtn" type="button" style="margin-top:6px">Load from MightPulse (all members + MT)</button>
-        <p class="muted small" style="margin:6px 0 10px">Loads the whole alliance from MightPulse: names, Power, TC, Rank, and Mystic Trial for every member. Shows all changes before saving.</p>
+        <p class="muted small" style="margin:6px 0 10px">Loads Power, TC, Rank, and Mystic Trial for every member. Shows all changes before saving.</p>
         <div id="syncPreview"></div>
-        <details style="margin-top:8px">
-          <summary class="small muted" style="cursor:pointer;font-weight:700">Or paste a roster list by hand</summary>
-          <p class="muted small" style="margin:8px 0">Paste one player per line: <b>Name, Power, MT, Rank</b> (Rank optional). New players are added, Power/MT/Rank are updated. Nobody is removed unless you tick them.</p>
+        <details class="more-box">
+          <summary>Or paste a roster list by hand</summary>
+          <p class="muted small" style="margin:8px 0">Paste one player per line: <b>Name, Power, MT, Rank</b> (Rank optional). Nobody is removed unless you tick them.</p>
           <textarea id="syncText" rows="6" aria-label="Alliance roster list" placeholder="Élikkise, 312000000, 1480, R5&#10;Miss Power, 298.5M, 1796, R4&#10;NewGuy, 85M, 1210"></textarea>
           <button class="btn ghost" id="syncCheck" type="button">Check list</button>
         </details>
       </div>
       <div id="admAudit"></div>
       <div class="card">
-        <h2>Players</h2>
-        <p class="muted small" style="margin:0 0 8px">Edit one player's events, or remove a player.</p>
-        <div id="admRosterF" class="chips" style="margin:0 0 8px"></div>
+        <h2>Find &amp; edit a player</h2>
+        <p class="muted small" style="margin:0 0 8px">Unified card: profile, weekly events, Bear session/TG/damage, and KvK heroes.</p>
         <input id="admSearch" type="search" aria-label="Search governor" placeholder="Search governor…" autocomplete="off">
         <div id="admPickList" class="list"></div>
         <div id="admEdit" class="hide" style="margin-top:12px"></div>
-        <button class="btn ghost" id="rosterRemBtn" type="button">Copy no-MT reminder (Discord)</button>
       </div>
 
-      <div class="card">
-        <h2>Add a player</h2>
+      <details class="card" id="addPlayerBox">
+        <summary style="cursor:pointer;font-weight:700">+ Add player manually</summary>
         <label class="f" for="addName">Governor name</label>
         <input id="addName" type="text" maxlength="40">
         <div class="grid2">
@@ -308,7 +306,7 @@ try {
           <div><label class="f" for="addTc">TC level</label><input id="addTc" type="number" inputmode="numeric"></div>
         </div>
         <button class="btn ghost" id="addBtn" type="button">Add player</button>
-      </div>
+      </details>
 
       </div>
 

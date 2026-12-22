@@ -398,13 +398,15 @@ function bearSetPrefLocal(m, pref){
 }
 
 function bearDmgBox(m){
+  const st = bearStats(m);
   const box = el('div',{cls:'dmgbox'}), ds = [], dw = el('div',{cls:'bdmg'});
   const ord = ['1st','2nd','3rd','4th','5th'];
   for (let i = 0; i < 5; i++){
     const d = el('input',{type:'text',inputmode:'decimal',autocomplete:'off',placeholder: ord[i], 'aria-label': ord[i] + ' rally damage'});
     ds.push(d); dw.appendChild(d);
   }
-  const hint = el('div',{cls:'small muted',style:'margin:6px 0 0',text:'Rallies from ' + m.name + "'s Bear report: 5.4B, 750M or 5,400,000,000."});
+  const tgInp = el('input',{type:'number',inputmode:'numeric',min:'0',max:'8',value: st.tg ? String(st.tg) : '',placeholder:'0–8','aria-label':'True Gold for ' + m.name});
+  const hint = el('div',{cls:'small muted',style:'margin:6px 0 0',text:'Add rallies from ' + m.name + "'s Bear report: 5.4B, 750M or 5,400,000,000."});
   const read = () => {
     let bad = 0; const got = [];
     ds.forEach((x, j) => { const v = x.value; if (!v.trim()) return; const n = parseDmg(v); if (isNaN(n) || n < 1e6 || n > 2e10){ if (!bad) bad = j + 1; } else got.push(n); });
@@ -412,26 +414,60 @@ function bearDmgBox(m){
   };
   ds.forEach(x => x.addEventListener('input', () => {
     const r = read();
-    hint.textContent = r.bad ? "Can't read rally " + r.bad + '. Type it like 5.4B or 750M.' : r.got.length ? 'Read as: ' + r.got.map(fmtDmg).join(', ') : 'Rallies from ' + m.name + "'s Bear report: 5.4B, 750M or 5,400,000,000.";
+    hint.textContent = r.bad ? "Can't read rally " + r.bad + '. Type it like 5.4B or 750M.' : r.got.length ? 'Read as: ' + r.got.map(fmtDmg).join(', ') : 'Add rallies from ' + m.name + "'s Bear report: 5.4B, 750M or 5,400,000,000.";
     hint.style.color = r.bad ? 'var(--no)' : '';
   }));
-  const save = el('button',{type:'button',cls:'btn',style:'margin-top:8px',text:'Save damage for ' + m.name,onclick(){
+  const save = el('button',{type:'button',cls:'btn',style:'margin-top:8px',text:'Save ' + m.name,onclick(){
     const r = read();
     if (r.bad) return toast("Can't read rally " + r.bad, true);
-    if (!r.got.length) return toast('Type at least one rally', true);
+    const tgVal = tgInp.value.trim();
+    const tgChanged = tgVal !== (st.tg ? String(st.tg) : '');
+    if (!r.got.length && !tgChanged) return toast('Enter rally damage or change True Gold', true);
     save.disabled = true;
-    admin('bearSet',{name:m.name, dmg:r.got}).then(() => { state.bearDmgOpen = null; toast('Damage saved for ' + m.name + ' ✓'); renderBear(); })
-      .catch(e => { save.disabled = false; toast((e && e.message) || 'Error', true); });
+    const payload = { name: m.name, tg: tgVal };
+    if (r.got.length) payload.dmg = r.got;
+    admin('bearSet', payload).then(() => {
+      save.disabled = false;
+      ds.forEach(x => { x.value = ''; });
+      state.bearDmgOpen = null;
+      toast('Saved for ' + m.name + ' ✓');
+      renderBear();
+    }).catch(e => { save.disabled = false; toast((e && e.message) || 'Error', true); });
   }});
-  box.appendChild(dw); box.appendChild(hint); box.appendChild(save);
-  setTimeout(() => ds[0].focus(), 0);
+  box.appendChild(el('div',{cls:'small muted',style:'margin-bottom:6px'},[
+    'Score ' + (st.est ? '~' : '') + fmtDmg(st.score) + (st.entries ? ' · ' + st.entries + ' entries · ' + st.updated : ' · no data'),
+    bearTrendNode(st)
+  ]));
+  box.appendChild(el('div',{cls:'row',style:'padding:0 0 8px;border:0'},[
+    el('label',{cls:'lbl',text:'True Gold (TG)'}),
+    el('div',{style:'width:96px;flex:none'},[tgInp])
+  ]));
+  box.appendChild(dw);
+  box.appendChild(hint);
+  box.appendChild(save);
+  if (st.entries){
+    const clrBtn = el('button',{type:'button',cls:'btn danger',style:'margin-top:8px',text:'Delete all damage data'});
+    clrBtn.addEventListener('click', () => {
+      if (confirm('Delete damage data of ' + m.name + '?')) run(admin('bearSet',{name:m.name, clearDmg:true}).then(() => { state.bearDmgOpen = null; }), 'Damage deleted');
+    });
+    box.appendChild(clrBtn);
+  }
   return box;
 }
 
 function bearWhoCard(plan){
-  const c = el('div',{cls:'card'},[ el('h2',{text:'Who plays'}), el('p',{cls:'muted small',style:'margin:0 0 8px',text:'Set a session with one tap. No PIN needed. Tap "+ damage" to add rallies from a player\'s screenshot.'}) ]);
+  if (state.bearEdit){
+    state.bearDmgOpen = state.bearEdit;
+    state.bearListF = 'all';
+    state.bearListQ = state.bearEdit;
+    state.bearEdit = null;
+  }
+  const c = el('div',{cls:'card'},[
+    el('h2',{text:'Who plays & damage'}),
+    el('p',{cls:'muted small',style:'margin:0 0 8px',text:'Set session in 1 tap. Tap "Edit" on any player for TG, rally damage, or clearing old hits.'})
+  ]);
   const q = el('input',{type:'search',placeholder:'Filter by name…',autocomplete:'off',value: state.bearListQ || ''});
-  const chips = el('div',{cls:'chips',style:'margin:8px 0'}), list = el('div',{cls:'list',style:'max-height:520px'});
+  const chips = el('div',{cls:'chips wrap',style:'margin:8px 0'}), list = el('div',{cls:'list',style:'max-height:520px'});
   const prefOf = m => { const st = bearStats(m); return ['14','19','Both','No'].indexOf(st.pref) >= 0 ? st.pref : ''; };
   const F = [['all','All'],['14','14:00'],['19','19:00'],['Both','Both'],['No','No'],['','Not set'],['nodmg','No damage']];
   const noDmg = m => { const st = bearStats(m); return !st.entries && st.pref !== 'No'; };
@@ -447,10 +483,10 @@ function bearWhoCard(plan){
     if (!ms.length) list.appendChild(el('div',{cls:'empty small',text:'Nobody here.'}));
     ms.forEach(m => {
       const st = bearStats(m), id = plan.placed[m.name], sl = id ? slotById(id) : null, pf = prefOf(m);
-      const info = (sl ? '#' + id + ' R' + sl.ring + ', ' : '') + (st.entries ? fmtDmg(st.score) + (st.updated ? ' (' + String(st.updated).slice(5,10) + ')' : '') : 'no damage yet');
+      const info = (sl ? '#' + id + ' R' + sl.ring + ', ' : '') + (st.tg ? 'TG' + st.tg + ' · ' : '') + (st.entries ? fmtDmg(st.score) + (st.updated ? ' (' + String(st.updated).slice(5,10) + ')' : '') : 'no damage yet');
       const open = state.bearDmgOpen === m.name;
       list.appendChild(el('div',{cls:'brow'},[
-        el('div',{style:'min-width:0;flex:1'},[ el('div',{cls:'nm',style:'font-weight:700'},[ m.name, bearTrendNode(st) ]), el('div',{cls:'small muted'},[ info + ' ', el('button',{type:'button',cls:'link small',style:'padding:0',text: open ? 'close' : '+ damage',onclick(){ state.bearDmgOpen = open ? null : m.name; draw(); }}) ]) ]),
+        el('div',{style:'min-width:0;flex:1'},[ el('div',{cls:'nm',style:'font-weight:700'},[ m.name, bearTrendNode(st) ]), el('div',{cls:'small muted'},[ info + ' ', el('button',{type:'button',cls:'link small',style:'padding:0',text: open ? 'Close' : 'Edit',onclick(){ state.bearDmgOpen = open ? null : m.name; draw(); }}) ]) ]),
         seg([{v:'14',t:'14',c:'c14'},{v:'19',t:'19',c:'c19'},{v:'Both',t:'Both',c:'cboth'},{v:'No',t:'No',c:''}], pf, v => {
           bearSetPrefLocal(m, v); renderBear();
           admin('bearSet',{name:m.name, pref:v}).catch(e => { toast((e && e.message) || 'Error', true); refresh().catch(() => {}); });
@@ -467,78 +503,53 @@ function bearWhoCard(plan){
   return c;
 }
 
-export function renderBearAdmin(plan, renderPickerFn){
+export function renderBearAdmin(plan){
   const box = $('bearAdmin'); if (!box) return;
   if (isEditing(box)) return; // protect active input during background SWR refresh
   clear(box);
   if (state.admPass === null) return;
-  const c = el('div',{cls:'card'},[ el('h2',null,['R4/R5 · Bear layout']) ]);
+  const c = el('div',{cls:'card'},[ el('h2',null,['Bear layout & publish']) ]);
   bearChecks(plan).forEach(x => c.appendChild(el('div',{cls:'ck ' + x[0], text:(x[0]==='ok'?'✓ ':x[0]==='bad'?'✗ ':'• ') + x[1]})));
   const mv = bearMoves(plan);
-  c.appendChild(el('h3',{style:'margin:12px 0 4px',text:'Moves since the last published layout (' + mv.length + ')'}));
-  if (!mv.length) c.appendChild(el('div',{cls:'small muted',text:'Nobody needs to move.'}));
-  mv.slice(0,60).forEach(v => c.appendChild(el('div',{cls:'small',style:'padding:3px 0;border-bottom:1px solid var(--line)',text: v.name + ': ' + (v.from ? '#' + v.from : 'new') + ' → #' + v.to})));
-  c.appendChild(el('button',{type:'button',cls:'btn',text:'Publish this layout',onclick(){
+  if (mv.length){
+    const mvDet = el('details',{cls:'more-box',open:''},[
+      el('summary',{text:'Moves since last published layout (' + mv.length + ')'})
+    ]);
+    mv.slice(0,60).forEach(v => mvDet.appendChild(el('div',{cls:'small',style:'padding:3px 0;border-bottom:1px solid var(--line)',text: v.name + ': ' + (v.from ? '#' + v.from : 'new') + ' → #' + v.to})));
+    c.appendChild(mvDet);
+  } else {
+    c.appendChild(el('div',{cls:'small muted',style:'margin-top:8px',text:'Layout matches published places — nobody needs to move.'}));
+  }
+
+  const pubBtn = el('button',{type:'button',cls: mv.length ? 'btn' : 'btn ghost',text:'Publish this layout',onclick(){
     const placed = {}; plan.playing.forEach(x => { if (plan.placed[x.m.name]) placed[x.m.name] = plan.placed[x.m.name]; });
     run(admin('bearPublish',{placed}), 'Layout saved ✓ Moves are now counted from this layout');
-  }}));
-  c.appendChild(el('div',{cls:'btns'},[
-    el('button',{type:'button',cls:'btn ghost',text:'Post Bear layout to Discord',onclick(){
-      exportBearPng(plan, (cv, fname) => postDiscord({
-        text: bearDiscordText(plan),
-        pngBase64: cv.toDataURL('image/png'),
-        filename: fname,
-        okMsg: 'Bear layout + PNG posted to Discord ✓'
-      }));
-    }}),
-    el('button',{type:'button',cls:'btn ghost',text:'Export Bear map (PNG)',onclick(){ exportBearPng(plan); }}),
-    el('button',{type:'button',cls:'btn ghost',text:'Copy places for Discord',onclick(){ copyText(bearDiscordText(plan), 'Copied ✓ Paste into Discord'); }})
-  ]));
-  c.appendChild(el('div',{cls:'btns'},[
-    el('button',{type:'button',cls:'btn ghost',text:'Copy reminders: damage',onclick(){ copyText(bearRemindersText(plan, 'damage'), 'Damage reminders copied ✓'); }}),
-    el('button',{type:'button',cls:'btn ghost',text:'Copy reminders: no session',onclick(){ copyText(bearRemindersText(plan, 'session'), 'Session reminders copied ✓'); }})
-  ]));
-  c.appendChild(el('button',{type:'button',cls:'btn ghost',text:'Clear all pins',onclick(){ if (confirm('Remove all pinned places?')) run(admin('bearClearPins'), 'Pins cleared'); }}));
-  c.appendChild(el('p',{cls:'muted small',style:'margin:10px 0 0'},['To pin a player: open the ', el('button',{type:'button',cls:'link',text:'Bear map',onclick(){ hooks.setTab('bear'); }}), ' and tap a place. Tap a name in the rating to edit that player here.']));
+  }});
+  const dcBtn = el('button',{type:'button',cls: mv.length ? 'btn ghost' : 'btn',text:'Post Bear layout to Discord',onclick(){
+    exportBearPng(plan, (cv, fname) => postDiscord({
+      text: bearDiscordText(plan),
+      pngBase64: cv.toDataURL('image/png'),
+      filename: fname,
+      okMsg: 'Bear layout + PNG posted to Discord ✓'
+    }));
+  }});
+  if (mv.length){ c.appendChild(pubBtn); c.appendChild(dcBtn); }
+  else { c.appendChild(dcBtn); c.appendChild(pubBtn); }
+
+  const more = el('details',{cls:'more-box'},[
+    el('summary',{text:'More actions (PNG, copy, reminders, pins)'}),
+    el('div',{cls:'btns',style:'margin-top:6px'},[
+      el('button',{type:'button',cls:'btn ghost',text:'Export PNG',onclick(){ exportBearPng(plan); }}),
+      el('button',{type:'button',cls:'btn ghost',text:'Copy places',onclick(){ copyText(bearDiscordText(plan), 'Copied ✓ Paste into Discord'); }}),
+      el('button',{type:'button',cls:'btn ghost',text:'Copy reminders: damage',onclick(){ copyText(bearRemindersText(plan, 'damage'), 'Damage reminders copied ✓'); }}),
+      el('button',{type:'button',cls:'btn ghost',text:'Copy reminders: no session',onclick(){ copyText(bearRemindersText(plan, 'session'), 'Session reminders copied ✓'); }}),
+      el('button',{type:'button',cls:'btn danger',text:'Clear all pins',onclick(){ if (confirm('Remove all pinned places?')) run(admin('bearClearPins'), 'Pins cleared'); }})
+    ])
+  ]);
+  c.appendChild(more);
+  c.appendChild(el('p',{cls:'muted small',style:'margin:10px 0 0'},['To pin or swap cities, open the ', el('button',{type:'button',cls:'link',text:'Bear map',onclick(){ hooks.setTab('bear'); }}), ' and tap a place.']));
   box.appendChild(c);
   box.appendChild(bearWhoCard(plan));
-
-  const pick = el('div',{cls:'card'},[ el('h3',{style:'margin:0 0 6px',text:'Edit a player'}) ]);
-  const inp = el('input',{type:'search',placeholder:'Find player…',autocomplete:'off'}), lst = el('div',{cls:'list'});
-  inp.addEventListener('input', () => renderPickerFn(lst, inp.value, m => { state.bearEdit = m.name; renderBear(); }));
-  pick.appendChild(inp); pick.appendChild(lst);
-  const m = state.bearEdit ? byName(state.bearEdit) : null;
-  if (m){
-    const st = bearStats(m), e = {pref: st.pref, tg: st.tg || ''};
-    const ed = el('div',{style:'margin-top:10px'});
-    const draw = () => {
-      clear(ed);
-      ed.appendChild(el('div',{cls:'who'},[ el('b',{text:m.name}), el('button',{type:'button',cls:'link',text:'Close',onclick(){ state.bearEdit = null; renderBear(); }}) ]));
-      ed.appendChild(el('div',{cls:'small muted'},[ 'Score ' + (st.est?'~':'') + fmtDmg(st.score) + (st.entries ? ' · ' + st.entries + ' entries · ' + st.updated : ' · no data'), bearTrendNode(st) ]));
-      ed.appendChild(el('div',{style:'margin-top:8px'},[ seg([{v:'14',t:'14:00',c:'c14'},{v:'19',t:'19:00',c:'c19'},{v:'Both',t:'Both',c:'cboth'},{v:'No',t:'No',c:''}], e.pref, v => { e.pref = v; draw(); }) ]));
-      const tg = el('input',{id:'edBearTg',type:'number',min:'0',max:'8',value:String(e.tg),placeholder:'TG'}); tg.addEventListener('input', () => { e.tg = tg.value; });
-      const ds = [], dw = el('div',{cls:'bdmg',style:'margin-top:8px'});
-      for (let i = 0; i < 5; i++){ const d = el('input',{type:'text',inputmode:'decimal',placeholder:'rally ' + (i+1),'aria-label':'Rally ' + (i+1) + ' damage'}); ds.push(d); dw.appendChild(d); }
-      ed.appendChild(el('label',{cls:'f','for':'edBearTg',text:'True Gold'})); ed.appendChild(tg);
-      ed.appendChild(el('label',{cls:'f',text:'Add rally damage (optional)'})); ed.appendChild(dw);
-      ed.appendChild(el('button',{type:'button',cls:'btn',text:'Save player',onclick(){
-        const dm = ds.map(x => parseDmg(x.value));
-        if (dm.some(x => isNaN(x))) return toast('Damage: use numbers like 750M or 1.2B', true);
-        const btn = this; btn.disabled = true;
-        admin('bearSet',{name:m.name, pref:e.pref, tg:e.tg, dmg:dm.filter(x => x > 0)}).then(() => {
-          btn.disabled = false;
-          ds.forEach(x => { x.value = ''; });
-          toast('Saved ✓');
-        }).catch(err => {
-          btn.disabled = false;
-          toast((err && err.message) || 'Error', true);
-        });
-      }}));
-      if (st.entries) ed.appendChild(el('button',{type:'button',cls:'btn ghost',text:'Delete all damage data',onclick(){ if (confirm('Delete damage data of ' + m.name + '?')) run(admin('bearSet',{name:m.name, clearDmg:true}), 'Deleted'); }}));
-    };
-    draw(); pick.appendChild(ed);
-  }
-  box.appendChild(pick);
 }
 
 let _sealCardFn = null;
