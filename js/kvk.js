@@ -1,6 +1,6 @@
 import { HERO_GEN } from './data.js';
 import {
-  state, hooks, $, el, clear, isEditing, norm, load, toast, copyText, fmtPow, seg, twoTap,
+  state, hooks, $, el, clear, isEditing, norm, load, toast, copyText, fmtPow, seg,
   rrect, saveCanvasPng
 } from './state.js';
 import { apiPost, setData, byName, admin, run, isAdm, admCred, postDiscord } from './api.js';
@@ -673,11 +673,6 @@ export function renderKvkAdmin(force){
     onclick: startKvkSync
   });
   sb.disabled = kvkSyncState.running;
-  const resetBtn = el('button',{type:'button',cls:'btn ghost',text:'Reset KvK roles & availability'});
-  resetBtn.addEventListener('click', twoTap(() => run(admin('kvkReset').then(() => { renderKvkAdmin(true); }), 'KvK roles & availability cleared ✓ (backup saved)')));
-  const lastKvkBk = (state.backups || []).find(b => b.kind === 'kvkReset');
-  const undoBtn = lastKvkBk ? el('button',{type:'button',cls:'btn ghost',text:'Undo last reset (' + lastKvkBk.ts.slice(5, 16) + ')'}) : null;
-  if (undoBtn) undoBtn.addEventListener('click', twoTap(() => run(admin('restoreBackup',{ id: lastKvkBk.id }).then(() => { renderKvkAdmin(true); }), 'KvK roles & availability restored ✓')));
   sync.appendChild(el('div',{cls:'btns'},[
     sb,
     el('button',{type:'button',cls:'btn ghost',text:'Post KvK plan to Discord',onclick(){
@@ -690,9 +685,7 @@ export function renderKvkAdmin(force){
     }}),
     el('button',{type:'button',cls:'btn ghost',text:'Copy KvK plan (Discord)',onclick(){ copyText(kvkPlanText(plan), 'KvK plan copied ✓'); }}),
     el('button',{type:'button',cls:'btn ghost',text:'Export KvK plan (PNG)',onclick(){ exportKvkPng(plan); }}),
-    el('button',{type:'button',cls:'btn ghost',text:'Copy missing heroes reminder',onclick(){ copyText(kvkRemindersText(), 'KvK reminder copied ✓'); }}),
-    resetBtn,
-    undoBtn
+    el('button',{type:'button',cls:'btn ghost',text:'Copy missing heroes reminder',onclick(){ copyText(kvkRemindersText(), 'KvK reminder copied ✓'); }})
   ]));
   box.appendChild(sync);
 

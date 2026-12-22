@@ -7,14 +7,31 @@ import {
 import { mtTxt, byName, admin, run, postDiscord } from './api.js';
 import { taPlan, renderChips, groupCard, lanesCard, simpleCard, checkCard, linksText, exportPng, renderReview, renderReviewStats } from './ta.js';
 import { slPlan } from './sl.js';
-import { bearPlan, bearAll, bearStats, bearMoves, bearRemindersText } from './bear.js';
-import { kvkPlan, kvkStats, kvkRemindersText } from './kvk.js';
+import { bearPlan, bearAll, bearStats, bearMoves } from './bear.js';
+import { kvkPlan, kvkStats } from './kvk.js';
 import { renderPicker } from './home.js';
 import { pasteListBox } from './paste.js';
 
+const ADM_TITLES = {
+  today: 'R4/R5',
+  ta: 'Tri-Alliance Clash',
+  sl: 'Swordland Showdown',
+  bear: 'Bear Hunt',
+  kvk: 'KvK',
+  roster: 'Players',
+  settings: 'Settings'
+};
+
 export function showAdmSec(){
-  ['ta','sl','bear','kvk','roster','week'].forEach(k => { if ($('admSec-'+k)) $('admSec-'+k).classList.toggle('hide', k !== state.admSec); });
-  document.querySelectorAll('#admSecs button').forEach(x => x.classList.toggle('on', x.getAttribute('data-sec') === state.admSec));
+  if (!ADM_TITLES[state.admSec]) state.admSec = 'today';
+  Object.keys(ADM_TITLES).forEach(k => {
+    const elSec = $('admSec-' + k);
+    if (elSec) elSec.classList.toggle('hide', k !== state.admSec);
+  });
+  const nav = $('admNav');
+  if (nav) nav.classList.toggle('hide', state.admSec === 'today');
+  const title = $('admNavTitle');
+  if (title) title.textContent = ADM_TITLES[state.admSec] || 'R4/R5';
 }
 
 export function rosterAudit(){
@@ -58,59 +75,94 @@ export function rosterRemindersText(){
   return lines.join('\n');
 }
 
-// Shared countdown dates: everyone sees the same Bear / Clash / Swordland timers on the Orders page
-function datesCard(){
+// Shared countdown dates: rendered inside Settings
+export function renderDatesCard(){
+  const box = $('admDates'); if (!box) return;
+  if (isEditing(box)) return; // keep date fields while R4/R5 is typing
+  clear(box);
   const st = state.settings || {};
   const bInp = el('input',{type:'date',id:'admDateBear',value: st.bearDate || ''});
   const tInp = el('input',{type:'date',id:'admDateTa',value: st.taDate || ''});
   const sInp = el('input',{type:'date',id:'admDateSl',value: st.slDate || ''});
   const save = (bear, ta, sl, msg) => run(admin('setDates',{bearDate: bear, taDate: ta, slDate: sl}), msg);
-  return el('div',{style:'margin-top:8px'},[
-    el('b',{style:'font-size:16px',text:'Event dates for the countdown'}),
-    el('div',{cls:'small muted',text: st.bearDate || st.taDate || st.slDate ? 'Everyone sees these dates on the Orders page.' : 'Not set: each player has to type the dates on their own phone.'}),
-    el('div',{cls:'grid2',style:'margin-top:6px'},[
-      el('div',null,[ el('label',{cls:'f','for':'admDateBear',style:'margin-top:0',text:'Bear Hunt day (repeats every 2d)'}), bInp ]),
-      el('div',null,[ el('label',{cls:'f','for':'admDateTa',style:'margin-top:0',text:'Clash day (repeats every 14d)'}), tInp ]),
-      el('div',null,[ el('label',{cls:'f','for':'admDateSl',style:'margin-top:0',text:'Swordland day (repeats every 14d)'}), sInp ])
+  box.appendChild(el('div',{cls:'card'},[
+    el('h2',{text:'Event dates'}),
+    el('p',{cls:'small muted',style:'margin:0 0 8px',text: st.bearDate || st.taDate || st.slDate ? 'Shared countdown dates shown to everyone on the Orders page.' : 'Not set yet: set dates here so everyone sees the same timers.'}),
+    el('div',{cls:'grid2'},[
+      el('div',null,[ el('label',{cls:'f','for':'admDateBear',style:'margin-top:0',text:'Bear Hunt (every 2d)'}), bInp ]),
+      el('div',null,[ el('label',{cls:'f','for':'admDateTa',style:'margin-top:0',text:'Clash (every 14d)'}), tInp ]),
+      el('div',null,[ el('label',{cls:'f','for':'admDateSl',style:'margin-top:0',text:'Swordland (every 14d)'}), sInp ])
     ]),
     el('div',{cls:'btns'},[
-      el('button',{type:'button',cls:'btn ghost',text:'Save dates for everyone',onclick(){ save(bInp.value, tInp.value, sInp.value, 'Dates saved for everyone ✓'); }}),
+      el('button',{type:'button',cls:'btn',text:'Save dates',onclick(){ save(bInp.value, tInp.value, sInp.value, 'Dates saved for everyone ✓'); }}),
       (st.bearDate || st.taDate || st.slDate) ? el('button',{type:'button',cls:'btn ghost',text:'Clear',onclick: twoTap(() => save('', '', '', 'Dates cleared'))}) : null
     ])
-  ]);
+  ]));
 }
 
 export function renderAdmToday(){
-  const box = $('admToday');
-  if (isEditing(box)) return; // keep date fields while R4/R5 is typing
+  const box = $('admToday'); if (!box) return;
   clear(box);
   const p14 = taPlan('ta14'), p19 = taPlan('ta19'), s14 = slPlan('sl14'), s19 = slPlan('sl19'), bp = bearPlan(), kp = kvkPlan();
   const withDmg = bearAll().filter(x => !x.est).length, free = BEAR_GRID.slots.length - Object.keys(bp.taken).length;
   const moves = bearMoves(bp).length, au = rosterAudit();
+  const st = state.settings || {}, dc = discordReady();
+  const hasDates = !!(st.bearDate || st.taDate || st.slDate);
+
+  const openSec = (sec, extra) => () => {
+    if (extra) extra();
+    state.admSec = sec;
+    showAdmSec();
+    try { window.scrollTo(0, 0); } catch(e){}
+  };
+
+  // Actionable alerts (only shown when something needs attention)
+  const alerts = [];
+  const needCmd14 = p14.total > 0 && p14.cmd.length < (p14.mode === 'compact' ? 1 : 2);
+  const needCmd19 = p19.total > 0 && p19.cmd.length < (p19.mode === 'compact' ? 1 : 2);
+  if (needCmd14) alerts.push({ bad: true, text: 'TA 14:00: ' + p14.cmd.length + '/' + (p14.mode === 'compact' ? 1 : 2) + ' Commanders picked', fn: openSec('ta', () => { state.admEv = 'ta14'; renderAdmin(); }) });
+  if (needCmd19) alerts.push({ bad: true, text: 'TA 19:00: ' + p19.cmd.length + '/' + (p19.mode === 'compact' ? 1 : 2) + ' Commander picked', fn: openSec('ta', () => { state.admEv = 'ta19'; renderAdmin(); }) });
+  if (moves > 0) alerts.push({ bad: false, text: 'Bear Hunt: ' + moves + ' city move' + (moves > 1 ? 's' : '') + ' not published yet', fn: openSec('bear') });
+  if (au.noMp.length > 0) alerts.push({ bad: false, text: 'Players: ' + au.noMp.length + ' missing MightPulse data', fn: openSec('roster') });
+  if (!hasDates) alerts.push({ bad: false, text: 'Settings: event dates for countdowns are not set', fn: openSec('settings') });
+
+  if (alerts.length){
+    const ac = el('div',{cls:'card'},[ el('h2',{text:'Needs attention'}) ]);
+    alerts.forEach(a => ac.appendChild(el('button',{type:'button',cls:'hub-alert' + (a.bad ? ' bad' : ''), onclick: a.fn},[
+      el('span',{text: (a.bad ? '✗ ' : '• ') + a.text}),
+      el('span',{cls:'hub-chev',text:'›'})
+    ])));
+    box.appendChild(ac);
+  }
+
   const auditParts = [];
-  if (au.noMp.length) auditParts.push(au.noMp.length + ' no MightPulse');
+  if (au.noMp.length) auditParts.push(au.noMp.length + ' no MP');
   if (au.staleBear.length) auditParts.push(au.staleBear.length + ' stale Bear');
-  if (au.noJoiners.length) auditParts.push(au.noJoiners.length + ' no joiners');
   if (au.noMt.length) auditParts.push(au.noMt.length + ' no MT');
-  const go = sec => () => { state.admSec = sec; showAdmSec(); $('admSecs').scrollIntoView({behavior:'smooth'}); };
-  const row = (title, txt, btn, fn, warn) => el('div',{cls:'hevt'},[
-    el('div',null,[ el('b',{style:'font-size:16px',text:title}), el('div',{cls:'small',style:'color:'+(warn?'var(--no)':'var(--muted)'),text:txt}) ]),
-    el('button',{type:'button',cls:'btn ghost',style:'width:auto;min-height:44px;margin:0;padding:8px 14px;flex:none',text:btn,onclick:fn})
+
+  const setParts = [
+    hasDates ? 'Dates ✓' : 'No dates',
+    dc.main ? ('Discord ✓' + (dc.reminders ? ' · 24h/1h' : '')) : 'Discord off',
+    'Resets & backups'
+  ];
+
+  const hubItem = (title, sub, fn, warn) => el('button',{type:'button',cls:'hub-item',onclick:fn},[
+    el('div',{style:'min-width:0;flex:1'},[
+      el('b',{text:title}),
+      el('div',{cls:'sub' + (warn ? ' warn' : ''),text:sub})
+    ]),
+    el('span',{cls:'hub-chev','aria-hidden':'true',text:'›'})
   ]);
+
   const card = el('div',{cls:'card'},[
-    el('h2',{text:'What needs you today'}),
-    state.admPass && typeof state.admPass === 'object' ? el('div',{cls:'small muted',style:'margin:-2px 0 6px',text:'Logged in as owner: ' + state.admPass.name}) : null,
-    row('Swordland Showdown', 'Legion 1: ' + s14.fighting + ' of 30. Legion 2: ' + s19.fighting + ' of 30.', 'Teams', go('sl')),
-    row('Tri-Alliance Clash', 'Legion 1: ' + p14.fighting + ' of 30. Legion 2: ' + p19.fighting + ' of 30.', 'Groups', go('ta')),
-    row('Bear Hunt', withDmg + ' of ' + state.members.length + ' have rally hits. ' + free + ' places free.' + (moves ? ' ' + moves + ' moves not published yet.' : ''), 'Layout', go('bear'), moves > 0),
-    row('KvK', kp.reported + ' of ' + state.members.length + ' added joiner heroes.', 'KvK', go('kvk')),
-    row('Players', state.members.length + ' members' + (auditParts.length ? ' · ' + auditParts.join(' · ') : ' · all synced ✓'), 'Players', go('roster'), au.noMp.length > 0 || au.staleBear.length > 0),
-    row('New week', 'Clears sign-ups and groups (Clash, Swordland, or all). Players and Bear scores stay.', 'Open', go('week')),
-    datesCard(),
-    el('div',{cls:'btns',style:'margin-top:6px'},[
-      el('button',{type:'button',cls:'btn ghost',text:'Copy Bear reminders (Discord)',onclick(){ copyText(bearRemindersText(bp, 'all'), 'Bear reminders copied ✓'); }}),
-      el('button',{type:'button',cls:'btn ghost',text:'Copy KvK reminders (Discord)',onclick(){ copyText(kvkRemindersText(), 'KvK reminders copied ✓'); }})
-    ])
+    el('h2',{text:'R4/R5'}),
+    state.admPass && typeof state.admPass === 'object' ? el('div',{cls:'small muted',style:'margin:-2px 0 6px',text:'Signed in as owner: ' + state.admPass.name}) : null,
+    hubItem('Tri-Alliance Clash', '14:00: ' + p14.fighting + '/30 · 19:00: ' + p19.fighting + '/30' + ((needCmd14 || needCmd19) ? ' · pick CMD' : ''), openSec('ta'), needCmd14 || needCmd19),
+    hubItem('Swordland Showdown', '14:00: ' + s14.fighting + '/30 · 19:00: ' + s19.fighting + '/30', openSec('sl')),
+    hubItem('Bear Hunt', withDmg + '/' + state.members.length + ' with damage · ' + free + ' free' + (moves ? ' · ' + moves + ' unpublished moves' : ''), openSec('bear'), moves > 0),
+    hubItem('KvK', kp.reported + '/' + state.members.length + ' joiners · ' + ((kp.ATK || []).length + (kp.DEF || []).length) + ' rallies', openSec('kvk')),
+    hubItem('Players', state.members.length + ' members' + (auditParts.length ? ' · ' + auditParts.join(' · ') : ' · all synced ✓'), openSec('roster'), au.noMp.length > 0 || au.staleBear.length > 0),
+    hubItem('Settings', setParts.join(' · '), openSec('settings'))
   ]);
   box.appendChild(card);
 }
@@ -289,7 +341,9 @@ export function renderAdmin(){
   $('loginCard').classList.toggle('hide', on);
   $('admPanel').classList.toggle('hide', !on);
   if (!on) return;
+  showAdmSec();
   renderAdmToday();
+  renderDatesCard();
   renderDiscordCard();
   renderBackupsCard();
   renderChips($('admChips'), state.admEv, k => { state.admEv = k; renderAdmin(); }, true);
@@ -473,8 +527,9 @@ function renderSyncPreview(fromApi){
 }
 
 export function initAdminEvents(){
-  document.querySelectorAll('#admSecs button').forEach(b => {
-    b.addEventListener('click', () => { state.admSec = b.getAttribute('data-sec'); showAdmSec(); });
+  if ($('admBackBtn')) $('admBackBtn').addEventListener('click', () => {
+    state.admSec = 'today'; showAdmSec();
+    try { window.scrollTo(0, 0); } catch(e){}
   });
   showAdmSec();
   $('admWhoSearch').addEventListener('input', () => renderAdmin());
@@ -487,7 +542,7 @@ export function initAdminEvents(){
       .catch(e => { state.admPass = null; toast(e.message, true); })
       .then(() => { b.disabled = false; hooks.renderAll(); });
   });
-  $('logoutBtn').addEventListener('click', () => { state.admPass = null; sstore('haz_adm', null); $('admPass').value=''; hooks.renderAll(); });
+  $('logoutBtn').addEventListener('click', () => { state.admPass = null; state.admSec = 'today'; sstore('haz_adm', null); $('admPass').value=''; hooks.renderAll(); });
   $('ownBtn').addEventListener('click', function(){
     const nm = $('ownName').value.trim(), pin = $('ownPin').value.trim(), pw = $('ownPass').value;
     if (!nm || !/^\d{4}$/.test(pin)) return toast('Type your governor name and a 4-digit PIN', true);
@@ -498,6 +553,7 @@ export function initAdminEvents(){
   });
   if ($('clearTaBtn')) $('clearTaBtn').addEventListener('click', twoTap(() => run(admin('newWeek', {scope:'ta'}), 'Clash sign-ups cleared (backup saved)')));
   if ($('clearSlBtn')) $('clearSlBtn').addEventListener('click', twoTap(() => run(admin('newWeek', {scope:'sl'}), 'Swordland sign-ups cleared (backup saved)')));
+  if ($('clearKvkBtn')) $('clearKvkBtn').addEventListener('click', twoTap(() => run(admin('kvkReset'), 'KvK roles & availability cleared ✓ (backup saved)')));
   $('weekBtn').addEventListener('click', twoTap(() => run(admin('newWeek'),'New week started (backup saved)')));
   $('addBtn').addEventListener('click', () => {
     const n = $('addName').value.trim(); if (!n) return toast('Enter a name', true);

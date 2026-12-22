@@ -939,4 +939,46 @@ await test('pasteListBox Replace mode blocks unrecognized/empty matches, default
   assert.deepEqual(got, { add: ['Voter1'], remove: ['OldNonVoter'], act: 'replace' });
 });
 
+await test('R4/R5 hub navigation (Today -> section -> back), Settings consolidation, and KvK reset moved out of KvK', async () => {
+  const { showAdmSec, renderAdmToday, renderDatesCard } = await import('../js/admin.js');
+  resetState();
+  resetDom(['admNav', 'admNavTitle', 'admSec-today', 'admSec-ta', 'admSec-sl', 'admSec-bear', 'admSec-kvk', 'admSec-roster', 'admSec-settings', 'admToday', 'admDates', 'kvkAdmin']);
+  state.members = [
+    { name: 'P1', gid: '1', rank: 'R4', power: 100e6, mt: 1500, mtSort: 1500, s: { ta14: 'Yes' }, g: {} }
+  ];
+  state.admSec = 'today';
+  showAdmSec();
+  assert.equal(domIds.admNav.classList.contains('hide'), true, 'Back bar must be hidden on Today hub');
+  assert.equal(domIds['admSec-today'].classList.contains('hide'), false);
+  assert.equal(domIds['admSec-settings'].classList.contains('hide'), true);
+
+  renderAdmToday();
+  assert.equal(findAll(domIds.admToday, n => n.tagName === 'INPUT').length, 0, 'Today hub must not embed date inputs');
+  const settingsBtn = findAll(domIds.admToday, n => n.tagName === 'BUTTON' && n.className === 'hub-item').find(b => findAll(b, x => x.textContent === 'Settings').length);
+  assert.ok(settingsBtn, 'Today hub must include Settings item');
+  settingsBtn.click();
+  assert.equal(state.admSec, 'settings');
+  assert.equal(domIds.admNav.classList.contains('hide'), false, 'Back bar must show inside Settings');
+  assert.equal(domIds.admNavTitle.textContent, 'Settings');
+  assert.equal(domIds['admSec-settings'].classList.contains('hide'), false);
+  assert.equal(domIds['admSec-today'].classList.contains('hide'), true);
+
+  // Dates live inside Settings and respect isEditing
+  renderDatesCard();
+  const dateInp = findAll(domIds.admDates, n => n.tagName === 'INPUT' && n.attrs.type === 'date')[0];
+  assert.ok(dateInp, 'Settings must render event date inputs');
+  globalThis.document.activeElement = dateInp;
+  const firstChild = domIds.admDates.children[0];
+  renderDatesCard();
+  assert.equal(domIds.admDates.children[0], firstChild, 'renderDatesCard must not clobber active date input');
+  globalThis.document.activeElement = null;
+
+  // Reset KvK lives in Settings (index.html), NOT in KvK Data & tools
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  assert.match(html, /id="admSec-settings"[\s\S]*id="admDates"[\s\S]*id="admDiscord"[\s\S]*id="clearKvkBtn"[\s\S]*id="admBackups"/);
+  renderKvkAdmin(true);
+  const kvkBtns = findAll(domIds.kvkAdmin, n => n.tagName === 'BUTTON').map(b => b.textContent);
+  assert.ok(!kvkBtns.some(t => /Reset KvK/i.test(t)), 'KvK Data & tools must not render destructive Reset KvK button');
+});
+
 console.log('\nALL ' + passed + ' TESTS PASSED ✓\n');
