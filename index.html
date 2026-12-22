@@ -236,10 +236,16 @@ try {
     </div>
 
     <div id="admPanel" class="hide">
-      <div id="admToday"></div>
-      <div id="admDiscord"></div>
-      <div class="seg subnav" id="admSecs"><button data-sec="ta" type="button" class="on">TA</button><button data-sec="sl" type="button">SL</button><button data-sec="bear" type="button">Bear</button><button data-sec="kvk" type="button">KvK</button><button data-sec="roster" type="button">Players</button><button data-sec="week" type="button">New week</button></div>
-      <div id="admSec-ta">
+      <div id="admNav" class="adm-bar hide">
+        <button id="admBackBtn" type="button" class="adm-back">← R4/R5</button>
+        <h2 id="admNavTitle" class="adm-title"></h2>
+      </div>
+
+      <div id="admSec-today">
+        <div id="admToday"></div>
+      </div>
+
+      <div id="admSec-ta" class="hide">
       <div class="chips" id="admChips"></div>
       <div id="admSector"></div>
       <details id="admWhoBox" class="card">
@@ -302,17 +308,20 @@ try {
 
       </div>
 
-      <div id="admSec-week" class="hide">
+      <div id="admSec-settings" class="hide">
+      <div id="admDates"></div>
+      <div id="admDiscord"></div>
       <div class="card">
-        <h2>New week</h2>
-        <p class="muted small" style="margin:0 0 8px">Clear sign-ups and pins for Clash, Swordland, or both at once. A backup is saved automatically before every reset.</p>
+        <h2>New week &amp; resets</h2>
+        <p class="muted small" style="margin:0 0 8px">Clear sign-ups and pins for Clash, Swordland, or KvK. A backup is saved automatically before every reset.</p>
         <button class="btn ghost" id="clearTaBtn" type="button">Clear Clash only</button>
         <button class="btn ghost" id="clearSlBtn" type="button">Clear Swordland only</button>
-        <button class="btn danger" id="weekBtn" type="button">Start new week (clear all)</button>
+        <button class="btn ghost" id="clearKvkBtn" type="button">Reset KvK roles &amp; availability</button>
+        <button class="btn danger" id="weekBtn" type="button">Start new week (clear Clash &amp; SL)</button>
       </div>
       <div id="admBackups"></div>
-      </div>
       <button class="btn ghost" id="logoutBtn" type="button">Log out</button>
+      </div>
     </div>
   </section>
   </main>

@@ -26,7 +26,7 @@ export const state = {
   admEv: 'ta14',
   admSlEv: 'sl14',
   admEdit: null,
-  admSec: 'ta',
+  admSec: 'today',
   selNode: null,
   tab: 'home',
   taSub: 'plan',

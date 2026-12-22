@@ -130,7 +130,15 @@ if ($('themeBtn')) $('themeBtn').addEventListener('click', toggleTheme);
 
 // Navigation & refresh
 document.querySelectorAll('nav.tabs button').forEach(b => {
-  b.addEventListener('click', () => { setTab(b.getAttribute('data-tab')); refresh().catch(() => {}); });
+  b.addEventListener('click', () => {
+    const t = b.getAttribute('data-tab');
+    if (t === 'admin' && state.tab === 'admin' && state.admSec !== 'today'){
+      state.admSec = 'today'; showAdmSec();
+      try { window.scrollTo(0, 0); } catch(e){}
+      return;
+    }
+    setTab(t); refresh().catch(() => {});
+  });
 });
 document.querySelectorAll('#battleMode button').forEach(b => {
   b.addEventListener('click', () => {
