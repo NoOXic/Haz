@@ -168,6 +168,7 @@ export function pasteListBox(opts){
     const todo = opts.isAlready
       ? curRes.matched.filter(x => !opts.isAlready(x.m, act))
       : curRes.matched;
+    const removals = opts.getRemovals ? (opts.getRemovals(curRes.matched.map(x => x.m), act) || []) : [];
 
     if (!ta.value.trim()){
       applyBtn.disabled = true;
@@ -179,13 +180,21 @@ export function pasteListBox(opts){
     preview.appendChild(el('div', {
       cls: 'ck ' + (curRes.matched.length ? 'ok' : 'warn'),
       text: 'Matched ' + curRes.matched.length +
-        (alreadyN ? ' (' + alreadyN + ' already set, ' + todo.length + ' to update)' : '') +
+        (alreadyN ? ' (' + alreadyN + ' already set, ' + todo.length + ' to add)' : (todo.length ? ' (' + todo.length + ' to update)' : '')) +
+        (removals.length ? ' · to remove: ' + removals.length : '') +
         (curRes.unmatched.length ? ' · Not found: ' + curRes.unmatched.length : '')
     }));
 
     if (curRes.matched.length){
       const names = curRes.matched.map(x => x.exact ? x.m.name : (x.raw + ' → ' + x.m.name)).join(', ');
       preview.appendChild(el('div', { cls: 'small muted', style: 'margin-top:4px', text: names }));
+    }
+    if (removals.length){
+      preview.appendChild(el('div', {
+        cls: 'small',
+        style: 'margin-top:4px;color:var(--gold);font-weight:700',
+        text: 'Will remove from this legion (' + removals.length + '): ' + removals.map(m => m.name).join(', ')
+      }));
     }
     if (curRes.unmatched.length){
       preview.appendChild(el('div', {
@@ -195,11 +204,24 @@ export function pasteListBox(opts){
       }));
     }
 
-    applyBtn.disabled = busy || !todo.length;
+    const totalOps = todo.length + removals.length;
+    const blockReplace = removals.length > 0 && (!curRes.matched.length || curRes.unmatched.length > 0);
+    if (blockReplace){
+      preview.appendChild(el('div', {
+        cls: 'small',
+        style: 'margin-top:6px;color:var(--no);font-weight:700',
+        text: !curRes.matched.length
+          ? 'Replace blocked: no recognized players in the pasted text.'
+          : 'Replace blocked: fix or remove unrecognized names above so nobody gets removed by mistake.'
+      }));
+    }
+    applyBtn.disabled = busy || !totalOps || blockReplace;
     const actLbl = (opts.actions || []).filter(a => a.v === act)[0];
-    applyBtn.textContent = todo.length
-      ? 'Apply ' + (actLbl ? '"' + actLbl.t + '" ' : '') + 'to ' + todo.length + ' player' + (todo.length > 1 ? 's' : '')
-      : 'Everyone already set ✓';
+    applyBtn.textContent = blockReplace
+      ? (!curRes.matched.length ? 'No recognized players' : 'Fix unrecognized names before Replace')
+      : totalOps
+        ? 'Apply ' + (actLbl ? '"' + actLbl.t + '" ' : '') + '(' + totalOps + ' change' + (totalOps > 1 ? 's' : '') + ')'
+        : 'Everyone already matches ✓';
   };
 
   applyBtn.addEventListener('click', async () => {
@@ -207,13 +229,15 @@ export function pasteListBox(opts){
     const todo = opts.isAlready
       ? curRes.matched.filter(x => !opts.isAlready(x.m, act))
       : curRes.matched;
-    if (!todo.length) return;
+    const removals = opts.getRemovals ? (opts.getRemovals(curRes.matched.map(x => x.m), act) || []) : [];
+    if (removals.length > 0 && (!curRes.matched.length || curRes.unmatched.length > 0)) return;
+    if (!todo.length && !removals.length) return;
     busy = true;
     applyBtn.disabled = true;
     try {
       await opts.onApply(todo.map(x => x.m), act, (done, total) => {
         applyBtn.textContent = 'Saving ' + done + '/' + total + '…';
-      });
+      }, removals);
       ta.value = '';
     } catch (e) {
       toast((e && e.message) || 'Error', true);

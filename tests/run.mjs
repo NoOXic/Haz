@@ -838,4 +838,105 @@ await test('renderDiscordCard re-clicking active On button does not turn Auto re
   }
 });
 
+await test('Code.gs mpRoster_(true) and kvkSync_ sync Mystic Trial for all members via ranks', () => {
+  const { ctx, sheets, props } = makeCodeGsSandbox({
+    Roster: [
+      ROSTER_HDR,
+      ['OutsideTop100', 'R3', 100000000, 'TG7', 0, '2001', '', '', '', '', '', '', '', '', '', '', '', '']
+    ],
+    Settings: [['Key', 'Value']]
+  });
+  props.MIGHTPULSE_KEY = 'kss_test';
+  ctx.UrlFetchApp.fetch = (url) => {
+    if (url.includes('include=info,members_full')){
+      return {
+        getResponseCode: () => 200,
+        getContentText: () => JSON.stringify({
+          members: [{ governor_id: '2001', nick_name: 'OutsideTop100', power: 110000000, town_center_level: 30, alliance_rank: 3, ranks: { mystic_trial: 1650 } }]
+        })
+      };
+    }
+    if (url.includes('/players?ids=2001') && url.includes('ranks')){
+      return {
+        getResponseCode: () => 200,
+        getContentText: () => JSON.stringify({
+          players: [{ governor_id: '2001', troops: { infantry: { tier: 11, truegold: true, truegold_level: 7 } }, heroes: [], ranks: { mystic_trial: 1720 } }]
+        })
+      };
+    }
+    return { getResponseCode: () => 404, getContentText: () => '{}' };
+  };
+
+  const fullList = ctx.mpRoster_(true);
+  assert.equal(fullList.length, 1);
+  assert.equal(fullList[0].mt, 1650, 'mpRoster_(true) must extract ranks.mystic_trial from members_full');
+
+  const ks = ctx.kvkSync_(0, true);
+  assert.equal(ks.ok, true);
+  assert.equal(sheets.Roster._grid[1][4], 1720, 'kvkSync_ must write updated Mystic Trial back to Roster');
+});
+
+await test('pasteListBox Replace mode blocks unrecognized/empty matches, defaults to Add, and applies cleanly once fixed', async () => {
+  // Static check: neither Clash nor Swordland defaults to destructive Replace
+  const admSrc = fs.readFileSync(path.join(ROOT, 'js', 'admin.js'), 'utf8');
+  const slSrc = fs.readFileSync(path.join(ROOT, 'js', 'sl.js'), 'utf8');
+  assert.ok(!/defaultAction:\s*['"]replace['"]/.test(admSrc), 'admin.js must not default to replace');
+  assert.ok(!/defaultAction:\s*['"]replace['"]/.test(slSrc), 'sl.js must not default to replace');
+
+  const members = [
+    { name: 'Voter1', s: { ta14: '' } },
+    { name: 'Voter2', s: { ta14: 'Yes' } },
+    { name: 'OldNonVoter', s: { ta14: 'Yes' } }
+  ];
+  let got = null;
+  const widget = pasteListBox({
+    title: 'Replace test',
+    members,
+    actions: [
+      { v: 'Yes', t: 'Add' },
+      { v: 'replace', t: 'Replace (only pasted)' }
+    ],
+    defaultAction: 'Yes',
+    isAlready: (m, act) => (m.s.ta14 === 'Yes') === (act === 'Yes' || act === 'replace'),
+    getRemovals: (matched, act) => {
+      if (act !== 'replace') return [];
+      const keep = new Set(matched.map(m => m.name));
+      return members.filter(m => m.s.ta14 === 'Yes' && !keep.has(m.name));
+    },
+    async onApply(add, act, _prog, removals){
+      got = { add: add.map(m => m.name), remove: removals.map(m => m.name), act };
+    }
+  });
+  const ta = findAll(widget, n => n.tagName === 'TEXTAREA')[0];
+  const replaceChip = findAll(widget, n => n.tagName === 'BUTTON' && n.textContent === 'Replace (only pasted)')[0];
+  const getApplyBtn = () => findAll(widget, n => n.tagName === 'BUTTON' && n.className === 'btn')[0];
+
+  // Switch to Replace explicitly
+  replaceChip.click();
+
+  // 1) Garbage / 0 recognized names -> Replace MUST stay blocked (never wipes legion)
+  ta.value = 'CompletelyUnknownName123';
+  ta.dispatch('input');
+  assert.equal(getApplyBtn().disabled, true, 'Replace must be disabled when 0 players match');
+  getApplyBtn().click();
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(got, null, 'Blocked Replace must not invoke onApply');
+
+  // 2) Valid players + 1 typo/unrecognized name -> Replace MUST stay blocked
+  ta.value = 'Voter1\nVoter2\nMisspelledGhost999';
+  ta.dispatch('input');
+  assert.equal(getApplyBtn().disabled, true, 'Replace must be disabled while unrecognized names exist');
+  getApplyBtn().click();
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(got, null, 'Blocked Replace with unmatched names must not invoke onApply');
+
+  // 3) All pasted names recognized -> Replace enables and applies cleanly
+  ta.value = 'Voter1\nVoter2';
+  ta.dispatch('input');
+  assert.equal(getApplyBtn().disabled, false, 'Replace should enable once all names are recognized');
+  getApplyBtn().click();
+  await new Promise(r => setTimeout(r, 10));
+  assert.deepEqual(got, { add: ['Voter1'], remove: ['OldNonVoter'], act: 'replace' });
+});
+
 console.log('\nALL ' + passed + ' TESTS PASSED ✓\n');

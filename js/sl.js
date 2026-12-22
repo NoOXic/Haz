@@ -1068,29 +1068,44 @@ export function renderSlAdmin(force){
   const slEvShort = SL_EVENTS.filter(x => x.k === ev)[0].short;
   box.appendChild(pasteListBox({
     title: 'Paste Discord list (' + slEvShort + ')',
-    hint: 'Paste player names from Discord to add them to ' + slEvShort + ' (or move to bench) in one go.',
+    hint: 'Paste player names from Discord. Defaults to Add; pick "Replace" to keep ONLY the pasted players in ' + slEvShort + '.',
     open: !!state.admSlPasteOpen,
     onToggle: o => { state.admSlPasteOpen = o; },
     members: state.members,
     actions: [
       { v: 'Yes', t: 'Add to ' + slEvShort },
+      { v: 'replace', t: 'Replace (only pasted)' },
       { v: '', t: 'Move to bench' }
     ],
     defaultAction: 'Yes',
-    isAlready: (m, act) => (m.s[ev] === 'Yes') === (act === 'Yes'),
-    async onApply(list, act, onProgress){
-      let ok = 0;
+    isAlready: (m, act) => (m.s[ev] === 'Yes') === (act === 'Yes' || act === 'replace'),
+    getRemovals: (matched, act) => {
+      if (act !== 'replace') return [];
+      const keep = {}; matched.forEach(m => { keep[m.name] = 1; });
+      return state.members.filter(m => m.s[ev] === 'Yes' && !keep[m.name]);
+    },
+    async onApply(list, act, onProgress, removals){
+      const rem = removals || [];
+      const total = list.length + rem.length;
+      const setVal = act === '' ? '' : 'Yes';
+      let done = 0;
       for (let i = 0; i < list.length; i++){
         const m = list[i];
-        onProgress(i + 1, list.length);
-        const patch = {}; patch[ev] = act;
+        onProgress(++done, total);
+        const patch = {}; patch[ev] = setVal;
         await admin('setSignup', { name: m.name, s: patch });
-        m.s[ev] = act; if (!act) m.g[ev] = '';
-        ok++;
+        m.s[ev] = setVal; if (!setVal) m.g[ev] = '';
+      }
+      for (let j = 0; j < rem.length; j++){
+        const m = rem[j];
+        onProgress(++done, total);
+        const patch = {}; patch[ev] = '';
+        await admin('setSignup', { name: m.name, s: patch });
+        m.s[ev] = ''; m.g[ev] = '';
       }
       if (document.activeElement && box.contains(document.activeElement) && typeof document.activeElement.blur === 'function') document.activeElement.blur();
       if (hooks.renderAll) hooks.renderAll(); else renderSlAdmin(true);
-      toast('Updated ' + ok + ' player' + (ok > 1 ? 's' : '') + ' for ' + slEvShort + ' ✓');
+      toast('Updated ' + done + ' player' + (done > 1 ? 's' : '') + ' for ' + slEvShort + ' ✓');
     }
   }));
 
