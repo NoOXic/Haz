@@ -13,9 +13,14 @@ export function apiPost(body){
   }).then(r => r.json());
 }
 
-export function estimateMt(ms){
+// typical Mystic Trial per point of power (median of the roster)
+export function mtRatio(ms){
   const r = ms.filter(m => m.mt > 0 && m.power > 0).map(m => m.mt / m.power).sort((a,b) => a - b);
-  const ratio = r.length ? r[r.length >> 1] : 0;
+  return r.length ? r[r.length >> 1] : 0;
+}
+
+export function estimateMt(ms){
+  const ratio = mtRatio(ms);
   ms.forEach(m => {
     m.mtEst = !m.mt && m.power > 0 && ratio > 0;
     m.mtSort = m.mt || (m.mtEst ? Math.round(m.power * ratio) : 0);

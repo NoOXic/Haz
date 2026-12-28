@@ -326,6 +326,7 @@ const { TA_GROUPS, MAP_ADJ, mapResolve } = await import('../js/data.js');
 const { bearPlan, bearStats } = await import('../js/bear.js');
 const { rosterAudit, rosterAuditText, renderRosterAudit } = await import('../js/admin.js');
 const { matchDiscordNames, pasteListBox } = await import('../js/paste.js');
+const { battleScores } = await import('../js/score.js');
 
 function resetState(){
   state.members = [];
@@ -607,6 +608,40 @@ await test('taPlan adaptive modes: compact (≤20), mid (21–27), full (28+), p
   assert.equal(tp.fighting, 30);
   assert.equal(tp.subs.length, 2);
   assert.equal(tp.cmd[0].name, 'T1');
+});
+
+await test('Troop levels: SL uses Power + MT + troops, TA only breaks close MT, missing troops are not zero', () => {
+  resetState();
+  const add = (name, power, mt, troops) => {
+    const gid = String(state.members.length + 1);
+    state.members.push({ name, gid, rank: 'R3', power: power * 1e6, mt, mtSort: mt, s: { sl14: 'Yes', ta14: 'Yes' }, g: {} });
+    state.kvk.push({ gid, name, inf: troops[0], cav: troops[1], arc: troops[2], heroes: [], joiners: {} });
+  };
+  const T10 = ['T10', 'T10', 'T10'], T11 = ['T11 TG8', 'T11 TG8', 'T11 TG8'], none = ['', '', ''];
+  add('MorePower', 500, 1970, T10);
+  add('MoreMt',    420, 2186, ['T11 TG8', 'T11 TG8', 'T10']);
+  add('CloseT11',  450, 1900, T11);
+  add('FarT11',    450, 1800, T11);
+  add('Unknown',   450, 1890, none);
+  add('Filler1',   430, 1750, T10);
+
+  const ta = battleScores('ta'), get = n => ta.get(state.members.find(m => m.name === n));
+  assert.equal(get('MorePower').troops, 0);
+  assert.equal(get('MoreMt').troops, 67);
+  assert.equal(get('CloseT11').troops, 100);
+  assert.ok(get('Unknown').guess && get('Unknown').troops > 0, 'missing troops must be guessed, not zero');
+  assert.ok(get('CloseT11').score > get('MorePower').score, 'MT within 100: troops decide');
+  assert.ok(get('FarT11').score < get('MorePower').score, 'MT gap over 100: MT decides');
+
+  const p = slPlan('sl14');
+  assert.equal(p.teams.CORE.mains[0].name, 'MoreMt', 'SL must rank better MT + troops above raw Power');
+  assert.ok(slChecks('sl14', p).some(x => /No troop levels for Unknown/.test(x[1])));
+  assert.ok(planChecks('ta14', taPlan('ta14')).some(x => /No troop levels for Unknown/.test(x[1])));
+
+  // No KvK data at all: TA order stays pure MT
+  state.kvk = [];
+  assert.equal(taPlan('ta14').lanes[0].main.name, 'MoreMt');
+  assert.ok([...battleScores('ta').values()].every(x => x.troops === 0));
 });
 
 await test('bearPlan places sessions and bearStats computes stale (>30d) and damage trend %', () => {

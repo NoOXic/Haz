@@ -12,6 +12,7 @@ import {
 } from './state.js';
 import { byName, admin, run, postDiscord } from './api.js';
 import { kvkStats } from './kvk.js';
+import { battleScores, byScore, noTroopsText } from './score.js';
 import { pasteListBox } from './paste.js';
 
 const TEAM_ORDER = ['CORE', 'NORTH', 'SOUTH', 'RAID'];
@@ -67,9 +68,8 @@ function slKvkHint(m, role){
 
 /* ---------- AUTO-DISTRIBUTION (slPlan) ---------- */
 export function slPlan(ev){
-  const yes = state.members
-    .filter(m => m.s && m.s[ev] === 'Yes')
-    .sort((a, b) => (b.power - a.power) || (b.mtSort - a.mtSort) || a.name.localeCompare(b.name));
+  const scores = battleScores('sl'), strongest = byScore(scores);
+  const yes = state.members.filter(m => m.s && m.s[ev] === 'Yes').sort(strongest);
 
   let pinnedF = yes.filter(m => { const g = slPinOf(m, ev); return g && g !== 'SUB'; });
   const overflow = pinnedF.slice(SL_MAX);
@@ -157,7 +157,7 @@ export function slPlan(ev){
   // If a team still has no Main but has pinned fillers, promote strongest pinned filler
   TEAM_ORDER.forEach(k => {
     if (!teams[k].mains.length && teams[k].fillers.length){
-      teams[k].fillers.sort((a, b) => (b.power - a.power) || (b.mtSort - a.mtSort));
+      teams[k].fillers.sort(strongest);
       teams[k].mains.push(teams[k].fillers.shift());
     }
   });
@@ -195,12 +195,11 @@ export function slPlan(ev){
     round++;
   }
 
-  // Sort members inside each sub-list by power desc
-  const byPow = (a, b) => (b.power - a.power) || (b.mtSort - a.mtSort);
+  // Sort members inside each sub-list, strongest first
   TEAM_ORDER.forEach(k => {
-    teams[k].mains.sort(byPow);
-    teams[k].fillers.sort(byPow);
-    teams[k].runners.sort(byPow);
+    teams[k].mains.sort(strongest);
+    teams[k].fillers.sort(strongest);
+    teams[k].runners.sort(strongest);
     teams[k].all = teams[k].mains.concat(teams[k].fillers, teams[k].runners);
   });
 
@@ -209,7 +208,7 @@ export function slPlan(ev){
   const reserve = benchAll.slice(SL_SUBS);
   const fighting = TEAM_ORDER.reduce((a, k) => a + teams[k].all.length, 0);
 
-  return { total: yes.length, fighting, teams, subs, reserve, overflow };
+  return { total: yes.length, fighting, teams, subs, reserve, overflow, scores };
 }
 
 export function slRoleOf(ev, name){
@@ -972,6 +971,8 @@ export function slChecks(ev, p){
   if (p.reserve.length) out.push(['warn', p.reserve.length + ' selected beyond ' + SL_MAX + ' + ' + SL_SUBS + ' substitutes: ' + p.reserve.map(m => m.name).slice(0, 6).join(', ') + (p.reserve.length > 6 ? '…' : '')]);
 
   const allFight = TEAM_ORDER.reduce((a, k) => a.concat(p.teams[k].all), []);
+  const noTroops = noTroopsText(allFight.concat(p.subs), p.scores);
+  if (noTroops) out.push(['warn', noTroops]);
   const pool = allFight.concat(p.subs).slice().sort((a, b) => b.power - a.power);
   const top = pool.slice(0, 20);
   const sum = top.reduce((a, m) => a + (m.power || 0), 0);
@@ -1145,7 +1146,7 @@ export function renderSlAdmin(force){
     el('button', { type: 'button', cls: 'btn ghost', text: 'Copy personal links', onclick(){ copyText(slLinksText(ev), 'SL links copied ✓'); } }),
     el('button', { type: 'button', cls: 'btn ghost', text: 'Export PNG', onclick(){ exportSlPng(ev); } })
   ]));
-  chkCard.appendChild(el('p', { cls: 'small muted', style: 'margin:8px 0 0', text: 'Pin any role (📌) via the dropdown next to a player. Auto places the rest by Power.' }));
+  chkCard.appendChild(el('p', { cls: 'small muted', style: 'margin:8px 0 0', text: 'Pin any role (📌) via the dropdown next to a player. Auto places the rest by score: half Power, half Mystic Trial, plus up to 100 for T11 troops.' }));
   box.appendChild(chkCard);
 
   TEAM_ORDER.forEach(k => box.appendChild(slTeamCard(k, p, ev, spawn, true)));

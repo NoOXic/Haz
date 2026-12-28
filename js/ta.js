@@ -9,6 +9,7 @@ import {
   meLink, sectorOf, evLabel, rrect, wrapText, saveCanvasPng, hasLocalOffset, utcToLocal
 } from './state.js';
 import { mtTxt, byName, admin, run } from './api.js';
+import { battleScores, byScore, noTroopsText } from './score.js';
 
 export function pinOf(m, ev){
   const g = m.g[ev] || '';
@@ -16,7 +17,8 @@ export function pinOf(m, ev){
 }
 
 export function taPlan(ev){
-  const yes = state.members.filter(m => m.s[ev] === 'Yes').sort((a,b) => (b.mtSort - a.mtSort) || (b.power - a.power));
+  const scores = battleScores('ta'), strongest = byScore(scores);
+  const yes = state.members.filter(m => m.s[ev] === 'Yes').sort(strongest);
   const cmd = yes.filter(m => pinOf(m, ev) === 'CMD').slice(0, TA_CMD);
   const budget = TA_MAX - cmd.length;
   let pinnedF = yes.filter(m => { const g = pinOf(m, ev); return g && g !== 'CMD' && g !== 'SUB'; });
@@ -59,7 +61,7 @@ export function taPlan(ev){
       const L = laneOf[pt.k];
       if (pt.main && !L.main) L.main = m; else L.sup.push(m);
     });
-    const pool = extraCompact.concat(auto.slice(0, autoN)).sort((a,b) => (b.mtSort - a.mtSort) || (b.power - a.power));
+    const pool = extraCompact.concat(auto.slice(0, autoN)).sort(strongest);
     const activeLaneKeys = compKeys.filter((k, i) => i < compCount || laneOf[k].main || laneOf[k].sup.length);
     let needM = 0;
     activeLaneKeys.forEach(k => { if (!laneOf[k].main) needM++; });
@@ -69,7 +71,7 @@ export function taPlan(ev){
     activeLaneKeys.forEach(k => { if (!laneOf[k].main && mains.length) laneOf[k].main = mains.shift(); });
     activeLaneKeys.forEach(k => {
       const L = laneOf[k];
-      if (!L.main && L.sup.length){ L.sup.sort((a,b) => b.mtSort - a.mtSort); L.main = L.sup.shift(); }
+      if (!L.main && L.sup.length){ L.sup.sort(strongest); L.main = L.sup.shift(); }
       if (L.main) lanes.push(L);
     });
     sAuto.forEach(m => {
@@ -82,7 +84,7 @@ export function taPlan(ev){
     const benchAll = pinnedSub.concat(rest), subs = benchAll.slice(0, TA_SUBS), reserve = benchAll.slice(TA_SUBS);
     const fighting = cmd.length + lanes.reduce((a,L) => a + 1 + L.sup.length, 0) + force.length;
     const activeKeys = ['L1', 'L2', 'UP', 'LO'];
-    return { mode, activeKeys, total: yes.length, fighting, cmd, lanes, force, rt1, rt2, subs, reserve, overflow };
+    return { mode, activeKeys, total: yes.length, fighting, cmd, lanes, force, rt1, rt2, subs, reserve, overflow, scores };
   }
 
   // Mid (21-27 fighters: 6 lanes + SF, no RT) and Full (28+ fighters: 6 lanes + SF + RT1 & RT2)
@@ -122,7 +124,7 @@ export function taPlan(ev){
   const take = k => { const r = auto.slice(idx, idx + k); idx += k; return r; };
   const mains = take(need.M), fAuto = take(need.F), sAuto = take(need.S), rAuto = take(need.R);
   for (let li = 1; li <= laneCount; li++){ const L2 = laneOf[li]; if (!L2.main && mains.length) L2.main = mains.shift(); }
-  for (let li = 1; li <= laneCount; li++){ const L3 = laneOf[li]; if (!L3.main && L3.sup.length){ L3.sup.sort((a,b) => b.mtSort - a.mtSort); L3.main = L3.sup.shift(); } }
+  for (let li = 1; li <= laneCount; li++){ const L3 = laneOf[li]; if (!L3.main && L3.sup.length){ L3.sup.sort(strongest); L3.main = L3.sup.shift(); } }
   for (let li = 1; li <= laneCount; li++) if (laneOf[li].main) lanes.push(laneOf[li]);
   force = force.concat(fAuto);
   // Fill 1st supporter on all 6 lanes first, then 2nd supporter prioritizing Strike lanes L1-L3 before Hold lanes L4-L6
@@ -139,7 +141,7 @@ export function taPlan(ev){
   const activeKeys = ['L1','L2','L3','L4','L5','L6','SF']
     .concat(mode === 'full' || rt1.length ? ['RT1'] : [])
     .concat(mode === 'full' || rt2.length ? ['RT2'] : []);
-  return { mode, activeKeys, total: yes.length, fighting, cmd, lanes, force, rt1, rt2, subs, reserve, overflow };
+  return { mode, activeKeys, total: yes.length, fighting, cmd, lanes, force, rt1, rt2, subs, reserve, overflow, scores };
 }
 
 export function roleOf(ev, name){
@@ -552,7 +554,7 @@ export function rosterRows(p, home){
   };
   p.lanes.forEach(l => {
     const ms = [l.main].concat(l.sup);
-    const flex = l.sup.length >= 2 ? l.sup.slice().sort((a,b) => a.mtSort - b.mtSort)[0] : null;
+    const flex = l.sup.length >= 2 ? l.sup.slice().sort(byScore(p.scores)).pop() : null;
     rows.push({key:l.key, where: cross(l.key), players: ms.map(m => ({name:m.name, mt:mtTxt(m), lead:m===l.main, flex:m===flex}))});
   });
   const extras = [];
@@ -772,6 +774,8 @@ export function planChecks(ev, p){
   const all = p.cmd.concat.apply(p.cmd, p.lanes.map(l => [l.main].concat(l.sup))).concat(p.force, p.rt1, p.rt2);
   const noMt = all.concat(p.subs).filter(m => !m.mt).map(m => m.name + (m.mtEst ? ' (~' + m.mtSort + ')' : ''));
   if (noMt.length) out.push(['warn','No Mystic Trial for ' + noMt.slice(0,6).join(', ') + (noMt.length > 6 ? ' +' + (noMt.length-6) : '') + ': placed by an estimate from power (~). Add their real MT in Players.']);
+  const noTroops = noTroopsText(all.concat(p.subs), p.scores);
+  if (noTroops) out.push(['warn', noTroops]);
   if (p.overflow && p.overflow.length) out.push(['bad','Too many pinned players for ' + TA_MAX + ' places: ' + p.overflow.map(m => m.name).join(', ') + ' moved to substitutes. Unpin someone.']);
   if (p.reserve.length) out.push(['warn', p.reserve.length + ' selected beyond 30 + ' + TA_SUBS + ' substitutes. They get no place: ' + p.reserve.map(m => m.name).slice(0,6).join(', ') + (p.reserve.length > 6 ? '…' : '')]);
   const pool = all.concat(p.subs).slice().sort((a,b) => b.power - a.power), top = pool.slice(0,20);
