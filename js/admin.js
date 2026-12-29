@@ -663,7 +663,7 @@ export function renderAdmin(){
       el('button',{type:'button',cls:'btn ghost',text:'Copy personal links',onclick(){ copyText(linksText(ev), 'Links copied ✓ Paste into Discord'); }}),
       el('button',{type:'button',cls:'btn ghost',text:'Export PNG',onclick(){ exportPng(ev); }})
     ]));
-    pubCard.appendChild(el('p',{cls:'small muted',style:'margin:8px 0 0',text:'Pin any role (📌) via the dropdown next to a player. Auto places the rest by Mystic Trial.'}));
+    pubCard.appendChild(el('p',{cls:'small muted',style:'margin:8px 0 0',text:'Pin any role (📌) via the dropdown next to a player. Auto places the rest by Mystic Trial, plus up to 100 for T11 troops.'}));
     ap.appendChild(pubCard);
     ap.appendChild(groupCard('CMD', pl.cmd, ev, true, pl.mode));
     ap.appendChild(lanesCard('strike', pl, ev, sectorOf(ev), true));
