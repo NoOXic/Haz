@@ -10,7 +10,7 @@ import {
   rrect, wrapText, saveCanvasPng, isDark, hasLocalOffset, utcToLocal, fmtSlot,
   attBadge, attSortScore
 } from './state.js';
-import { byName, admin, run, postDiscord } from './api.js';
+import { mtTxt, byName, admin, run, postDiscord } from './api.js';
 import { kvkStats } from './kvk.js';
 import { battleScores, byScore, noTroopsText } from './score.js';
 import { pasteListBox } from './paste.js';
@@ -475,11 +475,14 @@ function slNodeCard(nodeId, ev, plan){
 function slMemberLine(m, role, ev, adm){
   const cur = slPinOf(m, ev);
   const kvkHint = slKvkHint(m, role);
+  const mt = mtTxt(m);
   const badge = role === 'Main' ? '★ ' : role === 'Runner' ? '🏃 ' : '';
-  const right = (adm && cur ? '📌 ' : '') + (role ? role + ' · ' : '') + fmtPow(m.power) + (kvkHint ? ' · ' + kvkHint : '');
-  const line = el('div', { cls: 'p' }, [
-    el('span', { cls: 'nm', text: badge + m.name }),
-    el('span', { cls: 'stat', text: right })
+  const right = (adm && cur ? '📌 ' : '') + (role ? role + ' · ' : '') + fmtPow(m.power) + (mt !== '–' ? ' · MT ' + mt : '') + (kvkHint ? ' · ' + kvkHint : '');
+  const line = el('div', { cls: 'p sl-p' }, [
+    el('div', { cls: 'sl-m' }, [
+      el('span', { cls: 'nm', text: badge + m.name }),
+      el('span', { cls: 'stat', text: right })
+    ])
   ]);
   if (adm){
     const sel = el('select', { cls: 'pin', title: 'Pin SL role', 'aria-label': 'Pin SL role for ' + m.name, onchange(){
@@ -971,6 +974,8 @@ export function slChecks(ev, p){
   if (p.reserve.length) out.push(['warn', p.reserve.length + ' selected beyond ' + SL_MAX + ' + ' + SL_SUBS + ' substitutes: ' + p.reserve.map(m => m.name).slice(0, 6).join(', ') + (p.reserve.length > 6 ? '…' : '')]);
 
   const allFight = TEAM_ORDER.reduce((a, k) => a.concat(p.teams[k].all), []);
+  const noMt = allFight.concat(p.subs).filter(m => !m.mt).map(m => m.name + (m.mtEst ? ' (~' + m.mtSort + ')' : ''));
+  if (noMt.length) out.push(['warn', 'No Mystic Trial for ' + noMt.slice(0, 6).join(', ') + (noMt.length > 6 ? ' +' + (noMt.length - 6) : '') + ': placed by an estimate from power (~). Add their real MT in Players.']);
   const noTroops = noTroopsText(allFight.concat(p.subs), p.scores);
   if (noTroops) out.push(['warn', noTroops]);
   const pool = allFight.concat(p.subs).slice().sort((a, b) => b.power - a.power);

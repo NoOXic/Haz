@@ -638,10 +638,30 @@ await test('Troop levels: SL uses Power + MT + troops, TA only breaks close MT, 
   assert.ok(slChecks('sl14', p).some(x => /No troop levels for Unknown/.test(x[1])));
   assert.ok(planChecks('ta14', taPlan('ta14')).some(x => /No troop levels for Unknown/.test(x[1])));
 
-  // No KvK data at all: TA order stays pure MT
+  // Future TG > 8 stays capped at TROOP_MAX (100)
+  add('FutureTg', 450, 1900, ['T11 TG10', 'T11 TG10', 'T11 TG10']);
+  assert.equal(battleScores('ta').get(state.members.find(m => m.name === 'FutureTg')).troops, 100);
+
+  // SL checks warn on missing MT, and renderSlAdmin displays MT in team rows
+  add('NoMtGuy', 440, 0, T10);
+  state.members.find(m => m.name === 'NoMtGuy').mtEst = true;
+  state.members.find(m => m.name === 'NoMtGuy').mtSort = 1800;
+  const p2 = slPlan('sl14');
+  assert.ok(slChecks('sl14', p2).some(x => /No Mystic Trial for NoMtGuy \(~1800\)/.test(x[1])));
+  state.admPass = 'ok';
+  renderSlAdmin(true);
+  const allStatTxt = [];
+  const walk = n => { if (!n) return; if (n.className === 'stat') allStatTxt.push(n.textContent); (n.children || []).forEach(walk); };
+  walk(domIds.slAdmin);
+  assert.ok(allStatTxt.some(t => /MT 2186/.test(t)), 'SL team rows must display MT alongside Power');
+
+  // No KvK data at all: TA order stays pure MT, no misleading "guessed" warning
   state.kvk = [];
-  assert.equal(taPlan('ta14').lanes[0].main.name, 'MoreMt');
-  assert.ok([...battleScores('ta').values()].every(x => x.troops === 0));
+  const taEmpty = taPlan('ta14');
+  assert.equal(taEmpty.lanes[0].main.name, 'MoreMt');
+  assert.ok([...battleScores('ta').values()].every(x => x.troops === 0 && !x.guess));
+  assert.ok(!planChecks('ta14', taEmpty).some(x => /No troop levels/.test(x[1])));
+  assert.ok(!slChecks('sl14', slPlan('sl14')).some(x => /No troop levels/.test(x[1])));
 });
 
 await test('bearPlan places sessions and bearStats computes stale (>30d) and damage trend %', () => {

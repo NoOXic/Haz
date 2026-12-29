@@ -11,7 +11,7 @@ function troopPoints(m){
   const st = kvkStats(m);
   const known = [st.inf, st.cav, st.arc].filter(v => v > 0);
   if (!known.length) return null;
-  const avg = known.reduce((a, v) => a + Math.max(0, v - T10) / (T11_TG8 - T10), 0) / known.length;
+  const avg = known.reduce((a, v) => a + Math.min(1, Math.max(0, v - T10) / (T11_TG8 - T10)), 0) / known.length;
   return Math.round(avg * TROOP_MAX);
 }
 
@@ -30,9 +30,9 @@ export function battleScores(kind){
   ms.forEach(m => {
     const mt = m.mtSort || 0;
     let troops = pts.get(m);
-    const guess = troops == null;
-    if (guess){
-      const near = known.slice().sort((a, b) => Math.abs(a.mt - mt) - Math.abs(b.mt - mt)).slice(0, NEIGHBOURS);
+    const guess = troops == null && known.length > 0;
+    if (troops == null){
+      const near = guess ? known.slice().sort((a, b) => Math.abs(a.mt - mt) - Math.abs(b.mt - mt)).slice(0, NEIGHBOURS) : [];
       troops = near.length ? Math.round(near.reduce((a, x) => a + x.p, 0) / near.length) : 0;
     }
     const base = kind === 'sl' && ratio && m.power > 0 ? Math.round((mt + m.power * ratio) / 2) : mt;
