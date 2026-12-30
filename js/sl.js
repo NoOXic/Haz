@@ -1070,8 +1070,18 @@ export function renderSlAdmin(force){
       const rem = removals || [];
       const total = list2.length + rem.length;
       const setVal = act === '' ? '' : 'Yes';
+      const updates = list2.map(m => ({ name: m.name, val: setVal }))
+        .concat(rem.map(m => ({ name: m.name, val: '' })));
+      if (!updates.length) return;
       let done = 0;
       try {
+        onProgress(updates.length, total);
+        await admin('batchSignup', { ev, updates }, { silent: true });
+        list2.forEach(m => { m.s[ev] = setVal; if (!setVal) m.g[ev] = ''; });
+        rem.forEach(m => { m.s[ev] = ''; m.g[ev] = ''; });
+        done = updates.length;
+      } catch (e) {
+        if (!/Unknown tool/i.test(String(e && e.message || e))) throw e;
         for (let i = 0; i < list2.length; i++){
           const m = list2[i];
           onProgress(++done, total);
