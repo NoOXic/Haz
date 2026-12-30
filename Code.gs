@@ -892,6 +892,46 @@ function admin_(req) {
     return { ok: true };
   }
 
+  if (op === 'bearBatch') {
+    var entries = req.entries || [];
+    if (!Array.isArray(entries) || !entries.length) throw new Error('No Bear entries to save');
+    if (entries.length > 120) throw new Error('Too many Bear entries (max 120)');
+    var plan = [], seenB = {};
+    entries.forEach(function (it) {
+      if (!it || !it.name) throw new Error('Missing player name in batch');
+      var rb2 = mustRow_(t, it.name);
+      var nm2 = String(t.values[rb2][t.idx.name]), gid2 = String(t.values[rb2][t.idx.gid] || '').trim();
+      var key2 = gid2 || norm_(nm2);
+      if (seenB[key2]) throw new Error('Duplicate player in batch: ' + nm2);
+      seenB[key2] = 1;
+      var entry2 = bearDamage_(it.dmg);
+      if (!entry2) throw new Error('No rally damage for ' + nm2);
+      plan.push({ name: nm2, gid: gid2, entry: entry2 });
+    });
+    var btb = bearTable_(), saved = 0, skipped = 0, nowB = stamp_();
+    plan.forEach(function (it) {
+      var br2 = bearRowFor_(btb, it.gid, it.name);
+      while (btb.values[br2].length < 10) btb.values[br2].push('');
+      btb.values[br2][1] = it.name;
+      if (it.gid) btb.values[br2][0] = it.gid;
+      if (it.entry === String(btb.values[br2][7] || '')) { skipped++; return; }
+      btb.values[br2][9] = btb.values[br2][8];
+      btb.values[br2][8] = btb.values[br2][7];
+      btb.values[br2][7] = it.entry;
+      btb.values[br2][6] = nowB;
+      saved++;
+    });
+    if (btb.values.length > 1) {
+      var rowsOut = btb.values.slice(1).map(function (row) {
+        var rCopy = row.slice(0, 10);
+        while (rCopy.length < 10) rCopy.push('');
+        return rCopy;
+      });
+      btb.sh.getRange(2, 1, rowsOut.length, 10).setValues(rowsOut);
+    }
+    return { ok: true, saved: saved, skipped: skipped };
+  }
+
   if (op === 'bearSwap') {
     // pins: [{name, slot}] (1 = move to a free place, 2 = swap) - written together, other pins on those places are cleared
     var pins = req.pins || [];
