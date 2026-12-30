@@ -262,6 +262,22 @@ ul.clean{margin:6px 0 0;padding-left:18px} ul.clean li{margin:4px 0}
 .ed-sec h3{margin:0 0 6px;font-size:15.5px}
 .more-box{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
 .more-box summary{cursor:pointer;font-weight:700;font-size:14px;color:var(--muted)}
+.bq-det summary{cursor:pointer;font-family:var(--serif);font-size:18px;font-weight:800;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.bq-det summary::-webkit-details-marker{display:none}
+.bq-det summary::after{content:'▸';font-family:system-ui,sans-serif;font-size:14px;color:var(--muted);transition:transform .15s}
+.bq-det[open] summary::after{transform:rotate(90deg)}
+.bq-row{padding:8px 0;border-bottom:1px solid var(--line)}
+.bq-row:last-child{border-bottom:0}
+.bq-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:4px;min-width:0}
+.bq-top .nm{font-weight:700;font-size:14px;min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bq-st{font-size:12px;font-weight:700;white-space:nowrap;flex:none;font-variant-numeric:tabular-nums}
+.bq-st.ok{color:var(--yes)}
+.bq-st.bad{color:var(--no)}
+.bq-err{color:var(--no);font-weight:700}
+.bq-st.muted{color:var(--muted);font-weight:500}
+.bq-inp{width:100%;font-variant-numeric:tabular-nums}
+.bq-prev-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:4px 0;border-bottom:1px dashed var(--line);font-size:13px}
+.bq-prev-row:last-child{border-bottom:0}
 /* ===== laptop / desktop ===== */
 @media (min-width: 1000px){
   .wrap{max-width:1200px;padding:0 24px 48px}
@@ -289,7 +305,6 @@ ul.clean{margin:6px 0 0;padding-left:18px} ul.clean li{margin:4px 0}
   #mapCard.overview,#slMapCard.overview{grid-template-columns:minmax(0,1fr)}
   #mapCard.overview>.mapbox+*,#slMapCard.overview>.mapbox+*{grid-column:1}
   #planBody>.card.grp,#slPlanBody>.card.grp{grid-column:auto}
-  #bearAdmin>.card:nth-child(2){grid-column:2;grid-row:span 2}
   #bearAdmin>.card{grid-column:1}
-  #bearAdmin>.card:nth-child(2){grid-column:2}
+  #bearAdmin>.card.bear-who{grid-column:2;grid-row:1/span 2}
 }

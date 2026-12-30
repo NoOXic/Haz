@@ -60,14 +60,55 @@ export function parseDiscordNames(raw){
   return out;
 }
 
-export function matchDiscordNames(raw, members){
-  const tokens = parseDiscordNames(raw);
-  const idx = (members || []).map(m => ({
+function buildMemberIndex(members){
+  return (members || []).map(m => ({
     m,
     nm: norm(m.name).trim(),
     fold: foldName(m.name),
     key: alnumKey(m.name)
   }));
+}
+
+export function matchMemberName(tok, membersOrIdx){
+  const idx = Array.isArray(membersOrIdx) && membersOrIdx.length && membersOrIdx[0] && 'm' in membersOrIdx[0] && 'key' in membersOrIdx[0]
+    ? membersOrIdx : buildMemberIndex(membersOrIdx);
+  const tNorm = norm(tok).trim();
+  const tFold = foldName(tok);
+  const tKey = alnumKey(tok);
+  if (!tNorm) return null;
+
+  let hit = idx.find(x => x.nm === tNorm);
+  const exact = !!hit;
+
+  if (!hit && tFold) hit = idx.find(x => x.fold === tFold);
+  if (!hit && tKey) hit = idx.find(x => x.key === tKey);
+
+  if (!hit && tKey.length >= 3){
+    const pref = idx.filter(x => x.key.startsWith(tKey));
+    if (pref.length === 1) hit = pref[0];
+  }
+  if (!hit && tKey.length >= 3){
+    const sub = idx.filter(x => x.key.indexOf(tKey) >= 0 || (x.key.length >= 3 && tKey.indexOf(x.key) >= 0));
+    if (sub.length === 1) hit = sub[0];
+  }
+  if (!hit && tKey.length >= 4){
+    const maxD = tKey.length >= 7 ? 2 : 1;
+    let best = null, bestD = maxD + 1, tied = false;
+    idx.forEach(x => {
+      if (!x.key) return;
+      const d = editDist(tKey, x.key);
+      if (d < bestD){ best = x; bestD = d; tied = false; }
+      else if (d === bestD){ tied = true; }
+    });
+    if (best && !tied && bestD <= maxD) hit = best;
+  }
+
+  return hit ? { m: hit.m, exact } : null;
+}
+
+export function matchDiscordNames(raw, members){
+  const tokens = parseDiscordNames(raw);
+  const idx = buildMemberIndex(members);
 
   const seen = {};
   const matched = [];
@@ -75,40 +116,12 @@ export function matchDiscordNames(raw, members){
 
   tokens.forEach(tok => {
     const tNorm = norm(tok).trim();
-    const tFold = foldName(tok);
-    const tKey = alnumKey(tok);
     if (!tNorm) return;
-
-    let hit = idx.find(x => x.nm === tNorm);
-    let exact = !!hit;
-
-    if (!hit && tFold) hit = idx.find(x => x.fold === tFold);
-    if (!hit && tKey) hit = idx.find(x => x.key === tKey);
-
-    if (!hit && tKey.length >= 3){
-      const pref = idx.filter(x => x.key.startsWith(tKey));
-      if (pref.length === 1) hit = pref[0];
-    }
-    if (!hit && tKey.length >= 3){
-      const sub = idx.filter(x => x.key.indexOf(tKey) >= 0 || (x.key.length >= 3 && tKey.indexOf(x.key) >= 0));
-      if (sub.length === 1) hit = sub[0];
-    }
-    if (!hit && tKey.length >= 4){
-      const maxD = tKey.length >= 7 ? 2 : 1;
-      let best = null, bestD = maxD + 1, tied = false;
-      idx.forEach(x => {
-        if (!x.key) return;
-        const d = editDist(tKey, x.key);
-        if (d < bestD){ best = x; bestD = d; tied = false; }
-        else if (d === bestD){ tied = true; }
-      });
-      if (best && !tied && bestD <= maxD) hit = best;
-    }
-
+    const hit = matchMemberName(tok, idx);
     if (hit){
       if (!seen[hit.m.name]){
         seen[hit.m.name] = 1;
-        matched.push({ raw: tok, m: hit.m, exact });
+        matched.push({ raw: tok, m: hit.m, exact: hit.exact });
       }
     } else {
       unmatched.push(tok);

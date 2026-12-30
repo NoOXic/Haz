@@ -4,6 +4,159 @@ import {
   store, load, toast, copyText, seg, rrect, isDark, hasLocalOffset, utcToLocal, fmtSlot
 } from './state.js';
 import { apiPost, setData, byName, refresh, admin, run, isAdm, admCred, postDiscord } from './api.js';
+import { foldName, matchMemberName } from './paste.js';
+
+export function parseBearRallies(raw){
+  const s = String(raw == null ? '' : raw)
+    .replace(/[;\t/|]+/g, ' ')
+    .replace(/([kmbKMB]),+/g, '$1 ')
+    .replace(/,(?=\s|$)/g, ' ')
+    .trim();
+  if (!s) return { rallies: [], avg: 0, bad: null, tooMany: false };
+  const parts = [];
+  s.split(/\s+/).forEach(tok => {
+    if (!tok) return;
+    if (tok.indexOf(',') >= 0){
+      const probe = parseDmg(tok);
+      if (isNaN(probe) || probe < 1e6 || probe > 2e10){
+        tok.split(',').forEach(sub => { if (sub.trim()) parts.push(sub.trim()); });
+        return;
+      }
+    }
+    parts.push(tok);
+  });
+  const rallies = [];
+  for (let i = 0; i < parts.length; i++){
+    const n = parseDmg(parts[i]);
+    if (isNaN(n) || n < 1e6 || n > 2e10) return { rallies, avg: 0, bad: parts[i], tooMany: false };
+    rallies.push(n);
+  }
+  if (rallies.length > 5) return { rallies, avg: 0, bad: 'Max 5 rallies (got ' + rallies.length + ')', tooMany: true };
+  const top = rallies.slice().sort((a, b) => b - a).slice(0, 3);
+  const avg = top.length ? Math.round(top.reduce((a, b) => a + b, 0) / top.length) : 0;
+  return { rallies, avg, bad: null, tooMany: false };
+}
+
+function isSameAsLatestBear(m, rallies){
+  const r = bearRow(m);
+  if (!r || !r.d || !r.d.length || !rallies.length) return false;
+  const latest = String(r.d[0] || '');
+  const parts = latest.split('|');
+  if (parts.length < 2) return false;
+  const today = new Date().toISOString().slice(0, 10);
+  return parts[0] === today && parts[1] === rallies.join(',');
+}
+
+export function parseBearBatchText(raw, members){
+  const ms = members || state.members || [];
+  const lines = String(raw || '').split(/\r?\n/);
+  const matched = [], unmatched = [], errors = [], seen = {};
+  const looksExplicitDmg = t => /[kmbKMB]$|[.,]\d/.test(t.replace(/,+$/, ''));
+  const looksNumTok = t => /^[0-9.,]+[kmbKMB]?$/.test(t.replace(/,+$/, ''));
+
+  lines.forEach(rawLine => {
+    let line = rawLine.trim();
+    if (!line) return;
+    line = line.replace(/^[\s\-*•◦▪▫►▸✅✓✔☑☐⭕🟢🟡🔵🔴★☆🔥⚔️🛡️]+/, '');
+    line = line.replace(/^\d+\s*[.):\-]\s*/, '');
+    line = line.replace(/^@+/, '');
+    line = line.replace(/^[\[\(【]\s*haz\s*[\]\)】]\s*/i, '');
+    line = line.trim();
+    if (!line) return;
+
+    let namePart = '', dmgPart = '';
+    const sep = line.match(/^(.+?)(?:\s*[:=\t]\s*|\s+[—–-]\s+)(.+)$/);
+    if (sep && /^[0-9]/.test(sep[2].trim())){
+      namePart = sep[1].trim();
+      dmgPart = sep[2].trim();
+    } else {
+      const parts = line.split(/\s+/);
+      let splitAt = -1;
+      // 1. Prefer first token with explicit K/M/B suffix or decimal/thousands when tail is damage-like
+      for (let k = 1; k < parts.length; k++){
+        if (looksExplicitDmg(parts[k]) && parts.slice(k).every(looksNumTok)){
+          splitAt = k; break;
+        }
+      }
+      // 2. Fallback for bare numbers (e.g. "Beat 69 884 874 850"):
+      //    first prefer exact/key match (longest prefix so "Beat 69" keeps "69"), then fuzzy shortest-first so rallies aren't swallowed
+      if (splitAt < 0){
+        const keyOf = s => foldName(s).replace(/[^a-z0-9]/g, '');
+        const isExactKey = (pref, m) => {
+          const hit = matchMemberName(pref, ms);
+          if (!hit || hit.m !== m) return false;
+          if (hit.exact) return true;
+          const a = keyOf(pref), b = keyOf(m.name);
+          return a.length > 0 && a === b;
+        };
+        for (let k = parts.length - 1; k >= 1; k--){
+          if (!parts.slice(k).every(looksNumTok)) break;
+          const pref = parts.slice(0, k).join(' ');
+          const hit = matchMemberName(pref, ms);
+          if (hit && isExactKey(pref, hit.m)){ splitAt = k; break; }
+        }
+        if (splitAt < 0){
+          for (let k = 1; k < parts.length; k++){
+            if (!parts.slice(k).every(looksNumTok)) continue;
+            if (matchMemberName(parts.slice(0, k).join(' '), ms)){ splitAt = k; break; }
+          }
+        }
+      }
+      if (splitAt > 0){
+        namePart = parts.slice(0, splitAt).join(' ').trim();
+        dmgPart = parts.slice(splitAt).join(' ').trim();
+      } else {
+        unmatched.push(line);
+        return;
+      }
+    }
+
+    const hit = matchMemberName(namePart, ms);
+    if (!hit){ unmatched.push(namePart); return; }
+    const parsed = parseBearRallies(dmgPart);
+    if (parsed.bad || !parsed.rallies.length){
+      errors.push({ line, name: hit.m.name, msg: parsed.bad ? 'Bad damage "' + parsed.bad + '"' : 'No rally damage found' });
+      return;
+    }
+    if (seen[hit.m.name]){
+      errors.push({ line, name: hit.m.name, msg: 'Duplicate player in list' });
+      return;
+    }
+    seen[hit.m.name] = 1;
+    matched.push({
+      raw: namePart,
+      m: hit.m,
+      exact: hit.exact,
+      rallies: parsed.rallies,
+      avg: parsed.avg,
+      dup: isSameAsLatestBear(hit.m, parsed.rallies)
+    });
+  });
+
+  return { matched, unmatched, errors };
+}
+
+export async function saveBearBatch(entries, onProgress){
+  try {
+    const r = await admin('bearBatch', { entries });
+    return { ok: true, saved: r.saved != null ? r.saved : entries.length, skipped: r.skipped || 0, fallback: false };
+  } catch (e){
+    if (!/Unknown tool/i.test((e && e.message) || '')) throw e;
+    // Graceful fallback if Code.gs has not been redeployed with bearBatch yet
+    let lastData = null;
+    for (let i = 0; i < entries.length; i++){
+      if (onProgress) onProgress(i + 1, entries.length);
+      const r = await apiPost(Object.assign({ action: 'admin', op: 'bearSet' }, admCred(), {
+        name: entries[i].name,
+        dmg: entries[i].dmg
+      }));
+      if (!r || !r.ok) throw new Error((r && r.error) || ('Failed saving ' + entries[i].name));
+      lastData = r.data;
+    }
+    if (lastData){ setData(lastData); hooks.renderAll(); }
+    return { ok: true, saved: entries.length, skipped: 0, fallback: true };
+  }
+}
 
 export function slotById(id){
   for (let i = 0; i < BEAR_GRID.slots.length; i++) if (BEAR_GRID.slots[i].id === id) return BEAR_GRID.slots[i];
@@ -471,7 +624,7 @@ function bearWhoCard(plan){
     state.bearEditQ = true;
     state.bearEdit = null;
   }
-  const c = el('div',{cls:'card'},[
+  const c = el('div',{cls:'card bear-who'},[
     el('h2',{text:'Who plays & damage'}),
     el('p',{cls:'muted small',style:'margin:0 0 8px',text:'Set session in 1 tap. Tap "Edit" on any player for TG, rally damage, or clearing old hits.'})
   ]);
@@ -514,6 +667,238 @@ function bearWhoCard(plan){
   draw();
   setTimeout(() => { list.scrollTop = state.bearListScroll || 0; }, 0);
   return c;
+}
+
+function bearQuickCard(){
+  if (!state.bearQuickDraft || typeof state.bearQuickDraft !== 'object') state.bearQuickDraft = {};
+  const draftCount = Object.keys(state.bearQuickDraft).filter(k => String(state.bearQuickDraft[k] || '').trim()).length;
+  const det = el('details', { cls: 'bq-det', open: state.bearQuickOpen ? '' : null });
+  const sum = el('summary', { text: 'Quick damage entry' + (draftCount ? ' (' + draftCount + ' draft)' : '') });
+  det.appendChild(sum);
+  det.addEventListener('toggle', () => { state.bearQuickOpen = !!det.open; });
+
+  const body = el('div', { style: 'margin-top:10px' });
+  const drawBody = () => {
+    clear(body);
+    const mode = state.bearQuickTab === 'paste' ? 'paste' : 'table';
+    body.appendChild(seg([{ v: 'table', t: 'Table' }, { v: 'paste', t: 'Paste list' }], mode, v => {
+      state.bearQuickTab = v;
+      drawBody();
+    }));
+
+    if (mode === 'table'){
+      body.appendChild(el('p', { cls: 'small muted', style: 'margin:8px 0 6px', text: 'Enter 1–5 rallies per player (e.g. 884M 874M 850M). Top 3 rallies are averaged automatically.' }));
+      const chips = el('div', { cls: 'chips chips-wrap', style: 'margin:6px 0' });
+      const q = el('input', { type: 'search', placeholder: 'Filter by name…', autocomplete: 'off', value: state.bearQuickQ || '' });
+      const list = el('div', { cls: 'list', style: 'max-height:420px;margin-top:6px' });
+      const foot = el('div', { style: 'margin-top:10px' });
+      const statLine = el('div', { cls: 'small muted', style: 'margin-bottom:6px' });
+      const saveBtn = el('button', { type: 'button', cls: 'btn', text: 'Save all' });
+      const clrBtn = el('button', { type: 'button', cls: 'btn ghost', text: 'Clear drafts' });
+
+      const prefOf = m => { const st = bearStats(m); return ['14', '19', 'Both', 'No'].indexOf(st.pref) >= 0 ? st.pref : ''; };
+      const inSes = (m, ses) => {
+        const pf = prefOf(m);
+        if (ses === '14') return pf === '14' || pf === 'Both';
+        if (ses === '19') return pf === '19' || pf === 'Both';
+        if (ses === 'play') return pf === '14' || pf === '19' || pf === 'Both';
+        return true;
+      };
+      const sesOpts = [['14', '14:00'], ['19', '19:00'], ['play', 'All playing'], ['all', 'Everyone']];
+
+      const collectDrafts = () => {
+        const ready = [], dups = [], errs = [];
+        Object.keys(state.bearQuickDraft).forEach(nm => {
+          const raw = String(state.bearQuickDraft[nm] || '').trim();
+          if (!raw) return;
+          const m = byName(nm);
+          if (!m) return;
+          const p = parseBearRallies(raw);
+          if (p.bad || !p.rallies.length){ errs.push({ m, msg: p.bad || 'invalid' }); return; }
+          if (isSameAsLatestBear(m, p.rallies)){ dups.push({ m, p }); return; }
+          ready.push({ m, p });
+        });
+        return { ready, dups, errs };
+      };
+
+      const updateFooter = () => {
+        const { ready, dups, errs } = collectDrafts();
+        const total = ready.length + dups.length + errs.length;
+        sum.textContent = 'Quick damage entry' + (total ? ' (' + total + ' draft)' : '');
+        const bits = [];
+        if (ready.length) bits.push(ready.length + ' ready to save');
+        if (dups.length) bits.push(dups.length + ' already saved today');
+        if (errs.length) bits.push(errs.length + ' error' + (errs.length > 1 ? 's' : '') + ' (' + errs[0].m.name + ')');
+        statLine.textContent = bits.length ? bits.join(' · ') : 'Type rally numbers for any players, then tap Save all.';
+        statLine.className = errs.length ? 'small bq-err' : 'small muted';
+        saveBtn.textContent = ready.length ? 'Save all (' + ready.length + ')' : 'Save all';
+        saveBtn.disabled = !ready.length || errs.length > 0;
+        clrBtn.disabled = total === 0;
+      };
+
+      const paintStatus = (node, m, raw) => {
+        const t = String(raw || '').trim();
+        if (!t){ node.className = 'bq-st muted'; node.textContent = ''; return; }
+        const p = parseBearRallies(t);
+        if (p.bad){ node.className = 'bq-st bad'; node.textContent = '✗ ' + p.bad; return; }
+        if (isSameAsLatestBear(m, p.rallies)){ node.className = 'bq-st muted'; node.textContent = '= saved today'; return; }
+        node.className = 'bq-st ok';
+        node.textContent = '✓ ' + p.rallies.length + '→' + fmtDmg(p.avg);
+      };
+
+      const drawList = () => {
+        clear(chips); clear(list);
+        const ses = state.bearQuickSes || '14';
+        sesOpts.forEach(x => {
+          const cnt = state.members.filter(m => inSes(m, x[0])).length;
+          chips.appendChild(el('button', {
+            type: 'button',
+            cls: 'chip' + (ses === x[0] ? ' on' : ''),
+            onclick(){ state.bearQuickSes = x[0]; drawList(); }
+          }, [ x[1], el('span', { cls: 'n', text: String(cnt) }) ]));
+        });
+        const qq = norm(state.bearQuickQ || '').trim();
+        const ms = state.members
+          .filter(m => inSes(m, ses) && (!qq || norm(m.name).indexOf(qq) >= 0))
+          .sort((a, b) => bearStats(b).score - bearStats(a).score || a.name.localeCompare(b.name));
+        if (!ms.length) list.appendChild(el('div', { cls: 'empty small', text: 'No players in this filter.' }));
+        ms.forEach(m => {
+          const st = bearStats(m);
+          const curVal = state.bearQuickDraft[m.name] || '';
+          const stNode = el('span', { cls: 'bq-st muted' });
+          paintStatus(stNode, m, curVal);
+          const inp = el('input', {
+            type: 'text',
+            cls: 'bq-inp',
+            placeholder: 'e.g. 1.2B 1.1B 980M',
+            autocomplete: 'off',
+            spellcheck: 'false',
+            'aria-label': 'Rally damage for ' + m.name,
+            value: curVal
+          });
+          inp.addEventListener('input', () => {
+            if (inp.value.trim()) state.bearQuickDraft[m.name] = inp.value;
+            else delete state.bearQuickDraft[m.name];
+            paintStatus(stNode, m, inp.value);
+            updateFooter();
+          });
+          list.appendChild(el('div', { cls: 'bq-row' }, [
+            el('div', { cls: 'bq-top' }, [
+              el('span', { cls: 'nm', text: m.name + (st.entries ? ' · ' + fmtDmg(st.score) : '') }),
+              stNode
+            ]),
+            inp
+          ]));
+        });
+        updateFooter();
+      };
+
+      q.addEventListener('input', () => { state.bearQuickQ = q.value; drawList(); });
+      clrBtn.addEventListener('click', () => { state.bearQuickDraft = {}; drawList(); });
+      saveBtn.addEventListener('click', () => {
+        const { ready, errs } = collectDrafts();
+        if (errs.length) return toast('Fix errors first (' + errs[0].m.name + ')', true);
+        if (!ready.length) return;
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Saving ' + ready.length + '…';
+        if (document.activeElement && det.contains(document.activeElement) && typeof document.activeElement.blur === 'function') document.activeElement.blur();
+        const payload = ready.map(x => ({ name: x.m.name, dmg: x.p.rallies }));
+        saveBearBatch(payload, (done, tot) => { saveBtn.textContent = 'Saving ' + done + '/' + tot + '…'; }).then(r => {
+          ready.forEach(x => { delete state.bearQuickDraft[x.m.name]; });
+          toast('Bear damage saved ✓ ' + r.saved + ' updated' + (r.skipped ? ' · ' + r.skipped + ' unchanged' : ''));
+          renderBear();
+        }).catch(e => {
+          toast((e && e.message) || 'Error saving Bear damage', true);
+          updateFooter();
+        });
+      });
+
+      foot.appendChild(statLine);
+      foot.appendChild(el('div', { cls: 'btns' }, [ saveBtn, clrBtn ]));
+      body.appendChild(chips);
+      body.appendChild(q);
+      body.appendChild(list);
+      body.appendChild(foot);
+      drawList();
+    } else {
+      body.appendChild(el('p', { cls: 'small muted', style: 'margin:8px 0 6px', text: 'One player per line with 1–5 rallies: Name: 1.2B 1.15B 1.1B 980M 950M (spaces/commas work; handles [HAZ], @mentions, stylized names).' }));
+      const ta = el('textarea', {
+        rows: '6',
+        'aria-label': 'Paste Bear rally damage list',
+        placeholder: 'Proto: 1.2B 1.15B 1.1B 980M 950M\nDaenerys: 880M, 850M, 810M\nBeat 69 740M 720M 700M'
+      });
+      ta.value = state.bearQuickPaste || '';
+      const prev = el('div', { style: 'margin-top:8px' });
+      const drawPrev = () => {
+        clear(prev);
+        const raw = ta.value;
+        if (!raw.trim()) return;
+        const parsed = parseBearBatchText(raw, state.members);
+        const toSave = parsed.matched.filter(x => !x.dup);
+        const dupCnt = parsed.matched.length - toSave.length;
+        const cls = parsed.errors.length ? 'bad' : (parsed.unmatched.length || !toSave.length ? 'warn' : 'ok');
+        const bits = [parsed.matched.length + ' matched'];
+        if (dupCnt) bits.push(dupCnt + ' already saved today');
+        if (parsed.errors.length) bits.push(parsed.errors.length + ' error' + (parsed.errors.length > 1 ? 's' : ''));
+        if (parsed.unmatched.length) bits.push(parsed.unmatched.length + ' unmatched');
+        prev.appendChild(el('div', { cls: 'ck ' + cls, text: bits.join(' · ') }));
+
+        if (parsed.errors.length){
+          const eb = el('div', { cls: 'ck bad' });
+          eb.textContent = parsed.errors.slice(0, 6).map(e => e.name + ': ' + e.msg).join(' · ') + (parsed.errors.length > 6 ? ' +' + (parsed.errors.length - 6) : '');
+          prev.appendChild(eb);
+        }
+        if (parsed.unmatched.length){
+          prev.appendChild(el('div', { cls: 'ck warn', text: 'Not found (ignored): ' + parsed.unmatched.slice(0, 8).join(', ') + (parsed.unmatched.length > 8 ? ' +' + (parsed.unmatched.length - 8) : '') }));
+        }
+        if (parsed.matched.length){
+          const box = el('div', { cls: 'list', style: 'max-height:220px;margin:6px 0' });
+          parsed.matched.forEach(x => {
+            const label = x.m.name + (!x.exact ? ' ← ' + x.raw : '');
+            const rTxt = x.dup ? 'saved today' : (x.rallies.length + '→' + fmtDmg(x.avg));
+            box.appendChild(el('div', { cls: 'bq-prev-row' }, [
+              el('span', { cls: 'nm', text: label }),
+              el('span', { cls: 'bq-st ' + (x.dup ? 'muted' : 'ok'), text: rTxt })
+            ]));
+          });
+          prev.appendChild(box);
+        }
+
+        const saveBtn = el('button', {
+          type: 'button',
+          cls: 'btn',
+          text: toSave.length ? 'Save matched (' + toSave.length + ')' : 'Save matched',
+          disabled: !toSave.length || parsed.errors.length > 0,
+          onclick(){
+            if (parsed.errors.length || !toSave.length) return;
+            saveBtn.disabled = true;
+            saveBtn.textContent = 'Saving ' + toSave.length + '…';
+            if (document.activeElement && det.contains(document.activeElement) && typeof document.activeElement.blur === 'function') document.activeElement.blur();
+            const payload = toSave.map(x => ({ name: x.m.name, dmg: x.rallies }));
+            saveBearBatch(payload, (done, tot) => { saveBtn.textContent = 'Saving ' + done + '/' + tot + '…'; }).then(r => {
+              state.bearQuickPaste = '';
+              ta.value = '';
+              clear(prev);
+              toast('Bear damage saved ✓ ' + r.saved + ' updated' + (r.skipped ? ' · ' + r.skipped + ' unchanged' : ''));
+              renderBear();
+            }).catch(e => {
+              toast((e && e.message) || 'Error saving Bear damage', true);
+              drawPrev();
+            });
+          }
+        });
+        const clrBtn = el('button', { type: 'button', cls: 'btn ghost', text: 'Clear', onclick(){ state.bearQuickPaste = ''; ta.value = ''; clear(prev); } });
+        prev.appendChild(el('div', { cls: 'btns', style: 'margin-top:8px' }, [ saveBtn, clrBtn ]));
+      };
+      ta.addEventListener('input', () => { state.bearQuickPaste = ta.value; drawPrev(); });
+      body.appendChild(ta);
+      body.appendChild(prev);
+      drawPrev();
+    }
+  };
+  drawBody();
+  det.appendChild(body);
+  return el('div', { cls: 'card', id: 'bearQuickCard' }, [ det ]);
 }
 
 export function renderBearAdmin(plan){
@@ -562,6 +947,7 @@ export function renderBearAdmin(plan){
   c.appendChild(more);
   c.appendChild(el('p',{cls:'muted small',style:'margin:10px 0 0'},['To pin or swap cities, open the ', el('button',{type:'button',cls:'link',text:'Bear map',onclick(){ hooks.setTab('bear'); }}), ' and tap a place.']));
   box.appendChild(c);
+  box.appendChild(bearQuickCard());
   box.appendChild(bearWhoCard(plan));
 }
 

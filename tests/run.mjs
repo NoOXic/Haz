@@ -1217,4 +1217,157 @@ await test('Player Card dirty tracking: external Bear/Power change + event edit 
   }
 });
 
+await test('Code.gs bearBatch: atomic validation, history shift, duplicate-hit guard', () => {
+  const { ctx, sheets } = makeCodeGsSandbox({
+    Roster: [
+      ROSTER_HDR,
+      ['Alice', 'R4', 500000000, '70', 2200, '1001', '', '', '', '', '', '', '', '', '', '', '', ''],
+      ['Bob',   'R3', 400000000, '65', 1900, '1002', '', '', '', '', '', '', '', '', '', '', '', '']
+    ],
+    Settings: [['Key', 'Value']],
+    Bear: [
+      ['Governor ID', 'Governor', 'Session', 'TG', 'Pinned slot', 'Placed slot', 'Updated', 'Damage 1', 'Damage 2', 'Damage 3'],
+      ['1001', 'Alice', '14', 8, '', '', '2026-12-19', '2026-12-19|800000000,780000000', '', '']
+    ]
+  });
+
+  // 1. Atomic validation: invalid entry rejects whole batch without writing anything
+  assert.throws(() => ctx.admin_({
+    password: 'secret', op: 'bearBatch',
+    entries: [
+      { name: 'Alice', dmg: [900e6, 880e6, 850e6] },
+      { name: 'Bob',   dmg: [100] } // too small (< 1e6)
+    ]
+  }), /Rally damage looks wrong/, 'Invalid rally in batch must throw');
+  const bVals = () => sheets.Bear.getDataRange().getValues();
+  assert.equal(bVals()[1][7], '2026-12-19|800000000,780000000', 'Atomic validation must leave Alice untouched');
+  assert.equal(bVals().length, 2, 'Atomic validation must not append Bob');
+
+  // 2. Duplicate player in same batch is rejected
+  assert.throws(() => ctx.admin_({
+    password: 'secret', op: 'bearBatch',
+    entries: [
+      { name: 'Alice', dmg: [900e6] },
+      { name: 'Alice', dmg: [910e6] }
+    ]
+  }), /Duplicate player in batch/);
+
+  // 3. Valid batch saves Alice (shifts d1 -> d2) and appends Bob in one shot
+  const okRes = ctx.admin_({
+    password: 'secret', op: 'bearBatch',
+    entries: [
+      { name: 'Alice', dmg: [950e6, 920e6, 900e6, 880e6, 850e6] },
+      { name: 'Bob',   dmg: [750e6, 720e6, 700e6] }
+    ]
+  });
+  assert.equal(okRes.ok, true);
+  assert.equal(okRes.saved, 2);
+  assert.equal(okRes.skipped, 0);
+  assert.equal(bVals()[1][7], '2026-12-21|950000000,920000000,900000000,880000000,850000000');
+  assert.equal(bVals()[1][8], '2026-12-19|800000000,780000000', 'Alice previous hit must shift to Damage 2');
+  assert.equal(bVals()[2][1], 'Bob');
+  assert.equal(bVals()[2][7], '2026-12-21|750000000,720000000,700000000');
+
+  // 4. Re-sending exact same hits on same day is skipped without overwriting history
+  const repeatRes = ctx.admin_({
+    password: 'secret', op: 'bearBatch',
+    entries: [
+      { name: 'Alice', dmg: [950e6, 920e6, 900e6, 880e6, 850e6] }
+    ]
+  });
+  assert.equal(repeatRes.ok, true);
+  assert.equal(repeatRes.saved, 0);
+  assert.equal(repeatRes.skipped, 1);
+  assert.equal(bVals()[1][8], '2026-12-19|800000000,780000000', 'Duplicate hit must not push out old history');
+});
+
+await test('Quick Bear batch entry: parseBearRallies, parseBearBatchText, saveBearBatch fallback & UI', async () => {
+  const { parseBearRallies, parseBearBatchText, saveBearBatch, renderBearAdmin } = await import('../js/bear.js');
+  resetState();
+  resetDom(['bearAdmin']);
+  const today = new Date().toISOString().slice(0, 10);
+  state.admPass = 'secret';
+  state.members = [
+    { name: 'Proto', gid: '1', rank: 'R4', power: 900e6, mt: 3000, mtSort: 3000, s: {}, g: {} },
+    { name: 'BΞAT 69', gid: '2', rank: 'R3', power: 500e6, mt: 2000, mtSort: 2000, s: {}, g: {} },
+    { name: 'Daenerys', gid: '3', rank: 'R3', power: 600e6, mt: 2700, mtSort: 2700, s: {}, g: {} }
+  ];
+  state.bear = [
+    { gid: '1', name: 'Proto', pref: '14', tg: 8, pin: 0, placed: 0, d: [today + '|1200000000,1150000000,1100000000'], updated: today },
+    { gid: '2', name: 'BΞAT 69', pref: '14', tg: 7, pin: 0, placed: 0, d: [], updated: '' },
+    { gid: '3', name: 'Daenerys', pref: '19', tg: 8, pin: 0, placed: 0, d: [], updated: '' }
+  ];
+
+  // 1. parseBearRallies: spaces, commas, European decimal comma, thousands commas, top-3 avg, validation
+  const r5 = parseBearRallies('884M 874M 850M 100M 100M');
+  assert.equal(r5.bad, null);
+  assert.equal(r5.rallies.length, 5);
+  assert.equal(r5.avg, Math.round((884e6 + 874e6 + 850e6) / 3), 'Must average top 3 of 5 rallies');
+
+  const rEu = parseBearRallies('1,2B, 1,15B, 980M');
+  assert.equal(rEu.bad, null);
+  assert.deepEqual(rEu.rallies, [1.2e9, 1.15e9, 980e6]);
+
+  const rFull = parseBearRallies('1,200,000,000 950,000,000');
+  assert.equal(rFull.bad, null);
+  assert.deepEqual(rFull.rallies, [1.2e9, 950e6]);
+
+  const r6 = parseBearRallies('1B 1B 1B 1B 1B 1B');
+  assert.ok(r6.tooMany && r6.bad, 'More than 5 rallies must error');
+
+  const rBad = parseBearRallies('900M oops 800M');
+  assert.equal(rBad.bad, 'oops');
+
+  // 2. parseBearBatchText: handles :, space-only with numeric name ("Beat 69"), [HAZ], @, duplicates, unmatched
+  const parsed = parseBearBatchText([
+    '1. [HAZ] Proto: 1.2B 1.15B 1.1B',
+    '@Beat 69 884M 874M 850M 796M 796M',
+    'Daenerys - 980, 950, 920',
+    'GhostPlayer: 500M 450M'
+  ].join('\n'), state.members);
+  assert.equal(parsed.errors.length, 0);
+  assert.equal(parsed.matched.length, 3);
+  assert.deepEqual(parsed.unmatched, ['GhostPlayer']);
+  assert.equal(parsed.matched[0].m.name, 'Proto');
+  assert.equal(parsed.matched[0].dup, true, 'Identical hit saved today must be flagged as dup');
+  assert.equal(parsed.matched[1].m.name, 'BΞAT 69', 'Must match stylized name ending in 69 without stealing 69 as damage');
+  assert.equal(parsed.matched[1].rallies.length, 5);
+  assert.equal(parsed.matched[2].m.name, 'Daenerys');
+  assert.deepEqual(parsed.matched[2].rallies, [980e6, 950e6, 920e6]);
+
+  // Bare numbers with numeric name ("Beat 69 884 874 850")
+  const bare = parseBearBatchText('Beat 69 884 874 850', state.members);
+  assert.equal(bare.matched.length, 1);
+  assert.equal(bare.matched[0].m.name, 'BΞAT 69');
+  assert.deepEqual(bare.matched[0].rallies, [884e6, 874e6, 850e6]);
+
+  // 3. saveBearBatch fallback to bearSet when Code.gs returns Unknown tool
+  const ops = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (_url, init) => {
+    const b = JSON.parse(init.body);
+    ops.push(b.op);
+    if (b.op === 'bearBatch') return Promise.resolve({ json: () => Promise.resolve({ ok: false, error: 'Unknown tool' }) });
+    return Promise.resolve({ json: () => Promise.resolve({ ok: true, data: { ok: true, members: state.members, bear: state.bear, kvk: [], reviews: [], settings: state.settings } }) });
+  };
+  try {
+    const res = await saveBearBatch([
+      { name: 'BΞAT 69', dmg: [884e6, 874e6, 850e6] },
+      { name: 'Daenerys', dmg: [980e6, 950e6, 920e6] }
+    ]);
+    assert.equal(res.fallback, true);
+    assert.equal(res.saved, 2);
+    assert.deepEqual(ops, ['bearBatch', 'bearSet', 'bearSet']);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+
+  // 4. renderBearAdmin renders collapsed Quick damage entry card
+  renderBearAdmin(bearPlan());
+  const qCard = findAll(domIds.bearAdmin, n => n.id === 'bearQuickCard')[0];
+  assert.ok(qCard, 'bearQuickCard must render in bearAdmin');
+  const qDet = findAll(qCard, n => n.tagName === 'DETAILS')[0];
+  assert.ok(qDet && qDet.getAttribute('open') === null, 'Quick damage entry <details> must be closed by default');
+});
+
 console.log('\nALL ' + passed + ' TESTS PASSED ✓\n');
