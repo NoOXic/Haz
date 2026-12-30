@@ -868,7 +868,7 @@ function bearQuickCard(){
           type: 'button',
           cls: 'btn',
           text: toSave.length ? 'Save matched (' + toSave.length + ')' : 'Save matched',
-          disabled: !toSave.length || parsed.errors.length > 0,
+          disabled: (!toSave.length || parsed.errors.length > 0) ? '' : null,
           onclick(){
             if (parsed.errors.length || !toSave.length) return;
             saveBtn.disabled = true;

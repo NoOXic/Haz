@@ -86,6 +86,9 @@ export function el(tag, attrs, kids){
     else if (k === 'cls') e.className = attrs[k];
     else if (k === 'style') e.setAttribute('style', attrs[k]);
     else if (k.slice(0,2) === 'on') e.addEventListener(k.slice(2), attrs[k]);
+    else if (/^(disabled|open|checked|selected|readonly|required)$/.test(k) && typeof attrs[k] === 'boolean'){
+      if (attrs[k]) e.setAttribute(k, '');
+    }
     else e.setAttribute(k, attrs[k]);
   }
   (kids||[]).forEach(c => { if (c != null) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
