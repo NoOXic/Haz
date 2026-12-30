@@ -1362,12 +1362,21 @@ await test('Quick Bear batch entry: parseBearRallies, parseBearBatchText, saveBe
     globalThis.fetch = origFetch;
   }
 
-  // 4. renderBearAdmin renders collapsed Quick damage entry card
+  // 4. renderBearAdmin renders collapsed Quick damage entry card, and Paste list Save button is enabled when valid
+  state.bearQuickOpen = false;
+  state.bearQuickTab = 'paste';
+  state.bearQuickPaste = 'Beat 69 884M 874M 850M\nDaenerys: 980M 950M';
   renderBearAdmin(bearPlan());
   const qCard = findAll(domIds.bearAdmin, n => n.id === 'bearQuickCard')[0];
   assert.ok(qCard, 'bearQuickCard must render in bearAdmin');
   const qDet = findAll(qCard, n => n.tagName === 'DETAILS')[0];
   assert.ok(qDet && qDet.getAttribute('open') === null, 'Quick damage entry <details> must be closed by default');
+  const pasteSave = findAll(qCard, n => n.tagName === 'BUTTON' && n.textContent === 'Save matched (2)')[0];
+  assert.ok(pasteSave, 'Expected Save matched (2) button in Paste list mode');
+  assert.equal(pasteSave.getAttribute('disabled'), null, 'Save matched (2) must NOT have disabled="false" attribute');
+  const { el } = await import('../js/state.js');
+  assert.equal(el('button', { disabled: false }).getAttribute('disabled'), null, 'el() must omit disabled when false');
+  assert.equal(el('button', { disabled: true }).getAttribute('disabled'), '', 'el() must set empty disabled attr when true');
 });
 
 console.log('\nALL ' + passed + ' TESTS PASSED ✓\n');
