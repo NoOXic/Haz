@@ -46,7 +46,7 @@ export function parseDiscordNames(raw){
     let s = chunk.trim();
     if (!s) return;
     // Strip leading bullets, numbering, checkmarks, emojis, @mentions, and clan tags
-    s = s.replace(/^[\s\-*•◦▪▫►▸✅✓✔☑☐⭕🟢🟡🔵🔴★☆🔥⚔️🛡️]+/, '');
+    s = s.replace(/^[\s\-*•◦▪▫►▸✅✓✔☑☐⭕🟢🟡🔵🔴★☆🔥⚔️🛡️]+/u, '');
     s = s.replace(/^\d+\s*[.):\-]\s*/, '');
     s = s.replace(/^@+/, '');
     s = s.replace(/^[\[\(【]\s*haz\s*[\]\)】]\s*/i, '');
@@ -197,7 +197,7 @@ export function pasteListBox(opts){
     preview.appendChild(el('div', {
       cls: 'ck ' + (curRes.matched.length ? 'ok' : 'warn'),
       text: 'Matched ' + curRes.matched.length +
-        (alreadyN ? ' (' + alreadyN + ' already set, ' + todo.length + ' to add)' : (todo.length ? ' (' + todo.length + ' to update)' : '')) +
+        (alreadyN ? ' (' + alreadyN + ' already set, ' + todo.length + ' to update)' : (todo.length ? ' (' + todo.length + ' to update)' : '')) +
         (removals.length ? ' · to remove: ' + removals.length : '') +
         (curRes.unmatched.length ? ' · Not found: ' + curRes.unmatched.length : '')
     }));
@@ -251,6 +251,7 @@ export function pasteListBox(opts){
     if (!todo.length && !removals.length) return;
     busy = true;
     applyBtn.disabled = true;
+    if (det && typeof det.setAttribute === 'function') det.setAttribute('data-busy', '1');
     try {
       await opts.onApply(todo.map(x => x.m), act, (done, total) => {
         applyBtn.textContent = 'Saving ' + done + '/' + total + '…';
@@ -260,6 +261,7 @@ export function pasteListBox(opts){
       toast((e && e.message) || 'Error', true);
     } finally {
       busy = false;
+      if (det && typeof det.removeAttribute === 'function') det.removeAttribute('data-busy');
       drawPreview();
     }
   });

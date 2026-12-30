@@ -3,7 +3,7 @@ import {
   state, hooks, $, el, clear, isEditing, norm, load, toast, copyText, fmtPow, seg,
   rrect, saveCanvasPng
 } from './state.js';
-import { apiPost, setData, byName, admin, run, isAdm, admCred, postDiscord } from './api.js';
+import { apiPost, setData, byName, admin, flushAdmin, isAdm, admCred, postDiscord } from './api.js';
 import { pasteListBox } from './paste.js';
 
 export const KVK_AVAIL_LABEL = { Full: 'Full battle', Start: 'Start only', End: 'End only' };
@@ -176,8 +176,11 @@ export function kvkPlan(win){
       });
     });
 
-    // Pass 2: auto-fill remaining open set-joiner slots with eligible unpinned players (Full preferred on ties)
-    for (let si = 0; si < rec.length; si++) rallies.forEach((ra, idx) => {
+    // Pass 2: auto-fill remaining open set-joiner slots with eligible unpinned players (active leaders first, Full preferred on ties)
+    const fillOrder = rallies
+      .map((ra, idx) => ({ ra, idx }))
+      .sort((a, b) => (a.ra.leadAway ? 1 : 0) - (b.ra.leadAway ? 1 : 0) || (a.idx - b.idx));
+    for (let si = 0; si < rec.length; si++) fillOrder.forEach(({ ra, idx }) => {
       const slot = ra.slots[si];
       if (slot.who) return;
       let best = null;
@@ -513,12 +516,20 @@ export function drawKf(){
   kvkCfg().heroes.forEach(h => {
     const gname = HERO_GEN[h] || 'Other';
     if (gname !== lastG){ box.appendChild(el('div',{cls:'kgen',text:gname})); lastG = gname; }
-    const s = el('select',{},[ el('option',{value:'',text:'—'}) ].concat([0,0.5,1,1.5,2,2.5,3,3.5,4,4.5,5].map(n => el('option',{value:String(n),text:n + '★'}))));
+    const s = el('select',{'aria-label': h + ' stars'},[ el('option',{value:'',text:'—'}) ].concat([0,0.5,1,1.5,2,2.5,3,3.5,4,4.5,5].map(n => el('option',{value:String(n),text:n + '★'}))));
+    const k = el('select',{cls:'kf-s1','aria-label': h + ' first skill level (S1)'},[ el('option',{value:'',text:'S1 —'}) ].concat([1,2,3,4,5].map(n => el('option',{value:String(n),text:'S1 ' + n}))));
     const o = jv(cur[h]);
     s.value = o ? String(o.s) : '';
-    const lab = el('label',{cls: o ? 'has' : null},[ h, s ]);
-    s.addEventListener('change', () => lab.classList.toggle('has', s.value !== ''));
-    kfSel[h] = s; box.appendChild(lab);
+    k.value = o && o.k ? String(o.k) : '';
+    k.disabled = s.value === '';
+    const lab = el('label',{cls: o ? 'has' : null},[ el('span',{cls:'kf-hn',text:h}), el('span',{cls:'kf-ctrls'},[ s, k ]) ]);
+    s.addEventListener('change', () => {
+      const on = s.value !== '';
+      lab.classList.toggle('has', on);
+      k.disabled = !on;
+      if (!on) k.value = '';
+    });
+    kfSel[h] = { s, k }; box.appendChild(lab);
   });
 }
 
@@ -584,6 +595,13 @@ export function renderKvk(){
 
 const kvkSyncState = { running: false, text: '', timer: null };
 
+export function stopKvkSync(){
+  if (kvkSyncState.timer){ clearInterval(kvkSyncState.timer); kvkSyncState.timer = null; }
+  kvkSyncState.running = false;
+  kvkSyncState.text = '';
+  updateKvkSyncBtn();
+}
+
 function updateKvkSyncBtn(){
   const btn = $('kvkSyncBtn');
   if (!btn) return;
@@ -601,12 +619,14 @@ function startKvkSync(){
   if (kvkSyncState.running) return;
   if (kvkSyncState.timer){ clearInterval(kvkSyncState.timer); kvkSyncState.timer = null; }
   const step = b => {
+    if (!isAdm()){ stopKvkSync(); return Promise.resolve(); }
     setKvkSyncState(true, 'Updating part ' + (b + 1) + '…');
     return admin('kvkSync',{batch: b}).then(r => {
       if (b + 1 < r.batches){
         let left = 62;
         setKvkSyncState(true, 'MightPulse limit: next part in ' + left + ' s');
         kvkSyncState.timer = setInterval(() => {
+          if (!isAdm()){ stopKvkSync(); return; }
           left--;
           if (left <= 0){
             clearInterval(kvkSyncState.timer);
@@ -661,6 +681,7 @@ export function renderKvkAdmin(force){
   const box = $('kvkAdmin'); if (!box) return;
   if (!force && isEditing(box)) return; // protect active search / dropdown during background refresh
   clear(box);
+  if (state.admPass === null) return;
   const win = state.kvkWindow === 'start' || state.kvkWindow === 'end' ? state.kvkWindow : 'all';
   const plan = kvkPlan(win), cfg = kvkCfg();
 
@@ -734,14 +755,18 @@ export function renderKvkAdmin(force){
     isAlready: (m, act) => act === 'OFF' ? kvkStats(m).role === 'OFF' : kvkStats(m).avail === act,
     async onApply(list, act, onProgress){
       let ok = 0;
-      for (let i = 0; i < list.length; i++){
-        const m = list[i];
-        onProgress(i + 1, list.length);
-        const patch = act === 'OFF' ? { role: 'OFF' } : { avail: act };
-        await admin('kvkSet', Object.assign({ name: m.name }, patch));
-        const r = ensureKvkRow(m);
-        if (act === 'OFF') r.role = 'OFF'; else r.avail = act;
-        ok++;
+      try {
+        for (let i = 0; i < list.length; i++){
+          const m = list[i];
+          onProgress(i + 1, list.length);
+          const patch = act === 'OFF' ? { role: 'OFF' } : { avail: act };
+          await admin('kvkSet', Object.assign({ name: m.name }, patch), { silent: true });
+          const r = ensureKvkRow(m);
+          if (act === 'OFF') r.role = 'OFF'; else r.avail = act;
+          ok++;
+        }
+      } finally {
+        flushAdmin();
       }
       if (document.activeElement && box.contains(document.activeElement) && typeof document.activeElement.blur === 'function') document.activeElement.blur();
       if (hooks.renderAll) hooks.renderAll(); else renderKvkAdmin(true);
@@ -946,12 +971,11 @@ export function initKvkEvents(){
     const nm = $('kfName').value.trim();
     const m = byName(nm);
     if (!m) return toast('Pick a player from the list', true);
-    // keep the S1 skill level from the kvkscheduler import: the form only edits stars
-    const old = kvkStats(m).joiners || {};
     const j = {}; Object.keys(kfSel).forEach(h => {
-      if (kfSel[h].value === '') return;
-      const o = jv(old[h]);
-      j[h] = o && o.k ? {s: +kfSel[h].value, k: o.k} : {s: +kfSel[h].value};
+      const sel = kfSel[h];
+      if (!sel || sel.s.value === '') return;
+      const kVal = parseInt(sel.k.value, 10) || 0;
+      j[h] = kVal ? {s: +sel.s.value, k: kVal} : {s: +sel.s.value};
     });
     const b = this; b.disabled = true;
     const body = Object.assign({action:'joiners', name: nm, joiners: j}, admCred());

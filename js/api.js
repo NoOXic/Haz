@@ -137,8 +137,10 @@ export function useCache(c, silentSwr){
 }
 
 export function refresh(){
+  const seq0 = admSeq;
   return apiGet().then(d => {
     if (!d.ok) throw new Error(d.error || 'Error');
+    if (admInFlight > 0 || admSeq !== seq0) return;
     setData(d);
     hooks.renderAll();
   }, e => {
@@ -158,15 +160,40 @@ export function admCred(){
 }
 
 let admInFlight = 0;
-export function admin(op, extra){
+let admSeq = 0;
+let admAppliedSeq = 0;
+let admPendingSeq = 0;
+let admPendingData = null;
+
+export function flushAdmin(){
+  if (admPendingData && admPendingSeq > admAppliedSeq){
+    const d = admPendingData;
+    admAppliedSeq = admPendingSeq;
+    admPendingData = null;
+    setData(d);
+    hooks.renderAll();
+  }
+}
+
+export function admin(op, extra, opts){
   const body = Object.assign({ action: 'admin', op }, admCred(), extra || {});
+  const seq = ++admSeq;
+  const silent = !!(opts && opts.silent);
   admInFlight++;
   return apiPost(body).then(r => {
     admInFlight--;
-    if (!r.ok){ const err = new Error(r.error); err.fromServer = true; throw err; }
-    if (admInFlight === 0){ setData(r.data); hooks.renderAll(); }
+    if (!r.ok){
+      if (admInFlight === 0 && !silent) flushAdmin();
+      const err = new Error(r.error); err.fromServer = true; throw err;
+    }
+    if (r.data && seq >= admPendingSeq){ admPendingData = r.data; admPendingSeq = seq; }
+    if (admInFlight === 0 && !silent) flushAdmin();
     return r;
-  }, e => { admInFlight--; throw e; });
+  }, e => {
+    admInFlight--;
+    if (admInFlight === 0 && !silent) flushAdmin();
+    throw e;
+  });
 }
 
 export function run(p, okMsg){
@@ -176,7 +203,7 @@ export function run(p, okMsg){
 export function postDiscord(opts){
   const cfg = (state.settings && state.settings.discord) || {};
   const ch = (opts && opts.channel === 'r4') ? 'r4' : 'main';
-  if (!cfg.main && !cfg.r4){
+  if (!(ch === 'r4' ? cfg.r4 : cfg.main)){
     toast('Set Discord webhook first in R4/R5 → Settings', true);
     return Promise.resolve(false);
   }

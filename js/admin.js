@@ -4,11 +4,11 @@ import {
   state, hooks, $, el, clear, isEditing, fmtPow, fmtDmg, parseNum, norm, daysAgo,
   sstore, toast, copyText, twoTap, seg, sectorOf, attBadge, attSortScore, discordReady
 } from './state.js';
-import { mtTxt, byName, admin, run, postDiscord } from './api.js';
+import { mtTxt, byName, admin, flushAdmin, run, postDiscord } from './api.js';
 import { taPlan, renderChips, groupCard, lanesCard, simpleCard, checkCard, linksText, exportPng, renderReview, renderReviewStats } from './ta.js';
 import { slPlan } from './sl.js';
 import { bearPlan, bearAll, bearStats, bearMoves } from './bear.js';
-import { kvkPlan, kvkStats, drawKf } from './kvk.js';
+import { kvkPlan, kvkStats, drawKf, stopKvkSync } from './kvk.js';
 import { renderPicker } from './home.js';
 import { pasteListBox } from './paste.js';
 
@@ -139,10 +139,12 @@ export function renderAdmToday(){
 
   // Actionable alerts (only shown when something needs attention)
   const alerts = [];
-  const needCmd14 = p14.total > 0 && p14.cmd.length < (p14.mode === 'compact' ? 1 : 2);
-  const needCmd19 = p19.total > 0 && p19.cmd.length < (p19.mode === 'compact' ? 1 : 2);
-  if (needCmd14) alerts.push({ bad: true, text: 'TA 14:00: ' + p14.cmd.length + '/' + (p14.mode === 'compact' ? 1 : 2) + ' Commanders picked', fn: openSec('ta', () => { state.admEv = 'ta14'; renderAdmin(); }) });
-  if (needCmd19) alerts.push({ bad: true, text: 'TA 19:00: ' + p19.cmd.length + '/' + (p19.mode === 'compact' ? 1 : 2) + ' Commander picked', fn: openSec('ta', () => { state.admEv = 'ta19'; renderAdmin(); }) });
+  const c14Need = p14.mode === 'compact' ? 1 : 2;
+  const c19Need = p19.mode === 'compact' ? 1 : 2;
+  const needCmd14 = p14.total > 0 && p14.cmd.length < c14Need;
+  const needCmd19 = p19.total > 0 && p19.cmd.length < c19Need;
+  if (needCmd14) alerts.push({ bad: true, text: 'TA 14:00: ' + p14.cmd.length + '/' + c14Need + ' Commander' + (c14Need > 1 ? 's' : '') + ' picked', fn: openSec('ta', () => { state.admEv = 'ta14'; renderAdmin(); }) });
+  if (needCmd19) alerts.push({ bad: true, text: 'TA 19:00: ' + p19.cmd.length + '/' + c19Need + ' Commander' + (c19Need > 1 ? 's' : '') + ' picked', fn: openSec('ta', () => { state.admEv = 'ta19'; renderAdmin(); }) });
   if (moves > 0) alerts.push({ bad: false, text: 'Bear Hunt: ' + moves + ' city move' + (moves > 1 ? 's' : '') + ' not published yet', fn: openSec('bear') });
   if (au.noMp.length > 0) alerts.push({ bad: false, text: 'Players: ' + au.noMp.length + ' missing MightPulse data', fn: openSec('roster') });
   if (missingDates.length > 0) alerts.push({ bad: false, text: 'Settings: missing event date' + (missingDates.length > 1 ? 's' : '') + ' (' + missingDates.join(', ') + ')', fn: openSec('settings') });
@@ -439,10 +441,12 @@ export function renderAdmEdit(){
         dirty: {}
       };
     })();
-    run(p.then(() => { renderAdmEdit(); }), 'Player saved ✓');
+    if (saveBtn) saveBtn.disabled = true;
+    run(p.then(() => { renderAdmEdit(); }), 'Player saved ✓').then(() => { if (saveBtn) saveBtn.disabled = false; });
   };
+  const saveBtn = el('button',{type:'button',cls:'btn',text:'Save player',onclick:saveAll});
   box.appendChild(el('div',{cls:'ed-sec'},[
-    el('button',{type:'button',cls:'btn',text:'Save player',onclick:saveAll}),
+    saveBtn,
     el('button',{type:'button',cls:'btn danger',text:'Remove player',onclick:twoTap(() => { state.admEdit=null; run(admin('removePlayer',{name:m.name}),'Player removed'); })})
   ]));
 }
@@ -452,12 +456,15 @@ export function renderDiscordCard(){
   if (isEditing(box)) return; // protect webhook input while pasting
   clear(box);
   const dc = discordReady();
-  const statusTxt = dc.main ? ('Connected ✓' + (dc.reminders ? ' · 24h/1h ON' : '')) : 'Not configured';
+  const hasAny = !!(dc.main || dc.r4);
+  const statusTxt = dc.main
+    ? ('Connected ✓' + (dc.reminders ? ' · 24h/1h ON' : ''))
+    : (dc.r4 ? 'R4 channel only ✓' : 'Not configured');
   const det = el('details', { cls: 'card', open: state.admDiscordOpen ? '' : null });
   det.addEventListener('toggle', () => { state.admDiscordOpen = det.open; });
   det.appendChild(el('summary', { style: 'cursor:pointer;font-weight:700' }, [
     'Discord & auto-reminders ',
-    el('span', { cls: 'small muted', style: 'font-weight:500;margin-left:6px;color:' + (dc.main ? 'var(--yes)' : 'var(--muted)'), text: statusTxt })
+    el('span', { cls: 'small muted', style: 'font-weight:500;margin-left:6px;color:' + (hasAny ? 'var(--yes)' : 'var(--muted)'), text: statusTxt })
   ]));
   det.appendChild(el('p', { cls: 'small muted', style: 'margin:8px 0', text: 'Webhook URLs are stored privately in Google Apps Script Properties (never in GitHub). Enables one-click "Post to Discord" (text + PNG) and hourly 24h / 1h reminders.' }));
 
@@ -497,10 +504,10 @@ export function renderDiscordCard(){
       if (document.activeElement && box.contains(document.activeElement) && typeof document.activeElement.blur === 'function') document.activeElement.blur();
       run(admin('discordConfig', patch).then(() => { wMain.value = ''; wR4.value = ''; }), 'Discord webhook saved ✓');
     } }),
-    dc.main ? el('button', { type: 'button', cls: 'btn ghost', text: 'Send test message', onclick(){
-      postDiscord({ text: '**[HAZ] Test message** — Discord webhook is connected! ✓', okMsg: 'Test message sent to Discord ✓' });
+    hasAny ? el('button', { type: 'button', cls: 'btn ghost', text: 'Send test message', onclick(){
+      postDiscord({ channel: dc.main ? 'main' : 'r4', text: '**[HAZ] Test message** — Discord webhook is connected! ✓', okMsg: 'Test message sent to Discord ✓' });
     } }) : null,
-    dc.main ? el('button', { type: 'button', cls: 'btn ghost', text: 'Remove webhook', onclick: twoTap(() => run(admin('discordConfig', { webhook: '', webhookR4: '', reminders: false }), 'Discord webhook removed')) }) : null
+    hasAny ? el('button', { type: 'button', cls: 'btn ghost', text: 'Remove webhook', onclick: twoTap(() => run(admin('discordConfig', { webhook: '', webhookR4: '', reminders: false }), 'Discord webhook removed')) }) : null
   ];
   det.appendChild(el('div', { cls: 'btns', style: 'margin-top:8px' }, btns));
   box.appendChild(det);
@@ -604,19 +611,23 @@ export function renderAdmin(){
           const total = list2.length + rem.length;
           const setVal = act === '' ? '' : 'Yes';
           let done = 0;
-          for (let i = 0; i < list2.length; i++){
-            const m = list2[i];
-            onProgress(++done, total);
-            const patch = {}; patch[ev] = setVal;
-            await admin('setSignup', { name: m.name, s: patch });
-            m.s[ev] = setVal; if (!setVal) m.g[ev] = '';
-          }
-          for (let j = 0; j < rem.length; j++){
-            const m = rem[j];
-            onProgress(++done, total);
-            const patch = {}; patch[ev] = '';
-            await admin('setSignup', { name: m.name, s: patch });
-            m.s[ev] = ''; m.g[ev] = '';
+          try {
+            for (let i = 0; i < list2.length; i++){
+              const m = list2[i];
+              onProgress(++done, total);
+              const patch = {}; patch[ev] = setVal;
+              await admin('setSignup', { name: m.name, s: patch }, { silent: true });
+              m.s[ev] = setVal; if (!setVal) m.g[ev] = '';
+            }
+            for (let j = 0; j < rem.length; j++){
+              const m = rem[j];
+              onProgress(++done, total);
+              const patch = {}; patch[ev] = '';
+              await admin('setSignup', { name: m.name, s: patch }, { silent: true });
+              m.s[ev] = ''; m.g[ev] = '';
+            }
+          } finally {
+            flushAdmin();
           }
           if (document.activeElement && tpBox.contains(document.activeElement) && typeof document.activeElement.blur === 'function') document.activeElement.blur();
           hooks.renderAll();
@@ -625,24 +636,7 @@ export function renderAdmin(){
       }));
     }
 
-    const list = $('admWhoList'), keepTop = list.scrollTop; clear(list);
-    const q = norm($('admWhoSearch').value).trim(), wf = state.whoFilter || 'all', relSort = !!state.whoRelSort;
-    const nSel = state.members.filter(m => m.s[ev] === 'Yes').length;
-    const fb = $('admWhoFilter'); clear(fb);
-    fb.appendChild(seg([{v:'all',t:'All ('+state.members.length+')',c:''},{v:'sel',t:'Selected ('+nSel+')',c:'yes'},{v:'bench',t:'Bench ('+(state.members.length-nSel)+')',c:'mid'}], wf, v => { state.whoFilter = v || 'all'; renderAdmin(); }));
-    fb.appendChild(el('button',{type:'button',cls:'chip' + (relSort ? ' on' : ''),style:'margin-top:6px',text: relSort ? '✓ Reliable first' : 'Sort: Reliable first',onclick(){ state.whoRelSort = !state.whoRelSort; renderAdmin(); }}));
-    state.members.slice().sort((a,b) => (relSort ? (attSortScore(b.name) - attSortScore(a.name)) : 0) || (b.mtSort-a.mtSort) || (b.power-a.power))
-      .filter(m => !q || norm(m.name).indexOf(q) >= 0)
-      .filter(m => wf === 'all' || (wf === 'sel') === (m.s[ev] === 'Yes'))
-      .forEach(m => {
-        const yes = m.s[ev] === 'Yes';
-        list.appendChild(el('button',{type:'button',cls:'pick' + (yes ? ' sel' : ''), onclick(){
-          const old = m.s[ev], val = yes ? '' : 'Yes', patch = {}; patch[ev] = val;
-          m.s[ev] = val; if (!val) m.g[ev] = ''; hooks.renderAll();
-          admin('setSignup',{name:m.name, s:patch}).catch(e => { m.s[ev] = old; hooks.renderAll(); toast(e.message, true); });
-        }},[ el('span',{cls:'nm'},[ el('span',{style:'display:inline-block;width:22px;color:'+(yes?'var(--gold)':'var(--muted)'),text: yes ? '✓' : '○'}), m.name, attBadge(m.name) ]), el('span',{cls:'tag',text:m.rank+' · MT '+mtTxt(m)}) ]));
-      });
-    list.scrollTop = keepTop;
+    drawAdmWhoList();
   }
 
   const ap = $('admPlan'); clear(ap);
@@ -682,10 +676,44 @@ export function renderAdmin(){
   }
   if ($('reviewBox')) $('reviewBox').classList.toggle('hide', ev === 'viking');
   if (!$('reviewBox').open) renderReview(); else renderReviewStats();
-  const pickEdit = m => { state.admEdit = { name: m.name }; $('admSearch').value=''; renderAdmin(); };
-  renderRosterAudit(pickEdit);
-  renderPicker($('admPickList'), $('admSearch').value, pickEdit);
+  renderRosterAudit(pickAdmEdit);
+  drawAdmPickList();
   renderAdmEdit();
+}
+
+function pickAdmEdit(m){
+  state.admEdit = { name: m.name };
+  if ($('admSearch')) $('admSearch').value = '';
+  drawAdmPickList();
+  renderAdmEdit();
+}
+
+function drawAdmPickList(){
+  if (!$('admPickList') || !$('admSearch')) return;
+  renderPicker($('admPickList'), $('admSearch').value, pickAdmEdit);
+}
+
+function drawAdmWhoList(){
+  const ev = state.admEv, list = $('admWhoList'), fb = $('admWhoFilter');
+  if (!list || !fb || ev === 'viking') return;
+  const keepTop = list.scrollTop; clear(list);
+  const q = norm(($('admWhoSearch') && $('admWhoSearch').value) || '').trim(), wf = state.whoFilter || 'all', relSort = !!state.whoRelSort;
+  const nSel = state.members.filter(m => m.s[ev] === 'Yes').length;
+  clear(fb);
+  fb.appendChild(seg([{v:'all',t:'All ('+state.members.length+')',c:''},{v:'sel',t:'Selected ('+nSel+')',c:'yes'},{v:'bench',t:'Bench ('+(state.members.length-nSel)+')',c:'mid'}], wf, v => { state.whoFilter = v || 'all'; drawAdmWhoList(); }));
+  fb.appendChild(el('button',{type:'button',cls:'chip' + (relSort ? ' on' : ''),style:'margin-top:6px',text: relSort ? '✓ Reliable first' : 'Sort: Reliable first',onclick(){ state.whoRelSort = !state.whoRelSort; drawAdmWhoList(); }}));
+  state.members.slice().sort((a,b) => (relSort ? (attSortScore(b.name) - attSortScore(a.name)) : 0) || (b.mtSort-a.mtSort) || (b.power-a.power))
+    .filter(m => !q || norm(m.name).indexOf(q) >= 0)
+    .filter(m => wf === 'all' || (wf === 'sel') === (m.s[ev] === 'Yes'))
+    .forEach(m => {
+      const yes = m.s[ev] === 'Yes';
+      list.appendChild(el('button',{type:'button',cls:'pick' + (yes ? ' sel' : ''), onclick(){
+        const old = m.s[ev], oldPin = m.g[ev], val = yes ? '' : 'Yes', patch = {}; patch[ev] = val;
+        m.s[ev] = val; if (!val) m.g[ev] = ''; hooks.renderAll();
+        admin('setSignup',{name:m.name, s:patch}).catch(e => { m.s[ev] = old; m.g[ev] = oldPin; hooks.renderAll(); toast(e.message, true); });
+      }},[ el('span',{cls:'nm'},[ el('span',{style:'display:inline-block;width:22px;color:'+(yes?'var(--gold)':'var(--muted)'),text: yes ? '✓' : '○'}), m.name, attBadge(m.name) ]), el('span',{cls:'tag',text:m.rank+' · MT '+mtTxt(m)}) ]));
+    });
+  list.scrollTop = keepTop;
 }
 
 /* ---------- roster sync ---------- */
@@ -745,9 +773,8 @@ function renderSyncPreview(fromApi){
 export function initAdminEvents(){
   if ($('admBackBtn')) $('admBackBtn').addEventListener('click', goAdmBack);
   showAdmSec();
-  $('admWhoSearch').addEventListener('input', () => renderAdmin());
-  $('admSearch').addEventListener('input', () => renderAdmin());
-  if ($('rosterRemBtn')) $('rosterRemBtn').addEventListener('click', () => copyText(rosterRemindersText(), 'Roster reminder copied ✓'));
+  $('admWhoSearch').addEventListener('input', () => drawAdmWhoList());
+  $('admSearch').addEventListener('input', () => drawAdmPickList());
   $('loginBtn').addEventListener('click', function(){
     const pw = $('admPass').value; if (!pw) return;
     state.admPass = pw; const b = this; b.disabled = true;
@@ -755,7 +782,12 @@ export function initAdminEvents(){
       .catch(e => { state.admPass = null; toast(e.message, true); })
       .then(() => { b.disabled = false; hooks.renderAll(); });
   });
-  $('logoutBtn').addEventListener('click', () => { state.admPass = null; state.admSec = 'today'; sstore('haz_adm', null); $('admPass').value=''; hooks.renderAll(); });
+  $('logoutBtn').addEventListener('click', () => {
+    stopKvkSync();
+    state.admPass = null; state.admSec = 'today'; sstore('haz_adm', null); $('admPass').value='';
+    hooks.writeUrl();
+    hooks.renderAll();
+  });
   $('ownBtn').addEventListener('click', function(){
     const nm = $('ownName').value.trim(), pin = $('ownPin').value.trim(), pw = $('ownPass').value;
     if (!nm || !/^\d{4}$/.test(pin)) return toast('Type your governor name and a 4-digit PIN', true);

@@ -15,7 +15,7 @@ export const TA_SEATS = [
 ];
 export const PIN_CODES = ['CMD','L1M','L2M','L3M','L4M','L5M','L6M','L1S','L2S','L3S','L4S','L5S','L6S','SF','RT1','RT2','SUB'];
 export const PIN_LABEL = {
-  '':'Auto', CMD:'Commander', SF:'Strike Force', RT1:'Reaction 1', RT2:'Reaction 2', SUB:'Substitute',
+  '':'Auto', CMD:'Commander', SF:'Special Force', RT1:'Reaction 1', RT2:'Reaction 2', SUB:'Substitute',
   L1M:'L1 Main', L1S:'L1 Supporter', L2M:'L2 Main', L2S:'L2 Supporter',
   L3M:'L3 Main', L3S:'L3 Supporter', L4M:'L4 Main', L4S:'L4 Supporter',
   L5M:'L5 Main', L5S:'L5 Supporter', L6M:'L6 Main', L6S:'L6 Supporter'

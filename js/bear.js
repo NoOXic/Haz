@@ -51,14 +51,14 @@ export function parseBearBatchText(raw, members){
   const ms = members || state.members || [];
   const lines = String(raw || '').split(/\r?\n/);
   const matched = [], unmatched = [], errors = [], seen = {};
-  const looksExplicitDmg = t => /[kmbKMB]$|[.,]\d/.test(t.replace(/,+$/, ''));
-  const looksNumTok = t => /^[0-9.,]+[kmbKMB]?$/.test(t.replace(/,+$/, ''));
+  const looksExplicitDmg = t => /[kmbKMB](?:,|$)|[.,]\d/.test(t.replace(/,+$/, ''));
+  const looksNumTok = t => /^[0-9.,]+[kmbKMB]?(?:,[0-9.,]+[kmbKMB]?)*$/.test(t.replace(/,+$/, ''));
 
   lines.forEach(rawLine => {
     let line = rawLine.trim();
     if (!line) return;
-    line = line.replace(/^[\s\-*•◦▪▫►▸✅✓✔☑☐⭕🟢🟡🔵🔴★☆🔥⚔️🛡️]+/, '');
-    line = line.replace(/^\d+\s*[.):\-]\s*/, '');
+    line = line.replace(/^[\s\-*•◦▪▫►▸✅✓✔☑☐⭕🟢🟡🔵🔴★☆🔥⚔️🛡️]+/u, '');
+    line = line.replace(/^\d+\s*[.)\-]\s*/, '');
     line = line.replace(/^@+/, '');
     line = line.replace(/^[\[\(【]\s*haz\s*[\]\)】]\s*/i, '');
     line = line.trim();
@@ -225,7 +225,7 @@ export function bearPlan(){
   const all = bearAll(), byId = {};
   const playing = all.filter(x => ['14','19','Both'].indexOf(x.pref) >= 0);
   const slots = BEAR_GRID.slots, taken = {}, placed = {}, session = {};
-  playing.forEach(x => { const p = x.row && x.row.pin; if (p && !taken[p]){ taken[p] = x; placed[x.m.name] = p; } });
+  playing.forEach(x => { const p = x.row && x.row.pin; if (p && slotById(p) && !taken[p]){ taken[p] = x; placed[x.m.name] = p; } });
   const sum = {'14':0, '19':0}, cnt = {'14':0, '19':0};
   playing.forEach(x => {
     if (x.pref !== 'Both' || !placed[x.m.name]) return;
@@ -453,6 +453,7 @@ export function exportBearPng(plan, onReady){
   const fname = 'HAZ_BearHunt_' + today + '.png';
   if (onReady){ onReady(cv, fname); return; }
   cv.toBlob(blob => {
+    if (!blob){ toast('Could not build PNG image', true); return; }
     let file = null; try { file = new File([blob], fname, {type:'image/png'}); } catch(e){}
     if (file && navigator.canShare && navigator.canShare({files:[file]})){
       navigator.share({files:[file], title:'HAZ Bear Hunt map'}).catch(() => {});
@@ -486,11 +487,11 @@ export function bearRemindersText(plan, kind){
     lines.push('', 'Tell R4/R5 on Discord when you play (14:00, 19:00 or both). Plan: ' + url);
   } else {
     lines.push('**[HAZ] Bear Hunt Reminders**');
-    if (noPref.length) lines.push('', 'Pick your session (' + noPref.length + '): ' + noPref.join(', '));
-    if (noDmg.length) lines.push('', 'Add rally damage (' + noDmg.length + '): ' + noDmg.join(', '));
-    if (stale.length) lines.push('', 'Update old damage >' + BEAR_STALE_DAYS + 'd (' + stale.length + '): ' + stale.join(', '));
+    if (noPref.length) lines.push('', 'Session not set (' + noPref.length + '): ' + noPref.join(', '));
+    if (noDmg.length) lines.push('', 'Missing rally damage (' + noDmg.length + '): ' + noDmg.join(', '));
+    if (stale.length) lines.push('', 'Damage older than ' + BEAR_STALE_DAYS + 'd (' + stale.length + '): ' + stale.join(', '));
     if (!noPref.length && !noDmg.length && !stale.length) lines.push('All caught up! ✓');
-    lines.push('', 'Update here: ' + url);
+    lines.push('', 'Send updates to R4/R5 on Discord. Bear places: ' + url);
   }
   return lines.join('\n');
 }
@@ -681,7 +682,8 @@ function bearQuickCard(){
   const drawBody = () => {
     clear(body);
     const mode = state.bearQuickTab === 'paste' ? 'paste' : 'table';
-    body.appendChild(seg([{ v: 'table', t: 'Table' }, { v: 'paste', t: 'Paste list' }], mode, v => {
+    body.appendChild(seg([{ v: 'table', t: 'Table', c: '' }, { v: 'paste', t: 'Paste list', c: '' }], mode, v => {
+      if (!v) return;
       state.bearQuickTab = v;
       drawBody();
     }));
@@ -1038,7 +1040,8 @@ function renderBearRank(plan){
   if (!withData.length){ box.appendChild(el('div',{cls:'empty small',text:'No damage added yet. Until then places use an estimate from Mystic Trial (~).'})); return; }
   const t = el('table',{cls:'btab'}); t.appendChild(el('tr',null,[el('th',{text:'#'}), el('th',{text:'Player'}), el('th',{text:'TG'}), el('th',{text:'Plays'}), el('th',{cls:'n',text:'Avg'}), el('th',{cls:'n',text:'Updated'})]));
   withData.forEach((x, i) => {
-    const tr = el('tr',{cls: x.m.name === load('haz_find') ? 'me' : null},[ el('td',{text:String(i+1)}), el('td',{text:x.m.name}), el('td',{text: x.tg ? String(x.tg) : '–'}), el('td',{text: x.pref === 'Both' ? 'Both' : x.pref ? x.pref + ':00' : '–'}), el('td',{cls:'n'},[ fmtDmg(x.score), bearTrendNode(x) ]), el('td',{cls:'n' + (x.stale ? ' stale' : ''), text: String(x.updated).slice(5,10) || '–'}) ]);
+    const playsTxt = x.pref === 'Both' ? 'Both' : x.pref === 'No' ? 'No' : x.pref ? x.pref + ':00' : '–';
+    const tr = el('tr',{cls: x.m.name === load('haz_find') ? 'me' : null},[ el('td',{text:String(i+1)}), el('td',{text:x.m.name}), el('td',{text: x.tg ? String(x.tg) : '–'}), el('td',{text: playsTxt}), el('td',{cls:'n'},[ fmtDmg(x.score), bearTrendNode(x) ]), el('td',{cls:'n' + (x.stale ? ' stale' : ''), text: String(x.updated).slice(5,10) || '–'}) ]);
     if (state.admPass !== null){
       const editRow = () => { state.bearEdit = x.m.name; hooks.setTab('admin'); hooks.openAdmSec('bear'); renderBear(); };
       tr.style.cursor = 'pointer'; tr.setAttribute('tabindex','0'); tr.setAttribute('role','button');
@@ -1047,7 +1050,7 @@ function renderBearRank(plan){
     }
     t.appendChild(tr);
   });
-  box.appendChild(t);
+  box.appendChild(el('div',{cls:'btab-wrap'},[ t ]));
 }
 
 export function renderBear(){
@@ -1077,13 +1080,15 @@ export function renderBear(){
   const trapX = n => { const t = BEAR_GRID.traps.filter(t => t.n === n)[0]; return (t.c - BEAR_GRID.cols[0] + t.w/2) * 30 * (mapBox.scrollWidth / ((BEAR_GRID.cols[1]-BEAR_GRID.cols[0]+1)*30)); };
   const mySl = me && plan.placed[me] ? slotById(plan.placed[me]) : null;
   if (state.bearJump || !state.bearScrolled){
-    const j = state.bearJump || (mySl ? (plan.session[me] === '19' ? '19' : '14') : 'all');
-    mapBox.scrollLeft = j === 'all' ? (mapBox.scrollWidth - mapBox.clientWidth) / 2 : trapX(j === '19' ? 1 : 2) - mapBox.clientWidth / 2;
-    state.bearJump = null; state.bearScrolled = true;
+    if (mapBox.scrollWidth > 0 && mapBox.clientWidth > 0){
+      const j = state.bearJump || (mySl ? (plan.session[me] === '19' ? '19' : '14') : 'all');
+      mapBox.scrollLeft = j === 'all' ? (mapBox.scrollWidth - mapBox.clientWidth) / 2 : trapX(j === '19' ? 1 : 2) - mapBox.clientWidth / 2;
+      state.bearJump = null; state.bearScrolled = true;
+    }
   } else mapBox.scrollLeft = keep;
 
   renderBearSlot(plan); renderBearMe(plan); renderBearLists(plan); renderBearRank(plan);
-  if (_renderPickerFn) renderBearAdmin(plan, _renderPickerFn);
+  renderBearAdmin(plan);
 
   // R4/R5-only edit form (preserve active edits during SWR refresh)
   const adm = isAdm();
@@ -1173,7 +1178,7 @@ export function initBearEvents(){
     const m = byName(name) || state.members.filter(x => norm(x.name).trim() === norm(name).trim())[0];
     if (!m) return toast('Player not found. Check the name.', true);
     let dm = [1,2,3,4,5].map(i => parseDmg($('bfD'+i).value));
-    if (dm.some(x => isNaN(x))) return toast('Damage: use numbers like 750M or 1.2B', true);
+    if (dm.some(x => isNaN(x) || (x > 0 && (x < 1e6 || x > 2e10)))) return toast('Damage: use numbers like 750M or 1.2B (1M–20B)', true);
     dm = dm.filter(x => x > 0);
     const st = bearStats(m);
     if (st.entries && dm.some(x => x > st.score * 5) && !confirm('One number is much bigger than usual damage. Is it correct?')) return;

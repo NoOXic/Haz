@@ -10,7 +10,7 @@ import {
   rrect, wrapText, saveCanvasPng, isDark, hasLocalOffset, utcToLocal, fmtSlot,
   attBadge, attSortScore
 } from './state.js';
-import { mtTxt, byName, admin, run, postDiscord } from './api.js';
+import { mtTxt, byName, admin, flushAdmin, run, postDiscord } from './api.js';
 import { kvkStats } from './kvk.js';
 import { battleScores, byScore, noTroopsText } from './score.js';
 import { pasteListBox } from './paste.js';
@@ -919,6 +919,8 @@ export function slHomeNodes(m, sealCardFn){
       state.slEv = ev.k;
       hooks.setTab('ta', 'plan');
       if (r && r.key) selectSlTeam(r.key);
+      else { state.slTeam = 'ALL'; state.slTeamTouched = false; renderSlPlan(); }
+      hooks.renderSlMe(); renderSlPrep();
     };
     if (!r){
       nodes.push(sealCardFn(['SL', '–'], 'blank', 'Swordland Showdown', leg, 'blue', ['Signed up. Your team appears when the plan is ready.'], 'Open Swordland', go));
@@ -1069,19 +1071,23 @@ export function renderSlAdmin(force){
       const total = list2.length + rem.length;
       const setVal = act === '' ? '' : 'Yes';
       let done = 0;
-      for (let i = 0; i < list2.length; i++){
-        const m = list2[i];
-        onProgress(++done, total);
-        const patch = {}; patch[ev] = setVal;
-        await admin('setSignup', { name: m.name, s: patch });
-        m.s[ev] = setVal; if (!setVal) m.g[ev] = '';
-      }
-      for (let j = 0; j < rem.length; j++){
-        const m = rem[j];
-        onProgress(++done, total);
-        const patch = {}; patch[ev] = '';
-        await admin('setSignup', { name: m.name, s: patch });
-        m.s[ev] = ''; m.g[ev] = '';
+      try {
+        for (let i = 0; i < list2.length; i++){
+          const m = list2[i];
+          onProgress(++done, total);
+          const patch = {}; patch[ev] = setVal;
+          await admin('setSignup', { name: m.name, s: patch }, { silent: true });
+          m.s[ev] = setVal; if (!setVal) m.g[ev] = '';
+        }
+        for (let j = 0; j < rem.length; j++){
+          const m = rem[j];
+          onProgress(++done, total);
+          const patch = {}; patch[ev] = '';
+          await admin('setSignup', { name: m.name, s: patch }, { silent: true });
+          m.s[ev] = ''; m.g[ev] = '';
+        }
+      } finally {
+        flushAdmin();
       }
       if (document.activeElement && box.contains(document.activeElement) && typeof document.activeElement.blur === 'function') document.activeElement.blur();
       if (hooks.renderAll) hooks.renderAll(); else renderSlAdmin(true);
@@ -1119,11 +1125,11 @@ export function renderSlAdmin(force){
       .forEach(m => {
         const yes = m.s[ev] === 'Yes';
         list.appendChild(el('button', { type: 'button', cls: 'pick' + (yes ? ' sel' : ''), onclick(){
-          const old = m.s[ev], val = yes ? '' : 'Yes', patch = {}; patch[ev] = val;
+          const old = m.s[ev], oldPin = m.g[ev], val = yes ? '' : 'Yes', patch = {}; patch[ev] = val;
           m.s[ev] = val; if (!val) m.g[ev] = '';
           if (document.activeElement && box.contains(document.activeElement) && typeof document.activeElement.blur === 'function') document.activeElement.blur();
           hooks.renderAll();
-          admin('setSignup', { name: m.name, s: patch }).catch(e => { m.s[ev] = old; hooks.renderAll(); toast(e.message, true); });
+          admin('setSignup', { name: m.name, s: patch }).catch(e => { m.s[ev] = old; m.g[ev] = oldPin; hooks.renderAll(); toast(e.message, true); });
         }}, [
           el('span', { cls: 'nm' }, [ el('span', { style: 'display:inline-block;width:22px;color:' + (yes ? 'var(--gold)' : 'var(--muted)'), text: yes ? '✓' : '○' }), m.name, attBadge(m.name) ]),
           el('span', { cls: 'tag', text: m.rank + ' · ' + fmtPow(m.power) })
@@ -1203,9 +1209,15 @@ function slReviewBox(){
   const drawForm = () => {
     clear(form);
     if (!state.slRv){
-      state.slRv = { ev: state.admSlEv || 'sl14', place: 0, shrine: false, date: new Date().toISOString().slice(0, 10) };
+      state.slRv = {
+        ev: state.admSlEv || 'sl14', place: 0, shrine: false,
+        date: new Date().toISOString().slice(0, 10), taken: {}, absent: {}, note: ''
+      };
     }
     const rv = state.slRv, sp = slSpawnOf(rv.ev);
+    if (!rv.taken) rv.taken = {};
+    if (!rv.absent) rv.absent = {};
+    if (rv.note == null) rv.note = '';
     const evSeg = el('div', { cls: 'seg' });
     SL_EVENTS.forEach(e => evSeg.appendChild(el('button', {
       type: 'button', cls: e.k === rv.ev ? 'on' : null, text: e.short,
@@ -1220,7 +1232,9 @@ function slReviewBox(){
     const tk = el('div', { cls: 'chk', id: 'slRvTaken' });
     SL_RV_BLDGS.forEach(code => {
       const nd = SL_NODES[code]; if (!nd) return;
-      tk.appendChild(el('label', null, [ el('input', { type: 'checkbox', value: code }), nd.short ]));
+      const cb = el('input', { type: 'checkbox', value: code, onchange(){ if (this.checked) rv.taken[code] = 1; else delete rv.taken[code]; } });
+      cb.checked = !!rv.taken[code];
+      tk.appendChild(el('label', null, [ cb, nd.short ]));
     });
     form.appendChild(tk);
     const signed = state.members.filter(m => m.s[rv.ev] === 'Yes').sort((a, b) => a.name.localeCompare(b.name));
@@ -1228,13 +1242,15 @@ function slReviewBox(){
     if (signed.length){
       form.appendChild(el('div', { cls: 'small', style: 'margin-top:10px', text: 'Attendance (' + signed.length + ' signed up — uncheck no-shows):' }));
       signed.forEach(m => {
-        const cb = el('input', { type: 'checkbox', value: m.name });
-        cb.checked = true;
+        const cb = el('input', { type: 'checkbox', value: m.name, onchange(){ if (this.checked) delete rv.absent[m.name]; else rv.absent[m.name] = 1; } });
+        cb.checked = !rv.absent[m.name];
         attBox.appendChild(el('label', null, [ cb, m.name ]));
       });
       form.appendChild(attBox);
     }
     const noteEl = el('textarea', { id: 'slRvNote', rows: '3', maxlength: '300', placeholder: 'What worked / what to fix next time (optional)' });
+    noteEl.value = rv.note;
+    noteEl.addEventListener('input', () => { rv.note = noteEl.value; });
     form.appendChild(noteEl);
     form.appendChild(el('button', { type: 'button', cls: 'btn', text: 'Save SL review', onclick(){
       const picked = [];
