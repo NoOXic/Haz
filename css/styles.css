@@ -47,9 +47,10 @@ button,input,select{font:inherit;color:inherit}
 button{touch-action:manipulation}
 .wrap{max-width:760px;margin:0 auto;padding:0 14px 110px;background:var(--bg);min-height:100vh;box-sizing:border-box}
 header{margin:0 -14px 14px;padding:14px 16px 16px;display:flex;align-items:center;gap:8px;background:var(--wood);color:var(--cream);border-radius:0 0 22px 22px}
+header>div{min-width:0;flex:1}
 .crest{flex:none;display:block}
 header .brand{margin:0;font-size:21px;line-height:1.1;color:var(--cream)}
-header p{margin:2px 0 0;color:var(--tan);font-size:13px}
+header p{margin:2px 0 0;color:var(--tan);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mechip{margin-left:auto;flex:none;display:flex;align-items:center;gap:6px;min-height:44px;max-width:38%;padding:0 12px;border-radius:22px;border:1px solid var(--wood-border);background:var(--wood2);color:var(--cream);font-weight:700;font-size:15px;cursor:pointer}
 .mechip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hdrbtn{width:42px;height:42px;border-radius:21px;border:1px solid var(--wood-border);background:var(--wood2);color:var(--cream);font-size:18px;cursor:pointer;flex:none;display:grid;place-items:center;padding:0}
@@ -106,6 +107,7 @@ select.pin{width:auto;flex:none;margin-left:6px;padding:4px 6px;font-size:12px;b
 .bsw{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:4px}
 .bdmg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
 .bdmg input{padding:9px 6px;text-align:center}
+.btab-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;max-width:100%}
 .btab{width:100%;border-collapse:collapse;font-size:13px}
 .btab td,.btab th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left}
 .btab th{color:var(--muted);font-weight:600;font-size:12px}
@@ -113,8 +115,6 @@ select.pin{width:auto;flex:none;margin-left:6px;padding:4px 6px;font-size:12px;b
 .btab th.n,.btab td.n{text-align:right;white-space:nowrap}
 .btab tr[tabindex]:hover td{background:var(--panel2)}
 .stale{color:var(--no)}
-.subnav{display:flex;margin:0 0 10px;overflow-x:auto}
-.subnav button{flex:1;white-space:nowrap}
 .hevt{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
 .hevt:last-child{border-bottom:0}
 .cdbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;background:var(--panel2);border:1px solid var(--line);border-left:4px solid var(--gold2);border-radius:11px;padding:9px 12px;margin:8px 0 6px}
@@ -172,10 +172,13 @@ select.pin{width:auto;flex:none;margin-left:6px;padding:4px 6px;font-size:12px;b
 .seal b{font-family:var(--serif);font-weight:800;font-size:32px;line-height:.95}
 .seal b.long{font-size:18px;letter-spacing:0;line-height:1.1}
 .seal.red{background:#A3322A} .seal.wood{background:#3A2818} .seal.plum{background:#6E4F8C} .seal.blank{background:var(--seal-blank)}
-.khero{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:12px 0}
+.khero{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin:12px 0}
 .khero .kgen{grid-column:1/-1;font-family:var(--serif);font-weight:800;font-size:15px;color:var(--muted);margin:6px 0 -2px}
-.khero label{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;font-weight:700}
-.khero select{width:auto;min-width:72px;flex:none;padding:6px 8px;margin:0}
+.khero label{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 10px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;font-weight:700;min-width:0}
+.khero .kf-hn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.khero .kf-ctrls{display:flex;gap:4px;flex:none}
+.khero select{width:auto;min-width:62px;flex:none;padding:6px 5px;margin:0;font-size:14px}
+.khero select.kf-s1{min-width:68px}
 .khero label.has{border-color:var(--gold);background:var(--me-bg)}
 .ktbl{width:100%;border-collapse:collapse;font-size:14.5px}
 .ktbl td,.ktbl th{padding:7px 5px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}

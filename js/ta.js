@@ -174,7 +174,7 @@ export function routeText(key, ph, home){
   return TA_GROUPS[key].routes[ph].map(c => { const n = mapResolve(c, home); return n === 'T0' ? 'Temple' : n; }).join(' → ');
 }
 export function resolveText(str, home){
-  return String(str).replace(/\b([UL])(\d{1,2})\b/g, (_, s, n) => (s === 'U' ? SECTOR_U[home] : SECTOR_L[home]) + n);
+  return String(str).replace(/\b([UL])(\d{2})\b/g, (_, s, n) => (s === 'U' ? SECTOR_U[home] : SECTOR_L[home]) + n);
 }
 export function orderText(key, ph, home, mode){
   let txt = TA_GROUPS[key].orders[ph];
@@ -323,10 +323,16 @@ export function admLine(m, ev, isCmd, right, mode){
   const cur = pinOf(m, ev);
   const compact = mode === 'compact';
   const labelOf = c => !c ? 'Auto' : ((compact && COMPACT_PIN_LABEL[c]) || PIN_LABEL[c] || c);
-  const line = pline(m, (cur ? '📌 ' : '') + (right != null ? right : m.rank + ' · MT ' + mtTxt(m)));
+  const statTxt = (cur ? '📌 ' : '') + (right != null ? right : m.rank + ' · MT ' + mtTxt(m));
+  const line = el('div',{cls:'p sl-p'},[
+    el('div',{cls:'sl-m'},[
+      el('span',{cls:'nm',text:m.name}),
+      el('span',{cls:'stat',text:statTxt})
+    ])
+  ]);
   const sel = el('select',{cls:'pin', title:'Pin a role', 'aria-label':'Pin role for ' + m.name, onchange(){
-    const v = this.value, b = this; b.disabled = true;
-    run(admin('setGroup',{ev, name:m.name, group:v}).then(() => {}, e => { b.value = cur; b.disabled = false; throw e; }),
+    const v = this.value, b = this; b.blur(); b.disabled = true;
+    run(admin('setGroup',{ev, name:m.name, group:v}).then(() => { b.disabled = false; }, e => { b.value = cur; b.disabled = false; throw e; }),
       v ? m.name + ' pinned: ' + labelOf(v) : m.name + ' back to auto');
   }});
   const baseCodes = compact ? COMPACT_PIN_CODES : (mode === 'mid' ? MID_PIN_CODES : PIN_CODES);
@@ -348,6 +354,19 @@ export function groupCard(key, ms, ev, adm, mode){
   ]);
   if (!ms.length) c.appendChild(el('div',{cls:'empty small',text: key === 'CMD' ? (mode === 'compact' ? 'Not picked yet. 1 Commander is enough for ≤20 fighters.' : 'Not picked yet. R4/R5 pick 2 Commanders.') : 'Nobody yet'}));
   ms.forEach(m => c.appendChild(adm ? admLine(m, ev, key === 'CMD', null, mode) : pline(m)));
+  if (key === 'CMD'){
+    const det = el('details',{cls:'more-box'},[
+      el('summary',{text:'Commander phase orders'}),
+      el('div',{style:'margin-top:6px'},[
+        ...[2,3,4].map(n => el('div',{cls:'order'},[
+          el('div',{cls:'ph',text:TA_PHASE_LABEL[n] + ' · ' + TA_PHASE_NAME[n]}),
+          el('div',{cls:'small',text:orderText('CMD', n, home, mode)})
+        ])),
+        el('button',{type:'button',cls:'link small',style:'margin-top:6px',text:'Copy Commander orders',onclick(){ copyText(groupOrder(ev, 'CMD'), 'CMD order copied'); }})
+      ])
+    ]);
+    c.appendChild(det);
+  }
   if (!adm && key !== 'CMD') c.appendChild(el('button',{type:'button',cls:'link small',text:'Show route on map',onclick(){ selectGroup(key); }}));
   return c;
 }
@@ -461,7 +480,7 @@ export function renderPlan(){
   const tl = el('div',{cls:'tl',style:'margin-top:8px'});
   TA_TIMELINE.forEach(t => tl.appendChild(el('div',{cls: /STOP|RESET/.test(t[1]) ? 'hot' : null},[
     el('span',{cls:'t',text:t[0]}), el('b',{text:t[1]}),
-    el('span',{cls:'x',text:(p.mode === 'compact' ? t[2].replace('Lane 4:', 'UP:') : t[2]).replace(/\bU(\d)/g, SECTOR_U[home]+'$1').replace(/\bL(\d)/g, SECTOR_L[home]+'$1')})
+    el('span',{cls:'x',text:resolveText(p.mode === 'compact' ? t[2].replace('Lane 4:', 'UP:') : t[2], home)})
   ])));
   tld.appendChild(tl);
 
@@ -700,7 +719,7 @@ function drawPng(img, p, ev, home, U, L, onReady){
     c.fillStyle = '#f3cf86'; c.font = '800 22px '+F; c.fillText(t[0], x+12, y+32);
     c.fillStyle = '#e9edf5'; c.font = '700 18px '+F; c.fillText(t[1], x+12, y+58);
     c.fillStyle = '#b6c0d2'; c.font = '500 15px '+F;
-    wrapText(c, (p.mode === 'compact' ? t[2].replace('Lane 4:', 'UP:') : t[2]).replace(/\bU(\d)/g, U+'$1').replace(/\bL(\d)/g, L+'$1'), x+12, y+82, tw-24, 19);
+    wrapText(c, resolveText(p.mode === 'compact' ? t[2].replace('Lane 4:', 'UP:') : t[2], home), x+12, y+82, tw-24, 19);
   });
   y += 180;
   c.fillStyle = '#e9edf5'; c.font = '800 30px '+F; c.fillText('Key rules', M, y); y += 36;
@@ -796,8 +815,16 @@ function laneTarget(k){ return TA_GROUPS[k].name.split('→')[1].trim(); }
 
 export function renderReview(){
   const f = $('reviewForm'); if (!f) return;
-  if (!state.rv) state.rv = {ev: EVENTS.filter(e => /^ta/.test(e.k))[0].k, place:0, temple:false, date: new Date().toISOString().slice(0,10)};
-  const rv = state.rv, home = sectorOf(rv.ev); clear(f);
+  if (!state.rv) state.rv = {
+    ev: EVENTS.filter(e => /^ta/.test(e.k))[0].k, place: 0, temple: false,
+    date: new Date().toISOString().slice(0,10), taken: {}, lost: {}, absent: {}, note: ''
+  };
+  const rv = state.rv, home = sectorOf(rv.ev);
+  if (!rv.taken) rv.taken = {};
+  if (!rv.lost) rv.lost = {};
+  if (!rv.absent) rv.absent = {};
+  if (rv.note == null) rv.note = '';
+  clear(f);
   const evSeg = el('div',{cls:'seg'});
   EVENTS.filter(e => /^ta/.test(e.k)).forEach(e => evSeg.appendChild(el('button',{cls: e.k===rv.ev?'on':null, text:e.short, type:'button', onclick(){ rv.ev = e.k; renderReview(); }})));
   f.appendChild(el('p',{cls:'muted small',style:'margin:8px 0',text:'Fill this in right after the battle. After 2–3 battles you see which lanes are weak.'}));
@@ -807,31 +834,43 @@ export function renderReview(){
   f.appendChild(el('div',{cls:'row'},[ el('span',{cls:'lbl',text:'Temple ours at the end'}), seg([{v:true,t:'Yes',c:'yes'},{v:false,t:'No',c:'no'}], rv.temple, v => { rv.temple = v === true; renderReview(); }) ]));
   f.appendChild(el('div',{cls:'small',style:'margin-top:10px',text:'Enemy crossings we took (at least once before 40:00):'}));
   const tk = el('div',{cls:'chk',id:'rvTaken'});
-  RV_LANES.forEach(k => tk.appendChild(el('label',null,[ el('input',{type:'checkbox',value:laneTarget(k)}), k + ' · ' + mapResolve(laneTarget(k), home) ])));
+  RV_LANES.forEach(k => {
+    const val = laneTarget(k);
+    const cb = el('input',{type:'checkbox',value:val,onchange(){ if (this.checked) rv.taken[val] = 1; else delete rv.taken[val]; }});
+    cb.checked = !!rv.taken[val];
+    tk.appendChild(el('label',null,[ cb, k + ' · ' + mapResolve(val, home) ]));
+  });
   f.appendChild(tk);
   f.appendChild(el('div',{cls:'small',text:'Our crossings we lost and did not take back:'}));
   const ls = el('div',{cls:'chk',id:'rvLost'});
-  RV_OURS.forEach(n => ls.appendChild(el('label',null,[ el('input',{type:'checkbox',value:n}), home + n ])));
+  RV_OURS.forEach(n => {
+    const cb = el('input',{type:'checkbox',value:n,onchange(){ if (this.checked) rv.lost[n] = 1; else delete rv.lost[n]; }});
+    cb.checked = !!rv.lost[n];
+    ls.appendChild(el('label',null,[ cb, home + n ]));
+  });
   f.appendChild(ls);
   const signed = state.members.filter(m => m.s[rv.ev] === 'Yes').sort((a, b) => a.name.localeCompare(b.name));
   const attBox = el('div',{cls:'chk',id:'rvAtt'});
   if (signed.length){
     f.appendChild(el('div',{cls:'small',style:'margin-top:10px',text:'Attendance (' + signed.length + ' signed up — uncheck no-shows):'}));
     signed.forEach(m => {
-      const cb = el('input',{type:'checkbox',value:m.name});
-      cb.checked = true;
+      const cb = el('input',{type:'checkbox',value:m.name,onchange(){ if (this.checked) delete rv.absent[m.name]; else rv.absent[m.name] = 1; }});
+      cb.checked = !rv.absent[m.name];
       attBox.appendChild(el('label',null,[ cb, m.name ]));
     });
     f.appendChild(attBox);
   }
-  f.appendChild(el('textarea',{id:'rvNote',rows:'3',maxlength:'300',placeholder:'What went wrong / what worked (optional)'}));
+  const noteEl = el('textarea',{id:'rvNote',rows:'3',maxlength:'300',placeholder:'What went wrong / what worked (optional)'});
+  noteEl.value = rv.note;
+  noteEl.addEventListener('input', () => { rv.note = noteEl.value; });
+  f.appendChild(noteEl);
   f.appendChild(el('button',{type:'button',cls:'btn',text:'Save review',onclick(){
     const pick = id => { const a = []; $(id).querySelectorAll('input:checked').forEach(i => a.push(i.value)); return a.join(', '); };
     const present = [], absent = [];
     attBox.querySelectorAll('input[type="checkbox"]').forEach(cb => {
       if (cb.checked) present.push(cb.value); else absent.push(cb.value);
     });
-    run(admin('saveReview',{ev:rv.ev, sector:home, date:rv.date, place:rv.place, temple:rv.temple, taken:pick('rvTaken'), lost:pick('rvLost'), note:$('rvNote').value, present, absent}).then(() => { state.rv = null; }), 'Review & attendance saved ✓');
+    run(admin('saveReview',{ev:rv.ev, sector:home, date:rv.date, place:rv.place, temple:rv.temple, taken:pick('rvTaken'), lost:pick('rvLost'), note:noteEl.value, present, absent}).then(() => { state.rv = null; renderReview(); }), 'Review & attendance saved ✓');
   }}));
   renderReviewStats();
 }

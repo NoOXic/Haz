@@ -73,7 +73,7 @@ function writeUrl(push){
     const s = q.toString();
     const url = location.pathname + (s ? '?' + s : '') + location.hash;
     const keepPushed = !push && state.tab === 'admin' && state.admSec !== 'today' && !!(history.state && history.state.admPushed);
-    const stObj = { tab: state.tab, admSec: state.admSec, admPushed: !!push || keepPushed };
+    const stObj = { tab: state.tab, battleMode: state.battleMode, taSub: state.taSub, admSec: state.admSec, admPushed: !!push || keepPushed };
     if (push) history.pushState(stObj, '', url);
     else history.replaceState(stObj, '', url);
   } catch(e){}
@@ -83,6 +83,7 @@ function setTab(t, sub){
   state.tab = t; if (sub) state.taSub = sub;
   showTab();
   writeUrl();
+  if (t === 'bear' && !state.bearScrolled) renderBear();
   try { window.scrollTo(0, 0); } catch(e){}
 }
 
@@ -171,7 +172,13 @@ window.addEventListener('popstate', e => {
   const sec = (st && st.admSec) || q.get('sec') || 'today';
   if (tb === 'sl' || tb === 'slprep'){ state.tab = 'ta'; state.battleMode = 'sl'; state.taSub = tb === 'slprep' ? 'prep' : 'plan'; }
   else if (tb === 'prep'){ state.tab = 'ta'; state.battleMode = 'ta'; state.taSub = 'prep'; }
-  else if (['home','ta','bear','kvk','admin'].indexOf(tb) >= 0){ state.tab = tb; if (tb === 'ta') state.taSub = 'plan'; }
+  else if (['home','ta','bear','kvk','admin'].indexOf(tb) >= 0){
+    state.tab = tb;
+    if (tb === 'ta'){
+      if (st && st.battleMode) state.battleMode = st.battleMode;
+      state.taSub = (st && st.taSub) || 'plan';
+    }
+  }
   if (state.tab === 'admin') state.admSec = sec;
   showTab();
   showAdmSec();
@@ -227,7 +234,7 @@ function openMe(){
   meParamHandled = true;
   saveMe(m); state.tab = 'home';
   showTab(); renderAll();
-  setTimeout(() => { const b = $('myRoles'); if (b && b.scrollIntoView) b.scrollIntoView({behavior:'smooth', block:'start'}); }, 200);
+  setTimeout(() => { const b = $('ordersHead') || $('myRoles'); if (b && b.scrollIntoView) b.scrollIntoView({behavior:'smooth', block:'start'}); }, 200);
 }
 
 // Boot

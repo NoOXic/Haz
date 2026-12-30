@@ -98,8 +98,10 @@ export function el(tag, attrs, kids){
 export function clear(n){ while (n && n.firstChild) n.removeChild(n.firstChild); }
 
 export function isEditing(container){
+  if (!container) return false;
+  if (typeof container.querySelector === 'function' && container.querySelector('[data-busy="1"]')) return true;
   const a = document.activeElement;
-  if (!a || !container || !container.contains(a)) return false;
+  if (!a || !container.contains(a)) return false;
   return /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName);
 }
 
@@ -134,6 +136,8 @@ export function parseNum(v){
   if (!t) return '';
   const mul = /B$/.test(t) ? 1e9 : /M$/.test(t) ? 1e6 : /K$/.test(t) ? 1e3 : 1;
   if (mul > 1) return String(Math.round(parseFloat(t.replace(',', '.')) * mul) || '');
+  if (/^\d{1,3}([.,]\d{3})+$/.test(t)) return t.replace(/[.,]/g, '');
+  if (/^\d+[.,]\d+$/.test(t)) return String(Math.round(parseFloat(t.replace(',', '.'))));
   return t.replace(/[^0-9]/g,'');
 }
 
@@ -221,6 +225,7 @@ export function wrapText(ctx, text, x, y, w, lh){
 }
 export function saveCanvasPng(cv, fname, shareTitle, okMsg){
   cv.toBlob(blob => {
+    if (!blob){ toast('Could not build PNG image', true); return; }
     let file = null; try { file = new File([blob], fname, {type:'image/png'}); } catch(e){}
     if (file && navigator.canShare && navigator.canShare({files:[file]})){
       navigator.share({files:[file], title: shareTitle || fname}).catch(() => {});

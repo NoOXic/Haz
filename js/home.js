@@ -61,9 +61,10 @@ function buildCountdownBar(label, opts){
   const cd = nextCountdown(opts);
   if (!cd) return null;
   const slotStr = fmtSlot(cd.hour);
+  const slotEl = el('span',{cls:'small muted',text: slotStr});
   const valEl = el('span',{
     cls:'cdt',
-    'data-cd-hour': String(cd.hour),
+    'data-cd-hours': (opts.hours || [cd.hour]).join(','),
     'data-cd-date': opts.dateStr || '',
     'data-cd-step': String(opts.stepDays || 0),
     text: cd.live ? 'LIVE NOW' : 'in ' + fmtCountdown(cd.diffMs)
@@ -73,7 +74,7 @@ function buildCountdownBar(label, opts){
     node: el('div',{cls:'cdbar'},[
       el('div',{cls:'cdlbl'},[
         el('b',{text: label}),
-        el('span',{cls:'small muted',text: slotStr})
+        slotEl
       ]),
       valEl
     ])
@@ -82,13 +83,15 @@ function buildCountdownBar(label, opts){
 
 export function updateCountdownNodes(){
   if (document.hidden) return;
-  document.querySelectorAll('[data-cd-hour]').forEach(node => {
-    const hour = Number(node.getAttribute('data-cd-hour'));
+  document.querySelectorAll('[data-cd-hours]').forEach(node => {
+    const hours = String(node.getAttribute('data-cd-hours') || '').split(',').map(Number).filter(x => !isNaN(x));
     const dateStr = node.getAttribute('data-cd-date') || '';
     const stepDays = Number(node.getAttribute('data-cd-step') || 0);
-    const cd = nextCountdown({ hours: [hour], dateStr, stepDays });
+    const cd = nextCountdown({ hours: hours.length ? hours : [14], dateStr, stepDays });
     if (!cd) return;
     node.textContent = cd.live ? 'LIVE NOW' : 'in ' + fmtCountdown(cd.diffMs);
+    const lbl = node.parentElement && node.parentElement.querySelector('.cdlbl .muted');
+    if (lbl) lbl.textContent = fmtSlot(cd.hour);
   });
 }
 
@@ -111,7 +114,13 @@ export function renderMyRoles(name){
     if (m.s[ev.k] !== 'Yes') return; any = true;
     const r = roleOf(ev.k, m.name), home = sectorOf(ev.k);
     const leg = (ev.k === 'ta14' ? 'Legion 1 · ' + fmtSlot(14) : 'Legion 2 · ' + fmtSlot(19));
-    const go = () => { state.battleMode = 'ta'; state.battleModeTouched = true; state.ev = ev.k; hooks.setTab('ta','plan'); if (r && r.key) hooks.selectGroup(r.key); };
+    const go = () => {
+      state.battleMode = 'ta'; state.battleModeTouched = true; state.ev = ev.k;
+      hooks.setTab('ta','plan');
+      if (r && r.key && r.key !== 'CMD') hooks.selectGroup(r.key);
+      else { state.group = 'ALL'; state.groupTouched = false; hooks.renderPlan(); }
+      hooks.renderTaMe(); hooks.renderPrep();
+    };
     if (!r){ head.appendChild(sealCard(['TA','–'], 'blank', 'Tri-Alliance Clash', leg, 'red', ['Signed up. Your role appears when the plan is ready.'], 'Open the plan', go)); return; }
     if (!r.key){ head.appendChild(sealCard(['TA', r.role === 'Substitute' ? 'SUB' : 'RES'], 'blank', 'Tri-Alliance Clash', leg + ', ' + r.role, 'red',
       [ r.role === 'Substitute' ? 'Be online at the start. If a place is empty you play.' : 'No place this time. Watch chat in case someone drops out.' ], 'Open the plan', go)); return; }
@@ -165,7 +174,7 @@ export function renderFind(){
     saveMe(m); state.pickMe = false; $('findMe').value = ''; clear($('findList'));
     if ($('bfName')) $('bfName').value = m.name;
     if ($('bfTg')) $('bfTg').value = '';
-    if ($('kfName')) $('kfName').value = m.name;
+    if ($('kfName') && (!$('kvkFormBox') || !$('kvkFormBox').open)) $('kfName').value = m.name;
     state.bfFor = null;
     state.bfPref = null;
     hooks.renderAll();

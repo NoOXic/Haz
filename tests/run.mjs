@@ -1379,4 +1379,112 @@ await test('Quick Bear batch entry: parseBearRallies, parseBearBatchText, saveBe
   assert.equal(el('button', { disabled: true }).getAttribute('disabled'), '', 'el() must set empty disabled attr when true');
 });
 
+await test('Frontend audit fixes (PR A): resolveText/CMD, admin() sequencing, After battle state, KvK leadAway, parsers, parseNum', async () => {
+  const { resolveText, orderText, groupCard, renderReview } = await import('../js/ta.js');
+  const { admin } = await import('../js/api.js');
+  const { parseBearBatchText } = await import('../js/bear.js');
+  const { parseDiscordNames } = await import('../js/paste.js');
+  const { parseNum } = await import('../js/state.js');
+
+  // 1. resolveText preserves L1/L2 while resolving 2-digit crossings, and CMD orders render in groupCard
+  assert.equal(resolveText('Coordinate L1, L2, UP and LO near U30 and L18', 'B'), 'Coordinate L1, L2, UP and LO near C30 and A18');
+  assert.match(orderText('CMD', 3, 'B', 'compact'), /Coordinate L1, L2, UP and LO/);
+  const cmdCard = groupCard('CMD', [], 'ta14', false, 'compact');
+  assert.ok(findAll(cmdCard, n => n.tagName === 'SUMMARY' && /Commander phase orders/.test(n.textContent)).length === 1);
+
+  // 2. parseNum does not 10x bare decimals
+  assert.equal(parseNum('312000000.0'), '312000000');
+  assert.equal(parseNum('1,200,000'), '1200000');
+
+  // 3. Unicode emoji names & spaceless comma rallies / numeric names in Bear paste
+  assert.deepEqual(parseDiscordNames('👑King'), ['👑King'], 'Must not strip half of a surrogate-pair emoji');
+  resetState();
+  state.members = [
+    { name: 'Alice', gid: '1', rank: 'R4', power: 500e6, mt: 2000, mtSort: 2000, s: { ta14: 'Yes' }, g: {} },
+    { name: '420', gid: '2', rank: 'R3', power: 400e6, mt: 1800, mtSort: 1800, s: { ta14: 'Yes' }, g: {} },
+    { name: '👑King', gid: '3', rank: 'R3', power: 450e6, mt: 1900, mtSort: 1900, s: {}, g: {} }
+  ];
+  const bp = parseBearBatchText('Alice 850M,820M,790M\n420: 750M 720M\n👑King: 900M', state.members);
+  assert.equal(bp.errors.length, 0);
+  assert.equal(bp.unmatched.length, 0);
+  assert.equal(bp.matched.length, 3);
+  assert.deepEqual(bp.matched[0].rallies, [850e6, 820e6, 790e6]);
+  assert.equal(bp.matched[1].m.name, '420');
+  assert.equal(bp.matched[2].m.name, '👑King');
+
+  // 4. After battle review preserves checkboxes & note across toggle clicks
+  resetDom(['reviewForm', 'reviewStats']);
+  state.rv = null;
+  renderReview();
+  const note1 = findAll(domIds.reviewForm, n => n.id === 'rvNote')[0];
+  note1.value = 'Hold B30 faster';
+  note1.dispatch('input');
+  const firstTaken = findAll(domIds.reviewForm, n => n.id === 'rvTaken')[0].children[0].children[0];
+  firstTaken.checked = true;
+  firstTaken.dispatch('change');
+  // Click "1st" place button -> triggers renderReview()
+  const btn1st = findAll(domIds.reviewForm, n => n.tagName === 'BUTTON' && n.textContent === '1st')[0];
+  btn1st.click();
+  assert.equal(findAll(domIds.reviewForm, n => n.id === 'rvNote')[0].value, 'Hold B30 faster', 'Note must survive toggle');
+  assert.equal(findAll(domIds.reviewForm, n => n.id === 'rvTaken')[0].children[0].children[0].checked, true, 'Taken checkbox must survive toggle');
+
+  // 5. KvK shift auto-fill assigns top joiner to active leader before leadAway leader
+  resetState();
+  state.settings.kvk = { heroes: ['Chenko'], attack: 'Chenko', defence: 'Saul' };
+  state.members = [
+    { name: 'AwayLead', gid: '1', rank: 'R4', power: 900e6, mt: 3000, mtSort: 3000, s: {}, g: {} },
+    { name: 'ActiveLead', gid: '2', rank: 'R4', power: 800e6, mt: 2900, mtSort: 2900, s: {}, g: {} },
+    { name: 'TopJoiner', gid: '3', rank: 'R3', power: 500e6, mt: 2000, mtSort: 2000, s: {}, g: {} }
+  ];
+  state.kvk = [
+    { gid: '1', name: 'AwayLead', inf: 'T11 TG8', cav: 'T11 TG8', arc: 'T11 TG8', heroes: [], joiners: {}, role: 'ATK', avail: 'End' },
+    { gid: '2', name: 'ActiveLead', inf: 'T11 TG8', cav: 'T11 TG8', arc: 'T11 TG8', heroes: [], joiners: {}, role: 'ATK', avail: 'Start' },
+    { gid: '3', name: 'TopJoiner', inf: 'T10', cav: 'T10', arc: 'T10', heroes: [], joiners: { Chenko: { s: 5, k: 5 } }, role: '', avail: 'Start' }
+  ];
+  const kpStart = kvkPlan('start');
+  const activeRa = kpStart.ATK.find(r => r.lead.name === 'ActiveLead');
+  const awayRa = kpStart.ATK.find(r => r.lead.name === 'AwayLead');
+  assert.equal(activeRa.slots[0].who && activeRa.slots[0].who.name, 'TopJoiner', 'Active leader must receive top joiner before leadAway leader');
+  assert.equal(awayRa.slots[0].who, null);
+
+  // 6. renderKvkAdmin returns empty when logged out
+  resetDom(['kvkAdmin']);
+  state.admPass = null;
+  renderKvkAdmin(true);
+  assert.equal(domIds.kvkAdmin.children.length, 0, 'renderKvkAdmin must skip DOM build when logged out');
+
+  // 7. Concurrent admin() partial failure flushes Request 1's committed state instead of dropping it
+  state.admPass = 'secret';
+  let renders = 0;
+  const origRenderAll = hooks.renderAll;
+  const origFetch = globalThis.fetch;
+  hooks.renderAll = () => { renders++; };
+  let resolvers = [];
+  globalThis.fetch = (_url, init) => new Promise(resolve => {
+    resolvers.push({ body: JSON.parse(init.body), resolve });
+  });
+  try {
+    const p1 = admin('setGroup', { ev: 'ta14', name: 'Alice', group: 'L1M' });
+    const p2 = admin('setGroup', { ev: 'ta14', name: 'Bob', group: 'L1M' });
+    assert.equal(resolvers.length, 2);
+    // Request 1 succeeds while Request 2 is still in flight
+    resolvers[0].resolve({
+      json: () => Promise.resolve({
+        ok: true,
+        data: { ok: true, members: [{ name: 'Alice', gid: '1', rank: 'R4', power: 500e6, mt: 2000, s: { ta14: 'Yes' }, g: { ta14: 'L1M' } }], bear: [], kvk: [], reviews: [], settings: state.settings }
+      })
+    });
+    await p1;
+    // Request 2 fails -> flushAdmin() must still commit Request 1's state and renderAll
+    resolvers[1].resolve({ json: () => Promise.resolve({ ok: false, error: 'L1 already has a pinned Main' }) });
+    await assert.rejects(() => p2, /already has a pinned Main/);
+    assert.equal(state.members.length, 1);
+    assert.equal(state.members[0].g.ta14, 'L1M', 'Request 1 committed state must be applied even when Request 2 fails');
+    assert.ok(renders >= 1, 'renderAll must run when pending committed state is flushed');
+  } finally {
+    hooks.renderAll = origRenderAll;
+    globalThis.fetch = origFetch;
+  }
+});
+
 console.log('\nALL ' + passed + ' TESTS PASSED ✓\n');
