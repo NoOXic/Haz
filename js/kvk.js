@@ -754,8 +754,19 @@ export function renderKvkAdmin(force){
     defaultAction: 'Full',
     isAlready: (m, act) => act === 'OFF' ? kvkStats(m).role === 'OFF' : kvkStats(m).avail === act,
     async onApply(list, act, onProgress){
+      if (!list.length) return;
       let ok = 0;
+      const entries = list.map(m => act === 'OFF' ? { name: m.name, role: 'OFF' } : { name: m.name, avail: act });
       try {
+        onProgress(list.length, list.length);
+        await admin('kvkBatch', { entries }, { silent: true });
+        list.forEach(m => {
+          const r = ensureKvkRow(m);
+          if (act === 'OFF') r.role = 'OFF'; else r.avail = act;
+        });
+        ok = list.length;
+      } catch (e) {
+        if (!/Unknown tool/i.test(String(e && e.message || e))) throw e;
         for (let i = 0; i < list.length; i++){
           const m = list[i];
           onProgress(i + 1, list.length);

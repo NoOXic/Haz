@@ -214,6 +214,7 @@ function makeCodeGsSandbox(sheetData){
     PropertiesService: {
       getScriptProperties: () => ({
         getProperty: k => Object.prototype.hasOwnProperty.call(props, k) ? props[k] : null,
+        getProperties: () => Object.assign({}, props),
         setProperty: (k, v) => { props[k] = String(v); },
         deleteProperty: k => { delete props[k]; }
       })
@@ -1483,6 +1484,219 @@ await test('Frontend audit fixes (PR A): resolveText/CMD, admin() sequencing, Af
     assert.ok(renders >= 1, 'renderAll must run when pending committed state is flushed');
   } finally {
     hooks.renderAll = origRenderAll;
+    globalThis.fetch = origFetch;
+  }
+});
+
+await test('Code.gs audit fixes (PR B): kvkSync_ preservation, nested mpRoster_, GID safety, syncRoster order, backups, Bear/CMD/date, reminders', () => {
+  const { ctx, sheets, props } = makeCodeGsSandbox({
+    Roster: [
+      ROSTER_HDR,
+      ['Alpha', 'R4', 500000000, 'TG8', 2000, '1001', '', '', '', 'Yes', '', '', '', '', '', 'CMD', '', ''],
+      ['Beta',  'R3', 400000000, 'TG7', 1800, '1002', '', '', '', 'No',  '', '', '', '', '', 'CMD', '', ''],
+      ['Gamma', 'R3', 350000000, 'TG7', 1700, '1003', '', '', '', 'Yes', '', '', '', '', '', '',    '', '']
+    ],
+    Settings: [
+      ['Setting', 'Value'],
+      ['Admin password', ''],
+      ['MightPulse API key', 'mp_test_key'],
+      ['MightPulse kingdom', '745'],
+      ['MightPulse alliance', 'HAZ'],
+      ['Bear date', "'2027-01-10"]
+    ],
+    KvK: [
+      ['Governor ID', 'Governor', 'Infantry', 'Cavalry', 'Archers', 'Arena heroes', 'MP updated', 'Joiner heroes', 'Joiners updated', 'Role', 'Availability'],
+      ['1001', 'Alpha', 'T11 TG8', 'T11 TG7', 'T11 TG6', '[{"n":"Saul","st":5}]', '2026-12-20 10:00', '{}', '', 'ATK', 'Full']
+    ],
+    Bear: [
+      ['Governor ID', 'Governor', 'Session', 'TG', 'Pin', 'Placed', 'Updated', 'Hit 1', 'Hit 2', 'Hit 3'],
+      ['1001', 'Alpha', '14', 8, '', '', '2026-12-20', '2026-12-20|900000000', '', '']
+    ],
+    Attendance: [
+      ['Date', 'Event', 'Present', 'Absent', 'Saved'],
+      ["'2026-12-20", 'ta14', 'Alpha, Gamma', 'Beta', '2026-12-20 18:00 UTC']
+    ]
+  });
+
+  // 1. date_() strips leading apostrophe
+  assert.equal(ctx.date_("'2026-12-30"), '2026-12-30');
+  assert.equal(ctx.settings_().bearDate, '2027-01-10');
+
+  // 2. findRow_ rejects empty name
+  assert.equal(ctx.findRow_(ctx.table_(), ''), -1);
+
+  // 3. setGroup CMD ignores stale CMD on Beta (ta14 = 'No') so Gamma can become 2nd CMD
+  const cmdRes = ctx.admin_({ op: 'setGroup', ev: 'ta14', name: 'Gamma', group: 'CMD' });
+  assert.equal(cmdRes.ok, true, 'Gamma must be allowed as 2nd CMD when Beta is not signed up');
+
+  // 4. bearSet allows clearing TG to '' and bearSwap rejects duplicate slots without appending ghost Bear rows
+  ctx.admin_({ op: 'bearSet', name: 'Alpha', tg: '' });
+  assert.equal(sheets.Bear._grid[1][3], '', 'TG must be clearable to empty string');
+  const bearBefore = sheets.Bear._grid.length;
+  assert.throws(() => ctx.admin_({ op: 'bearSwap', pins: [{ name: 'Alpha', slot: 1 }, { name: 'Gamma', slot: 1 }] }), /different/i);
+  assert.equal(sheets.Bear._grid.length, bearBefore, 'Failed bearSwap must not append ghost Bear rows');
+
+  // 5. kvkSync_ preserves existing troops/heroes on blank MP fields and parses array ranks via lb.board
+  props.MIGHTPULSE_KEY = 'mp_test_key';
+  ctx.UrlFetchApp.fetch = (url) => {
+    if (/\/players\?/.test(url)) {
+      return {
+        getResponseCode: () => 200,
+        getContentText: () => JSON.stringify({
+          players: [
+            { player: { governor_id: '1001' }, troops: {}, heroes: [], ranks: [{ board: 'mystic_trial', score: 2450 }] },
+            { governor_id: '1002' } // empty stub -> must be skipped
+          ],
+          pending: 0
+        })
+      };
+    }
+    if (/\/alliances\/745\/HAZ/.test(url)) {
+      return {
+        getResponseCode: () => 200,
+        getContentText: () => JSON.stringify({
+          members_full: [
+            { player: { governor_id: '1001', name: 'Alpha', power: 510000000, alliance_rank: 'R4', tc_level: 38 }, ranks: [{ board: 'mystic_trial', score: 2450 }] }
+          ]
+        })
+      };
+    }
+    return { getResponseCode: () => 204, getContentText: () => '' };
+  };
+  const ks = ctx.kvkSync_(0, false);
+  assert.equal(ks.updated, 1, 'Stub player with no fields must be skipped');
+  assert.equal(sheets.KvK._grid[1][2], 'T11 TG8', 'Existing Infantry must NOT be wiped by empty MP troops');
+  assert.equal(sheets.KvK._grid[1][5], '[{"n":"Saul","st":5}]', 'Existing Arena heroes must NOT be wiped by empty MP heroes');
+  assert.equal(sheets.Roster._grid[1][4], 2450, 'Mystic Trial from array ranks (lb.board) must update Roster');
+  const mpList = ctx.mpRoster_(true);
+  assert.equal(mpList.length, 1);
+  assert.equal(mpList[0].gid, '1001');
+  assert.equal(mpList[0].mt, 2450);
+
+  // 6. renameInAuxSheets_ updates Attendance sheet too
+  ctx.admin_({ op: 'updatePlayer', name: 'Alpha', newName: 'AlphaPrime' });
+  assert.equal(sheets.Attendance._grid[1][2], 'AlphaPrime, Gamma', 'Rename must update Attendance Present column');
+
+  // 7. syncList_ never hijacks existing row with different GID, and syncRoster removes old before adding new
+  const sr = ctx.admin_({
+    op: 'syncRoster',
+    list: [{ name: 'Beta', gid: '9999', power: 120000000, rank: 'R1', tc: 30, mt: 1000 }],
+    remove: ['Beta']
+  });
+  assert.equal(sr.removed, 1);
+  assert.equal(sr.added, 1);
+  const betaRow = sheets.Roster._grid.slice(1).find(r => r[0] === 'Beta');
+  assert.ok(betaRow && String(betaRow[5]) === '9999', 'New Beta (gid 9999) must survive after departing Beta (gid 1002) is removed first');
+
+  // 8. restoreBackup_ pre-clears post-reset edits and skips deleted players without ghost KvK rows
+  ctx.admin_({ op: 'newWeek', scope: 'ta' });
+  ctx.admin_({ op: 'setSignup', name: 'Beta', s: { ta14: 'Yes' } }); // post-reset edit
+  const nwBk = ctx.backupList_().find(b => b.kind === 'newWeek');
+  ctx.admin_({ op: 'restoreBackup', id: nwBk.id });
+  const betaAfterRestore = sheets.Roster._grid.slice(1).find(r => r[0] === 'Beta');
+  assert.equal(betaAfterRestore[9], '', 'Post-reset TA signup must be pre-cleared when restoring earlier newWeek backup');
+
+  ctx.admin_({ op: 'kvkReset' });
+  const kvkBk = ctx.backupList_().find(b => b.kind === 'kvkReset');
+  // Remove AlphaPrime from both KvK and Roster before restore -> restoreBackup must NOT append ghost KvK row
+  ctx.admin_({ op: 'removePlayer', name: 'AlphaPrime' });
+  const kvkRowsBefore = sheets.KvK._grid.length;
+  ctx.admin_({ op: 'restoreBackup', id: kvkBk.id });
+  assert.equal(sheets.KvK._grid.length, kvkRowsBefore, 'restoreBackup must not append ghost KvK rows for deleted players');
+
+  // 9. checkReminders_ steps backward from future Bear date (2027-01-10 -> 2026-12-27) and prunes old REM_* keys
+  props.DISCORD_WEBHOOK = 'https://discord.com/api/webhooks/123456/abcdef';
+  props.DISCORD_REMINDERS = '1';
+  props.REM_bear_2026_old = '1';
+  props['REM_bear_2026-10-01_14_1h'] = '1'; // >30 days old -> must be pruned
+  const sentMsgs = [];
+  ctx.UrlFetchApp.fetch = (_url, opts) => {
+    sentMsgs.push(JSON.parse(opts.payload).content);
+    return { getResponseCode: () => 204, getContentText: () => '' };
+  };
+  // 2026-12-27 is 14 days (7 * 2d) before 2027-01-10; 13:15 UTC is 0.75h before 14:00 UTC -> 1h reminder!
+  const remRes = ctx.checkReminders_(Date.UTC(2026, 11, 27, 13, 15, 0));
+  assert.equal(remRes.sent, 1, 'Future reference date must step backward and fire 1h reminder');
+  assert.equal(props['REM_bear_2026-10-01_14_1h'], undefined, 'REM_* key older than 30 days must be pruned');
+  assert.match(sentMsgs[0], /Bear Hunt \(14:00 UTC\) starts in 1 hour/);
+});
+
+await test('Code.gs batchSignup & kvkBatch + frontend batch fallback', async () => {
+  const { ctx, sheets } = makeCodeGsSandbox({
+    Roster: [
+      ROSTER_HDR,
+      ['Alice', 'R4', 500000000, 'TG8', 2200, '1001', '', '', '', 'Yes', '', '', '', '', '', 'L1M', '', ''],
+      ['Bob',   'R3', 400000000, 'TG7', 1900, '1002', '', '', '', '',    '', '', '', '', '', '',    '', '']
+    ],
+    Settings: [['Setting', 'Value'], ['Admin password', '']],
+    KvK: [['Governor ID', 'Governor', 'Infantry', 'Cavalry', 'Archers', 'Arena heroes', 'MP updated', 'Joiner heroes', 'Joiners updated', 'Role']]
+  });
+
+  // 1. batchSignup atomic validation (throws without partial write on bad player)
+  assert.throws(() => ctx.admin_({
+    op: 'batchSignup', ev: 'ta14',
+    updates: [{ name: 'Bob', val: 'Yes' }, { name: 'Ghost', val: 'Yes' }]
+  }), /Player not found/);
+  assert.equal(sheets.Roster._grid[2][9], '', 'Failed batchSignup must not partially write Bob');
+
+  // 2. batchSignup success: sets Bob=Yes and clears Alice='' (also clearing Alice's g_ta14)
+  const bs = ctx.admin_({
+    op: 'batchSignup', ev: 'ta14',
+    updates: [{ name: 'Bob', val: 'Yes' }, { name: 'Alice', val: '' }]
+  });
+  assert.equal(bs.ok, true);
+  assert.equal(bs.updated, 2);
+  assert.equal(sheets.Roster._grid[2][9], 'Yes');
+  assert.equal(sheets.Roster._grid[1][9], '');
+  assert.equal(sheets.Roster._grid[1][15], '', 'Leaving event via batchSignup must clear g_ta14');
+
+  // 3. kvkBatch atomic validation & success (auto-creates K1 header)
+  assert.throws(() => ctx.admin_({
+    op: 'kvkBatch',
+    entries: [{ name: 'Alice', avail: 'Full' }, { name: 'Bob', role: 'BADROLE' }]
+  }), /Bad KvK role/);
+  assert.equal(sheets.KvK._grid.length, 1, 'Failed kvkBatch must not create partial KvK rows');
+
+  const kb = ctx.admin_({
+    op: 'kvkBatch',
+    entries: [{ name: 'Alice', avail: 'Full', role: 'ATK' }, { name: 'Bob', avail: 'Start' }]
+  });
+  assert.equal(kb.ok, true);
+  assert.equal(kb.updated, 2);
+  assert.equal(sheets.KvK._grid[0][10], 'Availability', 'kvkBatch must auto-create K1 Availability header');
+  assert.equal(sheets.KvK._grid[1][9], 'ATK');
+  assert.equal(sheets.KvK._grid[1][10], 'Full');
+  assert.equal(sheets.KvK._grid[2][10], 'Start');
+
+  // 4. Frontend KvK paste-list uses kvkBatch and falls back to kvkSet on Unknown tool
+  resetState();
+  resetDom(['kvkAdmin', 'toast']);
+  state.admPass = 'secret';
+  state.kvkPasteOpen = true;
+  state.members = [
+    { name: 'Alice', gid: '1001', rank: 'R4', power: 500e6, mt: 2200, mtSort: 2200, s: {}, g: {} },
+    { name: 'Bob',   gid: '1002', rank: 'R3', power: 400e6, mt: 1900, mtSort: 1900, s: {}, g: {} }
+  ];
+  state.kvk = [];
+  renderKvkAdmin(true);
+  const ta = findAll(domIds.kvkAdmin, n => n.tagName === 'TEXTAREA')[0];
+  ta.value = 'Alice\nBob';
+  ta.dispatch('input');
+  const applyBtn = findAll(domIds.kvkAdmin, n => n.tagName === 'BUTTON' && /^Apply .*2 change/.test(n.textContent))[0];
+  assert.ok(applyBtn, 'Expected Apply button for 2 changes in KvK pasteListBox');
+  const ops = [];
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (_url, init) => {
+    const b = JSON.parse(init.body);
+    ops.push(b.op);
+    if (b.op === 'kvkBatch') return Promise.resolve({ json: () => Promise.resolve({ ok: false, error: 'Unknown tool' }) });
+    return Promise.resolve({ json: () => Promise.resolve({ ok: true, data: { ok: true, members: state.members, bear: [], kvk: state.kvk, reviews: [], settings: state.settings } }) });
+  };
+  try {
+    applyBtn.click();
+    await new Promise(r => setTimeout(r, 20));
+    assert.deepEqual(ops, ['kvkBatch', 'kvkSet', 'kvkSet'], 'KvK paste must try kvkBatch first then fall back to kvkSet on Unknown tool');
+  } finally {
     globalThis.fetch = origFetch;
   }
 });

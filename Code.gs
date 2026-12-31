@@ -52,21 +52,33 @@ function doGet(e) {
 }
 
 function doPost(e) {
-  var lock = LockService.getScriptLock();
   try {
-    lock.waitLock(20000);
     var req = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    var extOp = req.action === 'admin' && (req.op === 'mpFetch' || req.op === 'kvkSync' || req.op === 'postDiscord');
     var res;
-    if (req.action === 'bear') res = bearSave_(req);
-    else if (req.action === 'joiners') res = kvkJoinersSave_(req);
-    else if (req.action === 'admin') res = admin_(req);
-    else res = { ok: false, error: 'Unknown action' };
+    if (extOp) {
+      var auth = adminAuth_(req);
+      if (!auth.ok) res = auth;
+      else if (req.op === 'mpFetch') res = { ok: true, list: mpRoster_(true) };
+      else if (req.op === 'kvkSync') {
+        var res9 = kvkSync_(Math.max(0, parseInt(req.batch, 10) || 0), true);
+        res = { ok: true, batches: res9.batches, updated: res9.updated, pending: res9.pending };
+      } else {
+        sendDiscord_(req.channel === 'r4' ? 'r4' : 'main', req.text, req.pngBase64, req.filename);
+        res = { ok: true };
+      }
+    } else {
+      res = withScriptLock_(function () {
+        if (req.action === 'bear') return bearSave_(req);
+        if (req.action === 'joiners') return kvkJoinersSave_(req);
+        if (req.action === 'admin') return admin_(req);
+        return { ok: false, error: 'Unknown action' };
+      });
+    }
     if (res.ok && !res.data) res.data = publicData_();
     return json_(res);
   } catch (err) {
     return json_({ ok: false, error: String(err.message || err) });
-  } finally {
-    try { lock.releaseLock(); } catch (x) {}
   }
 }
 
@@ -93,6 +105,7 @@ function table_() {
 
 function findRow_(t, name) {
   var key = norm_(name);
+  if (!key) return -1;
   for (var r = 1; r < t.values.length; r++) {
     if (norm_(t.values[r][t.idx.name]) === key) return r;
   }
@@ -110,8 +123,9 @@ function settings_() {
   var rows = sheet_(SETTINGS).getDataRange().getValues();
   var map = {};
   rows.forEach(function (r) { map[String(r[0]).trim()] = r[1]; });
+  var rawPw = map['Admin password'];
   return {
-    password: String(map['Admin password'] || ''),
+    password: (rawPw === null || rawPw === undefined) ? '' : String(rawPw),
     sector: { ta14: sector_(map['Sector TA 14:00']), ta19: sector_(map['Sector TA 19:00']) },
     slSpawn: { sl14: spawn_(map['Spawn SL 14:00']), sl19: spawn_(map['Spawn SL 19:00']) },
     bearDate: date_(map['Bear date']),       // any Bear Hunt day (repeats every 2 days)
@@ -222,55 +236,81 @@ function mpRank_(m) {
 
 function mpMtFromPlayer_(m) {
   if (!m) return 0;
-  var r = m.ranks || m;
+  var r = m.ranks || (m.player && m.player.ranks) || (m.base && m.base.ranks) || m;
+  if (Array.isArray(r)) {
+    for (var j = 0; j < r.length; j++) {
+      var item = r[j] || {};
+      var ik = String(item.key || item.name || item.board || '').toLowerCase();
+      if (ik.indexOf('mystic') >= 0 && Number(item.value || item.score) > 0) return Number(item.value || item.score);
+    }
+    return 0;
+  }
   var direct = r.mystic_trial;
   if (direct && typeof direct === 'object') direct = direct.value || direct.score || 0;
   if (Number(direct) > 0) return Number(direct);
   if (r.leaderboards && Array.isArray(r.leaderboards)) {
     for (var i = 0; i < r.leaderboards.length; i++) {
-      var lb = r.leaderboards[i];
-      var k = String(lb.key || lb.name || '').toLowerCase();
+      var lb = r.leaderboards[i] || {};
+      var k = String(lb.key || lb.name || lb.board || '').toLowerCase();
       if (k.indexOf('mystic') >= 0 && Number(lb.value || lb.score) > 0) return Number(lb.value || lb.score);
     }
   }
   return 0;
 }
 
+function mpExtractMember_(m, mtMap) {
+  if (!m || typeof m !== 'object') return null;
+  var p = (m.player && typeof m.player === 'object') ? m.player : ((m.base && typeof m.base === 'object') ? m.base : m);
+  var gid = String(m.governor_id || p.governor_id || m.fid || p.fid || m.uid || p.uid || '').trim();
+  var al = p.alliance || m.alliance;
+  var rankLbl = mpRank_(p) || mpRank_(m) || (al ? mpRank_({ alliance_rank: al.rank, alliance_rank_label: al.rank_label }) : '');
+  var mtVal = mpMtFromPlayer_(m) || (mtMap && gid ? mtMap[gid] : 0) || 0;
+  var nm = String(p.nick_name || p.name || m.nick_name || m.name || '').trim();
+  if (!nm) return null;
+  return {
+    gid: gid,
+    name: nm,
+    power: Number(p.power != null ? p.power : m.power) || 0,
+    tc: Number(p.town_center_level != null ? p.town_center_level : m.town_center_level) || 0,
+    rank: rankLbl,
+    mt: mtVal
+  };
+}
+
 // whole alliance + Mystic Trial (uses members_full for ALL members on manual sync, falls back to top-100 board)
 function mpRoster_(useFull) {
   var s = settingsMap_();
   var kid = String(s['MightPulse kingdom'] || '745').trim(), tag = String(s['MightPulse tag'] || 'HAZ').trim();
-  var members = [], hasRanks = false;
+  var members = [], usedFull = false;
   if (useFull) {
     try {
-      var af = mpGet_('/alliances/' + encodeURIComponent(kid) + '/' + encodeURIComponent(tag) + '?include=info,members_full');
-      var mf = firstArray_(af, ['members', 'roster']);
-      if (mf.length) {
-        members = mf;
-        hasRanks = mf.some(function (m) { return mpMtFromPlayer_(m) > 0; });
+      var af = mpGet_('/alliances/' + encodeURIComponent(kid) + '/' + encodeURIComponent(tag) + '?include=info,members_full&wait=25');
+      var mf = firstArray_(af, ['members', 'members_full', 'roster']);
+      var parsedFull = mf.map(function (m) { return mpExtractMember_(m, null); }).filter(Boolean);
+      if (parsedFull.length) {
+        members = parsedFull;
+        usedFull = true;
       }
-    } catch (x0) {}
+    } catch (x0) {
+      var msg0 = String((x0 && x0.message) || x0 || '');
+      if (/limit reached|key|not found/i.test(msg0)) throw x0;
+    }
   }
   if (!members.length) {
     var a = mpGet_('/alliances/' + encodeURIComponent(kid) + '/' + encodeURIComponent(tag) + '?include=info,roster');
-    members = firstArray_(a, ['members', 'roster']);
+    var rawList = firstArray_(a, ['members', 'roster']);
+    var mt = {};
+    if (rawList.length) {
+      try {
+        var rb = mpGet_('/kingdoms/' + encodeURIComponent(kid) + '/ranks?board=mystic_trial&limit=100');
+        var rows = (rb.board && rb.board.rows) || (rb.boards && rb.boards[0] && rb.boards[0].rows) || firstArray_(rb, ['rows', 'ranks', 'entries']);
+        rows.forEach(function (e) { var id = String(e.governor_id || e.fid || e.uid || ''); if (id) mt[id] = Number(e.score) || 0; });
+      } catch (x) {}
+    }
+    members = rawList.map(function (m) { return mpExtractMember_(m, mt); }).filter(Boolean);
   }
   if (!members.length) throw new Error('MightPulse returned no members for ' + tag + ' in ' + kid);
-  var mt = {};
-  if (!hasRanks) {
-    try {
-      var rb = mpGet_('/kingdoms/' + encodeURIComponent(kid) + '/ranks?board=mystic_trial&limit=100');
-      var rows = (rb.board && rb.board.rows) || (rb.boards && rb.boards[0] && rb.boards[0].rows) || firstArray_(rb, ['rows', 'ranks', 'entries']);
-      rows.forEach(function (e) { var id = String(e.governor_id || e.fid || e.uid || ''); if (id) mt[id] = Number(e.score) || 0; });
-    } catch (x) {}
-  }
-  return members.map(function (m) {
-    var gid = String(m.governor_id || m.fid || m.uid || '');
-    var rankLbl = mpRank_(m) || (m.alliance ? mpRank_({ alliance_rank: m.alliance.rank, alliance_rank_label: m.alliance.rank_label }) : '');
-    var mtVal = mpMtFromPlayer_(m) || mt[gid] || 0;
-    return { gid: gid, name: String(m.nick_name || m.name || '').trim(), power: Number(m.power) || 0,
-      tc: Number(m.town_center_level) || 0, rank: rankLbl, mt: mtVal };
-  }).filter(function (m) { return m.name; });
+  return members;
 }
 
 function settingsMap_() {
@@ -291,9 +331,24 @@ function withScriptLock_(fn) {
 function mpDailyUpdate() {
   var list = mpRoster_(false);
   withScriptLock_(function () { syncList_(table_(), list, false); });
-  // KvK: troops + arena heroes + ranks (full MT for all 107 members!), 50 players per call
+  // KvK: troops + arena heroes + ranks (full MT for all members), 50 players per call
   var b = 0, n = 0;
-  do { if (b) Utilities.sleep(62000); var res = kvkSync_(b, true); n = res.batches; b++; } while (b < n && b < 4);
+  do {
+    if (b) Utilities.sleep(62000);
+    var res = null;
+    try {
+      res = kvkSync_(b, true);
+    } catch (e) {
+      if (/limit reached/i.test(String(e && e.message || ''))) {
+        Utilities.sleep(62000);
+        res = kvkSync_(b, true);
+      } else {
+        throw e;
+      }
+    }
+    n = res.batches;
+    b++;
+  } while (b < n && b < 4);
 }
 
 // Bulk update: changes are made in memory, then written with a few setValues calls (one per changed column)
@@ -307,7 +362,15 @@ function syncList_(t, list, addNew) {
     var nm = String(p.name || '').trim();
     if (!nm || nm.length > 40) return;
     var gid = String(p.gid || '').trim();
-    var rr = gid && byGid[gid] ? byGid[gid] : findRow_(t, nm);
+    var rr = (gid && byGid[gid]) ? byGid[gid] : -1;
+    if (rr < 0) {
+      var cand = findRow_(t, nm);
+      if (cand >= 1) {
+        var existingGid = String(t.values[cand][t.idx.gid] || '').trim();
+        // Never hijack a row that already belongs to a different GID
+        if (!gid || !existingGid || existingGid === gid) rr = cand;
+      }
+    }
     if (rr < 0) {
       if (!addNew) return;
       for (var k = 0; k < newRows.length; k++) if (norm_(newRows[k][t.idx.name]) === norm_(nm)) return;
@@ -320,7 +383,7 @@ function syncList_(t, list, addNew) {
     var ch = false;
     var oldNm = String(t.values[rr][t.idx.name]);
     var rowGid = gid || String(t.values[rr][t.idx.gid] || '').trim();
-    if (gid && String(t.values[rr][t.idx.gid]).trim() !== gid) { set(rr, 'gid', gid); ch = true; }
+    if (gid && String(t.values[rr][t.idx.gid] || '').trim() !== gid) { set(rr, 'gid', gid); byGid[gid] = rr; ch = true; }
     if (norm_(oldNm) !== norm_(nm) && findRow_(t, nm) < 0) { set(rr, 'name', nm); renamed.push({ gid: rowGid, oldName: oldNm, newName: nm }); ch = true; }
     if (p.rank && String(t.values[rr][t.idx.rank]) !== String(p.rank)) { set(rr, 'rank', String(p.rank)); ch = true; }
     ['power', 'mt', 'tc'].forEach(function (k2) {
@@ -362,8 +425,10 @@ function kvkRows_() {
     var heroes = [], joiners = {};
     try { heroes = JSON.parse(String(v[r][5] || '[]')); } catch (x) {}
     try { joiners = JSON.parse(String(v[r][7] || '{}')); } catch (x2) {}
+    var mpVal = v[r][6] instanceof Date ? Utilities.formatDate(v[r][6], 'Etc/UTC', 'yyyy-MM-dd HH:mm') : String(v[r][6] || '').slice(0, 16);
+    var juVal = date_(v[r][8]) || String(v[r][8] || '').slice(0, 10);
     out.push({ gid: String(v[r][0]).trim(), name: String(v[r][1]), inf: String(v[r][2] || ''), cav: String(v[r][3] || ''), arc: String(v[r][4] || ''),
-      heroes: heroes, mp: String(v[r][6] || '').slice(0, 16), joiners: joiners, jUpdated: String(v[r][8] || '').slice(0, 10),
+      heroes: heroes, mp: mpVal, joiners: joiners, jUpdated: juVal,
       role: String(v[r][9] || ''), avail: String(v[r][10] || '') });
   }
   return out;
@@ -407,8 +472,9 @@ function kvkSync_(batch, useLock) {
   var batches = Math.ceil(ids.length / 50) || 1;
   var part = ids.slice(batch * 50, batch * 50 + 50);
   if (!part.length) return { ok: true, batches: batches, updated: 0, pending: 0 };
-  var res = mpGet_('/players?ids=' + part.join(',') + '&include=base,troops,heroes,ranks');
-  var players = firstArray_(res, ['players']);
+  var res = mpGet_('/players?ids=' + part.join(',') + '&include=base,troops,heroes,ranks&wait=20');
+  var players = Array.isArray(res && res.players) ? res.players
+    : (res && res.data && Array.isArray(res.data.players) ? res.data.players : []);
   var apply = function () {
     var tNow = table_(), names = {}, rowByGid = {};
     for (var r2 = 1; r2 < tNow.values.length; r2++) {
@@ -417,15 +483,25 @@ function kvkSync_(batch, useLock) {
     }
     var kt = kvkSheet_(), updated = 0, mtDirty = false;
     players.forEach(function (p) {
-      var gid2 = String(p.governor_id || p.fid || p.id || '').trim();
+      var pBase = (p && p.player && typeof p.player === 'object') ? p.player : p;
+      var gid2 = String((p && (p.governor_id || p.fid || p.id)) || (pBase && (pBase.governor_id || pBase.fid || pBase.id)) || '').trim();
       if (!names[gid2]) return;
-      var tr = p.troops || {};
-      var row = kvkRowFor_(kt, gid2, names[gid2]);
-      kt.values[row][0] = gid2; kt.values[row][1] = names[gid2];
-      if (p.troops) { kt.values[row][2] = troopTxt_(tr.infantry); kt.values[row][3] = troopTxt_(tr.cavalry); kt.values[row][4] = troopTxt_(tr.archer || tr.archers); }
-      if (p.heroes) kt.values[row][5] = JSON.stringify(heroList_(p.heroes));
-      kt.values[row][6] = stamp_();
+      var tr = (p && p.troops) || null;
+      var infT = tr ? troopTxt_(tr.infantry) : '';
+      var cavT = tr ? troopTxt_(tr.cavalry) : '';
+      var arcT = tr ? troopTxt_(tr.archer || tr.archers) : '';
+      var heroesArr = p && p.heroes ? heroList_(p.heroes) : [];
       var mtNew = mpMtFromPlayer_(p);
+      var hasAny = !!(infT || cavT || arcT || heroesArr.length || mtNew > 0);
+      if (!hasAny) return;
+      var row = kvkRowFor_(kt, gid2, names[gid2]);
+      while (kt.values[row].length < 7) kt.values[row].push('');
+      kt.values[row][0] = gid2; kt.values[row][1] = names[gid2];
+      if (infT) kt.values[row][2] = infT;
+      if (cavT) kt.values[row][3] = cavT;
+      if (arcT) kt.values[row][4] = arcT;
+      if (heroesArr.length) kt.values[row][5] = JSON.stringify(heroesArr);
+      kt.values[row][6] = stamp_();
       var rr2 = rowByGid[gid2];
       if (mtNew > 0 && rr2 >= 1 && num_(tNow.values[rr2][tNow.idx.mt]) !== mtNew) {
         tNow.values[rr2][tNow.idx.mt] = mtNew;
@@ -433,7 +509,13 @@ function kvkSync_(batch, useLock) {
       }
       updated++;
     });
-    if (kt.values.length > 1) kt.sh.getRange(2, 1, kt.values.length - 1, 7).setValues(kt.values.slice(1).map(function (x) { return x.slice(0, 7); }));
+    if (kt.values.length > 1) {
+      kt.sh.getRange(2, 1, kt.values.length - 1, 7).setValues(kt.values.slice(1).map(function (x) {
+        var out7 = x.slice(0, 7);
+        while (out7.length < 7) out7.push('');
+        return out7;
+      }));
+    }
     if (mtDirty && tNow.values.length > 1) {
       var mtCol = tNow.idx.mt, mtOut = [];
       for (var r3 = 1; r3 < tNow.values.length; r3++) mtOut.push([tNow.values[r3][mtCol]]);
@@ -442,7 +524,7 @@ function kvkSync_(batch, useLock) {
     return updated;
   };
   var updated = useLock ? withScriptLock_(apply) : apply();
-  var pending = (firstArray_(res && res.pending, ['players', 'ids'])).length;
+  var pending = typeof (res && res.pending) === 'number' ? res.pending : (firstArray_(res && res.pending, ['players', 'ids'])).length;
   return { ok: true, batches: batches, updated: updated, pending: pending };
 }
 
@@ -580,7 +662,7 @@ function bearRows_() {
   for (var r = 1; r < v.length; r++) {
     if (!v[r][0] && !v[r][1]) continue;
     out.push({ gid: String(v[r][0]).trim(), name: String(v[r][1]), pref: String(v[r][2]), tg: Number(v[r][3]) || 0,
-      pin: Number(v[r][4]) || 0, placed: Number(v[r][5]) || 0, updated: String(v[r][6] || '').slice(0, 10),
+      pin: Number(v[r][4]) || 0, placed: Number(v[r][5]) || 0, updated: date_(v[r][6]) || String(v[r][6] || '').slice(0, 10),
       d: [String(v[r][7] || ''), String(v[r][8] || ''), String(v[r][9] || '')].filter(function (x) { return x; }) });
   }
   return out;
@@ -604,25 +686,38 @@ function bearSetCell_(bt, r, col, v) {
   bt.sh.getRange(r + 1, col + 1).setValue(v);
 }
 
-function bearDamage_(list) {
+function bearDamage_(list, today) {
   var a = (list || []).map(function (x) { return Math.round(Number(x) || 0); }).filter(function (x) { return x > 0; });
   if (!a.length) return '';
   if (a.length > 5) throw new Error('Max 5 rallies');
   a.forEach(function (x) { if (x < 1e6 || x > 2e10) throw new Error('Rally damage looks wrong: ' + x + '. Use full numbers like 750M.'); });
-  return stamp_().slice(0, 10) + '|' + a.join(',');
+  return (today || stamp_().slice(0, 10)) + '|' + a.join(',');
 }
 
-function bearApply_(bt, r, req, name, gid) {
+function bearValidateReq_(req) {
+  var out = {};
+  if (req.pref !== undefined) out.pref = oneOf_(req.pref, ['14', '19', 'Both', 'No', '']);
+  if (req.tg !== undefined) {
+    if (req.tg === '' || req.tg === null) {
+      out.tg = '';
+    } else {
+      var tg = parseInt(req.tg, 10);
+      if (isNaN(tg) || tg < 0 || tg > 8) throw new Error('TG must be 0-8');
+      out.tg = tg;
+    }
+  }
+  out.entry = bearDamage_(req.dmg);
+  return out;
+}
+
+function bearApply_(bt, r, req, name, gid, pre) {
+  var v = pre || bearValidateReq_(req);
   bearSetCell_(bt, r, 1, name);
   if (gid) bearSetCell_(bt, r, 0, gid);
-  if (req.pref !== undefined) bearSetCell_(bt, r, 2, oneOf_(req.pref, ['14', '19', 'Both', 'No', '']));
-  if (req.tg !== undefined && req.tg !== '') {
-    var tg = parseInt(req.tg, 10); if (isNaN(tg) || tg < 0 || tg > 8) throw new Error('TG must be 0-8');
-    bearSetCell_(bt, r, 3, tg);
-  }
-  var entry = bearDamage_(req.dmg);
-  if (entry && entry !== String(bt.values[r][7] || '')) {
-    bearSetCell_(bt, r, 9, bt.values[r][8]); bearSetCell_(bt, r, 8, bt.values[r][7]); bearSetCell_(bt, r, 7, entry);
+  if (req.pref !== undefined) bearSetCell_(bt, r, 2, v.pref);
+  if (req.tg !== undefined) bearSetCell_(bt, r, 3, v.tg);
+  if (v.entry && v.entry !== String(bt.values[r][7] || '')) {
+    bearSetCell_(bt, r, 9, bt.values[r][8]); bearSetCell_(bt, r, 8, bt.values[r][7]); bearSetCell_(bt, r, 7, v.entry);
     bearSetCell_(bt, r, 6, stamp_());
   }
 }
@@ -633,10 +728,12 @@ function bearSave_(req) {
   var t = table_();
   var r = findRow_(t, req.name);
   if (r < 0) return { ok: false, error: 'Player not found.' };
+  var pre = bearValidateReq_({ pref: req.pref, tg: req.tg, dmg: req.dmg });
   var name = String(t.values[r][t.idx.name]);
+  var gid = String(t.values[r][t.idx.gid] || '').trim();
   var bt = bearTable_();
-  var br = bearRowFor_(bt, String(t.values[r][t.idx.gid] || '').trim(), name);
-  bearApply_(bt, br, { pref: req.pref, tg: req.tg, dmg: req.dmg }, name, String(t.values[r][t.idx.gid] || '').trim());
+  var br = bearRowFor_(bt, gid, name);
+  bearApply_(bt, br, { pref: req.pref, tg: req.tg, dmg: req.dmg }, name, gid, pre);
   return { ok: true };
 }
 
@@ -669,23 +766,31 @@ function oneOf_(v, list) {
 // R4/R5 login check: R4/R5 password, or the owner's name + own PIN. Returns {ok:true} or an error.
 function adminAuth_(req, s) {
   s = s || settings_();
-  if (fails_('fail:admin') >= MAX_ADMIN_FAILS) {
-    return { ok: false, error: 'Too many wrong passwords. Try again in 15 minutes.' };
-  }
   if (req.ownerName) {
-    // owner login: name + own PIN. The very first time the R4/R5 password is needed too, to set the PIN.
+    // owner login: name + own PIN (isolated from fail:admin so wrong-password spam cannot lock out owner)
     var to = table_(), ro = findRow_(to, req.ownerName);
     if (ro < 0 || String(to.values[ro][to.idx.gid] || '').trim() !== OWNER_GID) return { ok: false, error: 'This login is only for the alliance owner.' };
     var po = String(req.ownerPin || '');
     if (!/^\d{4}$/.test(po)) return { ok: false, error: 'PIN must be 4 digits.' };
     var first = String(to.values[ro][to.idx.pin]) === '';
-    if (first && s.password && String(req.password || '') !== s.password) {
-      addFail_('fail:admin');
-      return { ok: false, error: 'First owner login: also type the R4/R5 password. It sets your PIN.' };
+    if (first && s.password) {
+      if (fails_('fail:admin') >= MAX_ADMIN_FAILS) {
+        return { ok: false, error: 'Too many wrong passwords. Try again in 15 minutes.' };
+      }
+      if (String(req.password || '') !== s.password) {
+        addFail_('fail:admin');
+        return { ok: false, error: 'First owner login: also type the R4/R5 password. It sets your PIN.' };
+      }
     }
     var co = checkPin_(to, ro, String(to.values[ro][to.idx.name]), po);
     if (!co.ok) return co;
-  } else if (s.password && String(req.password || '') !== s.password) {
+    clearFails_('fail:admin');
+    return { ok: true };
+  }
+  if (fails_('fail:admin') >= MAX_ADMIN_FAILS) {
+    return { ok: false, error: 'Too many wrong passwords. Try again in 15 minutes.' };
+  }
+  if (s.password && String(req.password || '') !== s.password) {
     // empty password in Settings = open mode (no login needed, for testing)
     addFail_('fail:admin');
     return { ok: false, error: 'Wrong R4/R5 password.' };
@@ -743,7 +848,7 @@ function admin_(req) {
       // TriClash: max 2 Commanders, picked by R4/R5
       var cmds = 0;
       for (var c = 1; c < t.values.length; c++) {
-        if (c !== r && String(t.values[c][t.idx['g_' + ev]]) === 'CMD') cmds++;
+        if (c !== r && String(t.values[c][t.idx['g_' + ev]]) === 'CMD' && String(t.values[c][t.idx[ev]]) === 'Yes') cmds++;
       }
       if (cmds >= 2) throw new Error('Max 2 Commanders. Remove one first.');
     }
@@ -779,6 +884,41 @@ function admin_(req) {
     applySignup_(t, r2, req.s || {});
     setCell_(t, r2, 'updated', stamp_() + ' (R4/R5)');
     return { ok: true };
+  }
+
+  if (op === 'batchSignup') {
+    var evB = oneOf_(req.ev, EVENTS);
+    var updates = req.updates || [];
+    if (!Array.isArray(updates) || !updates.length) throw new Error('No signup updates');
+    if (updates.length > 150) throw new Error('Too many updates (max 150)');
+    var planS = [];
+    updates.forEach(function (it) {
+      if (!it || !it.name) throw new Error('Missing player name in batch');
+      var rRow = mustRow_(t, it.name);
+      var valS = oneOf_(it.val, ['Yes', 'No', '']);
+      planS.push({ r: rRow, val: valS });
+    });
+    var evCol = t.idx[evB], gCol = t.idx['g_' + evB], updCol = t.idx.updated;
+    var stampB = stamp_() + ' (R4/R5)';
+    var changedS = 0;
+    planS.forEach(function (it) {
+      var prevVal = String(t.values[it.r][evCol] || '');
+      var prevGrp = String(t.values[it.r][gCol] || '');
+      if (prevVal === it.val && (it.val === 'Yes' || !prevGrp)) return;
+      t.values[it.r][evCol] = it.val;
+      if (it.val !== 'Yes') t.values[it.r][gCol] = '';
+      t.values[it.r][updCol] = stampB;
+      changedS++;
+    });
+    var nS = t.values.length - 1;
+    if (changedS > 0 && nS > 0) {
+      [evCol, gCol, updCol].forEach(function (col) {
+        var outC = [];
+        for (var iS = 1; iS <= nS; iS++) outC.push([t.values[iS][col]]);
+        t.sh.getRange(2, col + 1, nS, 1).setValues(outC);
+      });
+    }
+    return { ok: true, updated: changedS };
   }
 
   if (op === 'newWeek') {
@@ -831,12 +971,14 @@ function admin_(req) {
     var r5 = mustRow_(t, req.name);
     var oldName5 = String(t.values[r5][t.idx.name]);
     var gid5 = String(t.values[r5][t.idx.gid] || '').trim();
-    if (req.rank) setCell_(t, r5, 'rank', String(req.rank));
-    ['power', 'mt', 'tc'].forEach(function (k) { if (req[k] !== undefined && req[k] !== '') setCell_(t, r5, k, num_(req[k])); });
     var nn = String(req.newName || '').trim();
     if (nn && nn !== oldName5) {
       if (nn.length > 40) throw new Error('Name too long');
       if (norm_(nn) !== norm_(oldName5) && findRow_(t, nn) >= 0) throw new Error('Player already exists');
+    }
+    if (req.rank) setCell_(t, r5, 'rank', String(req.rank));
+    ['power', 'mt', 'tc'].forEach(function (k) { if (req[k] !== undefined && req[k] !== '') setCell_(t, r5, k, num_(req[k])); });
+    if (nn && nn !== oldName5) {
       setCell_(t, r5, 'name', nn);
       renameInAuxSheets_(gid5, oldName5, nn);
     }
@@ -846,10 +988,10 @@ function admin_(req) {
   if (op === 'mpFetch') return { ok: true, list: mpRoster_(true) };
 
   if (op === 'syncRoster') {
-    // list: [{name, power, mt, rank, tc, gid}] -> add new, update; remove only names in req.remove
+    // list: [{name, power, mt, rank, tc, gid}] -> remove departing players first, then add/update
     var list = req.list || [];
     if (list.length > 150) throw new Error('Too many lines (max 150)');
-    var res = syncList_(t, list, true), removed = 0;
+    var removed = 0;
     (req.remove || []).forEach(function (nm3) {
       var t2 = table_(), r6 = findRow_(t2, nm3);
       if (r6 >= 1) {
@@ -860,6 +1002,8 @@ function admin_(req) {
         removed++;
       }
     });
+    var tAfter = removed ? table_() : t;
+    var res = syncList_(tAfter, list, true);
     return { ok: true, added: res.added, updated: res.updated, removed: removed };
   }
 
@@ -879,16 +1023,20 @@ function admin_(req) {
 
   if (op === 'bearSet') {
     var rb = mustRow_(t, req.name);
+    var sl;
+    if (req.slot !== undefined) {
+      sl = parseInt(req.slot, 10) || 0;
+      if (sl < 0 || sl > BEAR_SLOTS) throw new Error('Bad slot');
+    }
+    var preB = bearValidateReq_(req);
     var nmb = String(t.values[rb][t.idx.name]), gidb = String(t.values[rb][t.idx.gid] || '').trim();
     var bt = bearTable_(), br = bearRowFor_(bt, gidb, nmb);
     if (req.clearDmg) { bearSetCell_(bt, br, 7, ''); bearSetCell_(bt, br, 8, ''); bearSetCell_(bt, br, 9, ''); }
     if (req.slot !== undefined) {
-      var sl = parseInt(req.slot, 10) || 0;
-      if (sl < 0 || sl > BEAR_SLOTS) throw new Error('Bad slot');
       if (sl) for (var q = 1; q < bt.values.length; q++) if (q !== br && Number(bt.values[q][4]) === sl) bearSetCell_(bt, q, 4, '');
       bearSetCell_(bt, br, 4, sl || '');
     }
-    bearApply_(bt, br, req, nmb, gidb);
+    bearApply_(bt, br, req, nmb, gidb, preB);
     return { ok: true };
   }
 
@@ -896,6 +1044,7 @@ function admin_(req) {
     var entries = req.entries || [];
     if (!Array.isArray(entries) || !entries.length) throw new Error('No Bear entries to save');
     if (entries.length > 120) throw new Error('Too many Bear entries (max 120)');
+    var nowB = stamp_(), todayB = nowB.slice(0, 10);
     var plan = [], seenB = {};
     entries.forEach(function (it) {
       if (!it || !it.name) throw new Error('Missing player name in batch');
@@ -904,11 +1053,11 @@ function admin_(req) {
       var key2 = gid2 || norm_(nm2);
       if (seenB[key2]) throw new Error('Duplicate player in batch: ' + nm2);
       seenB[key2] = 1;
-      var entry2 = bearDamage_(it.dmg);
+      var entry2 = bearDamage_(it.dmg, todayB);
       if (!entry2) throw new Error('No rally damage for ' + nm2);
       plan.push({ name: nm2, gid: gid2, entry: entry2 });
     });
-    var btb = bearTable_(), saved = 0, skipped = 0, nowB = stamp_();
+    var btb = bearTable_(), saved = 0, skipped = 0;
     plan.forEach(function (it) {
       var br2 = bearRowFor_(btb, it.gid, it.name);
       while (btb.values[br2].length < 10) btb.values[br2].push('');
@@ -933,15 +1082,22 @@ function admin_(req) {
   }
 
   if (op === 'bearSwap') {
-    // pins: [{name, slot}] (1 = move to a free place, 2 = swap) - written together, other pins on those places are cleared
+    // pins: [{name, slot}] (1 = move to a free place, 2 = swap) - validated upfront before any sheet write
     var pins = req.pins || [];
     if (!pins.length || pins.length > 2) throw new Error('Pick one or two players');
-    var bts = bearTable_(), todo = [];
+    var parsedPins = [];
     pins.forEach(function (pn) {
       var rs = mustRow_(t, pn.name), sls = parseInt(pn.slot, 10) || 0;
       if (sls < 1 || sls > BEAR_SLOTS) throw new Error('Bad slot');
       var nms = String(t.values[rs][t.idx.name]), gids = String(t.values[rs][t.idx.gid] || '').trim();
-      todo.push({ r: bearRowFor_(bts, gids, nms), slot: sls, name: nms, gid: gids });
+      parsedPins.push({ slot: sls, name: nms, gid: gids, rRoster: rs });
+    });
+    if (parsedPins.length === 2) {
+      if (parsedPins[0].rRoster === parsedPins[1].rRoster) throw new Error('Pick two different players');
+      if (parsedPins[0].slot === parsedPins[1].slot) throw new Error('Slots must be different');
+    }
+    var bts = bearTable_(), todo = parsedPins.map(function (x) {
+      return { r: bearRowFor_(bts, x.gid, x.name), slot: x.slot, name: x.name, gid: x.gid };
     });
     var mineR = todo.map(function (x) { return x.r; }), mineS = todo.map(function (x) { return x.slot; });
     for (var qs = 1; qs < bts.values.length; qs++) {
@@ -952,7 +1108,7 @@ function admin_(req) {
   }
 
   if (op === 'bearPublish') {
-    // placed: { governorName: slot } -> written in one block (matched by gid first, then name)
+    // placed: { governorName: slot } -> written in one block (matched by gid when present, else by name)
     var placed = req.placed || {}, bt2 = bearTable_();
     var tr = table_();
     var byGid2 = {}, byName2 = {};
@@ -969,7 +1125,7 @@ function admin_(req) {
     var col = [];
     for (var q2 = 1; q2 < bt2.values.length; q2++) {
       var rowGid2 = String(bt2.values[q2][0] || '').trim();
-      var pv = (rowGid2 && byGid2[rowGid2] !== undefined) ? byGid2[rowGid2] : (byName2[norm_(bt2.values[q2][1])] || 0);
+      var pv = rowGid2 ? (byGid2[rowGid2] || 0) : (byName2[norm_(bt2.values[q2][1])] || 0);
       col.push([pv > 0 && pv <= BEAR_SLOTS ? pv : '']);
     }
     if (col.length) bt2.sh.getRange(2, 6, col.length, 1).setValues(col);
@@ -989,19 +1145,67 @@ function admin_(req) {
 
   if (op === 'kvkSet') {
     // R4/R5: lead/group role (ATK / DEF / ATK1..6 / DEF1..6 / OFF / ''), availability (Full / Start / End / ''), and/or joiner heroes
-    var rk = mustRow_(t, req.name), kt9 = kvkSheet_();
-    var kr9 = kvkRowFor_(kt9, String(t.values[rk][t.idx.gid] || '').trim(), String(t.values[rk][t.idx.name]));
+    var rk = mustRow_(t, req.name);
+    var rVal;
     if (req.role !== undefined) {
-      var rVal = String(req.role == null ? '' : req.role);
+      rVal = String(req.role == null ? '' : req.role);
       if (!/^((ATK|DEF)[1-6]?|OFF|)$/.test(rVal)) throw new Error('Bad KvK role: ' + rVal);
-      kvkSet_(kt9, kr9, 9, rVal);
     }
+    var avVal;
+    if (req.avail !== undefined) avVal = oneOf_(req.avail, ['Full', 'Start', 'End', '']);
+    var kt9 = kvkSheet_();
+    var kr9 = kvkRowFor_(kt9, String(t.values[rk][t.idx.gid] || '').trim(), String(t.values[rk][t.idx.name]));
+    if (req.role !== undefined) kvkSet_(kt9, kr9, 9, rVal);
     if (req.avail !== undefined) {
       if (!kt9.values[0] || !kt9.values[0][10]) kvkSet_(kt9, 0, 10, 'Availability');
-      kvkSet_(kt9, kr9, 10, oneOf_(req.avail, ['Full', 'Start', 'End', '']));
+      kvkSet_(kt9, kr9, 10, avVal);
     }
     if (req.joiners !== undefined) { kvkSet_(kt9, kr9, 7, joinersClean_(req.joiners, settings_().kvk.heroes)); kvkSet_(kt9, kr9, 8, stamp_()); }
     return { ok: true };
+  }
+
+  if (op === 'kvkBatch') {
+    var kEntries = req.entries || [];
+    if (!Array.isArray(kEntries) || !kEntries.length) throw new Error('No KvK updates');
+    if (kEntries.length > 150) throw new Error('Too many KvK updates (max 150)');
+    var kPlan = [], needAvailHdr = false;
+    kEntries.forEach(function (it) {
+      if (!it || !it.name) throw new Error('Missing player name in batch');
+      var rRowK = mustRow_(t, it.name);
+      var itemK = {
+        gid: String(t.values[rRowK][t.idx.gid] || '').trim(),
+        name: String(t.values[rRowK][t.idx.name])
+      };
+      if (it.role !== undefined) {
+        var rvK = String(it.role == null ? '' : it.role);
+        if (!/^((ATK|DEF)[1-6]?|OFF|)$/.test(rvK)) throw new Error('Bad KvK role: ' + rvK);
+        itemK.role = rvK;
+      }
+      if (it.avail !== undefined) {
+        itemK.avail = oneOf_(it.avail, ['Full', 'Start', 'End', '']);
+        needAvailHdr = true;
+      }
+      kPlan.push(itemK);
+    });
+    var ktB = kvkSheet_();
+    if (needAvailHdr && (!ktB.values[0] || !ktB.values[0][10])) kvkSet_(ktB, 0, 10, 'Availability');
+    var updatedK = 0;
+    kPlan.forEach(function (it) {
+      var krB = kvkRowFor_(ktB, it.gid, it.name);
+      while (ktB.values[krB].length < 11) ktB.values[krB].push('');
+      var chK = false;
+      if (it.role !== undefined && String(ktB.values[krB][9] || '') !== it.role) { ktB.values[krB][9] = it.role; chK = true; }
+      if (it.avail !== undefined && String(ktB.values[krB][10] || '') !== it.avail) { ktB.values[krB][10] = it.avail; chK = true; }
+      if (chK) updatedK++;
+    });
+    if (ktB.values.length > 1) {
+      var outKB = [];
+      for (var iK = 1; iK < ktB.values.length; iK++) {
+        outKB.push([ktB.values[iK][9] || '', ktB.values[iK][10] || '']);
+      }
+      ktB.sh.getRange(2, 10, outKB.length, 2).setValues(outKB);
+    }
+    return { ok: true, updated: updatedK };
   }
 
   if (op === 'kvkReset') {
@@ -1130,34 +1334,104 @@ function restoreBackup_(id) {
 
   if (found.kind === 'newWeek') {
     var t = table_();
-    var rows = payload.rows || [];
-    rows.forEach(function (item) {
+    var n = t.values.length - 1;
+    var scope = payload.scope || 'all';
+    var fallbackKeys = scope === 'ta' ? ['ta14', 'ta19', 'g_ta14', 'g_ta19']
+      : scope === 'sl' ? ['sl14', 'sl19', 'g_sl14', 'g_sl19']
+      : ['sl14', 'sl19', 'ta14', 'ta19', 'g_sl14', 'g_sl19', 'g_ta14', 'g_ta19', 'viking', 'vtroops', 'updated'];
+    var keys = (Array.isArray(payload.keys) && payload.keys.length ? payload.keys : fallbackKeys)
+      .filter(function (k) { return t.idx[k] !== undefined; });
+    var dirtyCols = {};
+    keys.forEach(function (k) {
+      dirtyCols[k] = 1;
+      for (var i = 1; i <= n; i++) t.values[i][t.idx[k]] = '';
+    });
+    var byGid = {};
+    for (var g = 1; g <= n; g++) {
+      var rg = String(t.values[g][t.idx.gid] || '').trim();
+      if (rg) byGid[rg] = g;
+    }
+    (payload.rows || []).forEach(function (item) {
       var idx = -1;
-      if (item.gid) {
-        for (var i = 1; i < t.values.length; i++) {
-          if (String(t.values[i][t.idx.gid] || '').trim() === item.gid) { idx = i; break; }
-        }
-      }
-      if (idx < 0 && item.name) idx = findRow_(t, item.name);
+      if (item.gid) idx = byGid[String(item.gid).trim()] || -1;
+      else if (item.name) idx = findRow_(t, item.name);
       if (idx < 1) return;
       var vals = item.vals || {};
       Object.keys(vals).forEach(function (k) {
-        if (t.idx[k] !== undefined) setCell_(t, idx, k, vals[k]);
+        if (t.idx[k] !== undefined) {
+          t.values[idx][t.idx[k]] = vals[k];
+          dirtyCols[k] = 1;
+        }
       });
       restored++;
     });
+    if (n > 0) {
+      Object.keys(dirtyCols).forEach(function (k) {
+        var col = t.idx[k], out = [];
+        for (var i2 = 1; i2 <= n; i2++) out.push([t.values[i2][col]]);
+        t.sh.getRange(2, col + 1, n, 1).setValues(out);
+      });
+    }
     return { ok: true, restored: restored, label: found.label };
   }
 
   if (found.kind === 'kvkReset') {
     var kt = kvkSheet_();
+    var tr = table_();
     if (!kt.values[0] || !kt.values[0][10]) kvkSet_(kt, 0, 10, 'Availability');
+    for (var ki = 1; ki < kt.values.length; ki++) {
+      while (kt.values[ki].length < 11) kt.values[ki].push('');
+      kt.values[ki][9] = '';
+      kt.values[ki][10] = '';
+    }
+    var ktByGid = {}, ktByNameNoGid = {};
+    for (var kj = 1; kj < kt.values.length; kj++) {
+      var kg = String(kt.values[kj][0] || '').trim();
+      if (kg) ktByGid[kg] = kj;
+      else {
+        var kn = norm_(kt.values[kj][1]);
+        if (kn) ktByNameNoGid[kn] = kj;
+      }
+    }
+    var rByGid = {};
+    for (var rj = 1; rj < tr.values.length; rj++) {
+      var rg2 = String(tr.values[rj][tr.idx.gid] || '').trim();
+      if (rg2) rByGid[rg2] = rj;
+    }
     (payload.rows || []).forEach(function (item) {
-      var kr = kvkRowFor_(kt, item.gid || '', item.name || '');
-      if (item.role !== undefined) kvkSet_(kt, kr, 9, String(item.role || ''));
-      if (item.avail !== undefined) kvkSet_(kt, kr, 10, String(item.avail || ''));
+      var ig = String(item.gid || '').trim();
+      var iname = String(item.name || '').trim();
+      var kr = -1;
+      if (ig) {
+        if (ktByGid[ig]) kr = ktByGid[ig];
+        else if (rByGid[ig]) {
+          kr = kvkRowFor_(kt, ig, String(tr.values[rByGid[ig]][tr.idx.name]));
+          ktByGid[ig] = kr;
+        }
+      } else if (iname) {
+        var kn2 = norm_(iname);
+        if (ktByNameNoGid[kn2]) kr = ktByNameNoGid[kn2];
+        else {
+          var rr2 = findRow_(tr, iname);
+          if (rr2 >= 1) {
+            kr = kvkRowFor_(kt, String(tr.values[rr2][tr.idx.gid] || '').trim(), String(tr.values[rr2][tr.idx.name]));
+            ktByNameNoGid[kn2] = kr;
+          }
+        }
+      }
+      if (kr < 1) return;
+      while (kt.values[kr].length < 11) kt.values[kr].push('');
+      if (item.role !== undefined) kt.values[kr][9] = String(item.role || '');
+      if (item.avail !== undefined) kt.values[kr][10] = String(item.avail || '');
       restored++;
     });
+    if (kt.values.length > 1) {
+      var outK = [];
+      for (var kk = 1; kk < kt.values.length; kk++) {
+        outK.push([kt.values[kk][9] || '', kt.values[kk][10] || '']);
+      }
+      kt.sh.getRange(2, 10, outK.length, 2).setValues(outK);
+    }
     return { ok: true, restored: restored, label: found.label };
   }
 
@@ -1236,7 +1510,8 @@ function splitDiscordChunks_(msg, limit) {
       while (rem.length > max) {
         var cut = Math.max(rem.lastIndexOf(', ', max), rem.lastIndexOf(' ', max));
         if (cut < Math.floor(max * 0.5)) cut = max;
-        chunks.push(rem.slice(0, cut).trim());
+        var piece = rem.slice(0, cut).trim();
+        if (piece) chunks.push(piece);
         rem = rem.slice(cut).replace(/^[,\s]+/, '');
       }
       if (rem) cur = rem;
@@ -1251,7 +1526,7 @@ function splitDiscordChunks_(msg, limit) {
     }
   });
   if (cur) chunks.push(cur);
-  return chunks;
+  return chunks.map(function (c) { return String(c || '').trim(); }).filter(function (c) { return c; });
 }
 
 function sendDiscord_(channel, text, pngBase64, filename) {
@@ -1259,7 +1534,7 @@ function sendDiscord_(channel, text, pngBase64, filename) {
   var url = channel === 'r4'
     ? (props.getProperty('DISCORD_WEBHOOK_R4') || props.getProperty('DISCORD_WEBHOOK'))
     : props.getProperty('DISCORD_WEBHOOK');
-  if (!url) throw new Error('Discord webhook is not configured yet (R4/R5 → Discord).');
+  if (!url) throw new Error('Discord webhook is not configured yet (R4/R5 → Settings).');
   var chunks = splitDiscordChunks_(text, 1900);
   if (!chunks.length && !pngBase64) throw new Error('Nothing to post to Discord');
   if (!chunks.length) chunks = [''];
@@ -1321,6 +1596,7 @@ function nextEventOccurrence_(dateStr, stepDays, hour, nowMs) {
   var stepMs = stepDays * 86400000;
   if (stepMs > 0) {
     while (t < nowMs - 3600000) t += stepMs;
+    while (t - stepMs >= nowMs - 3600000) t -= stepMs;
   }
   return t;
 }
@@ -1330,6 +1606,16 @@ function checkReminders_(nowMs) {
   if (props.getProperty('DISCORD_REMINDERS') !== '1') return { sent: 0, reason: 'disabled' };
   if (!props.getProperty('DISCORD_WEBHOOK')) return { sent: 0, reason: 'no_webhook' };
   var now = nowMs || Date.now();
+  if (typeof props.getProperties === 'function') {
+    var allProps = props.getProperties() || {};
+    var cutoffMs = now - 30 * 86400000;
+    Object.keys(allProps).forEach(function (pk) {
+      var m = /^REM_[a-z]+_(\d{4}-\d{2}-\d{2})_/.exec(pk);
+      if (!m) return;
+      var p2 = m[1].split('-').map(Number);
+      if (Date.UTC(p2[0], p2[1] - 1, p2[2]) < cutoffMs) props.deleteProperty(pk);
+    });
+  }
   var s = settings_();
   var specs = [
     { key: 'bear', name: 'Bear Hunt', date: s.bearDate, step: 2, hours: [14, 19], tab: 'bear' },
@@ -1343,7 +1629,7 @@ function checkReminders_(nowMs) {
       var ts = nextEventOccurrence_(ev.date, ev.step, hr, now);
       if (!ts) return;
       var diffH = (ts - now) / 3600000;
-      var win = (diffH >= 23 && diffH <= 24.5) ? '24h' : ((diffH >= 0.5 && diffH <= 1.5) ? '1h' : '');
+      var win = (diffH >= 23 && diffH <= 24.75) ? '24h' : ((diffH >= 0.25 && diffH <= 1.75) ? '1h' : '');
       if (!win) return;
       var dayIso = new Date(ts).toISOString().slice(0, 10);
       var dedupKey = 'REM_' + ev.key + '_' + dayIso + '_' + hr + '_' + win;
@@ -1360,7 +1646,7 @@ function checkReminders_(nowMs) {
 }
 
 function hourlyDiscordReminders() {
-  return checkReminders_(Date.now());
+  return withScriptLock_(function () { return checkReminders_(Date.now()); });
 }
 
 function renameInAuxSheets_(gid, oldName, newName) {
@@ -1377,6 +1663,27 @@ function renameInAuxSheets_(gid, oldName, newName) {
       if (String(v[r][1]) !== newName) sh.getRange(r + 1, 2).setValue(newName);
     }
   });
+  var ash = ss.getSheetByName(ATTENDANCE);
+  if (ash) {
+    var av = ash.getDataRange().getValues();
+    var oldKey = norm_(oldName);
+    var safeNew = String(newName || '').replace(/,/g, ' ').trim();
+    if (oldKey && safeNew) {
+      for (var ra = 1; ra < av.length; ra++) {
+        [2, 3].forEach(function (col) {
+          var raw = String(av[ra][col] || '');
+          if (!raw) return;
+          var parts = raw.split(/,\s*/);
+          var changed = false;
+          var next = parts.map(function (x) {
+            if (norm_(x) === oldKey) { changed = true; return safeNew; }
+            return x;
+          });
+          if (changed) ash.getRange(ra + 1, col + 1).setValue(next.join(', '));
+        });
+      }
+    }
+  }
 }
 
 function removeFromAuxSheets_(gid, name) {
@@ -1405,8 +1712,18 @@ function num_(v) { return Number(String(v == null ? '' : v).replace(/[^0-9.]/g, 
 /* ---------- security helpers ---------- */
 
 function date_(v) {
-  if (v instanceof Date) return Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
-  var x = String(v || '').trim();
+  if (v instanceof Date) {
+    var tz = 'Etc/UTC';
+    try {
+      var ss = SpreadsheetApp.getActiveSpreadsheet() || SpreadsheetApp.openById(SHEET_ID);
+      if (ss && typeof ss.getSpreadsheetTimeZone === 'function') tz = ss.getSpreadsheetTimeZone();
+      else if (typeof Session !== 'undefined' && typeof Session.getScriptTimeZone === 'function') tz = Session.getScriptTimeZone();
+    } catch (e) {
+      try { tz = Session.getScriptTimeZone(); } catch (e2) {}
+    }
+    return Utilities.formatDate(v, tz, 'yyyy-MM-dd');
+  }
+  var x = String(v || '').replace(/^'+/, '').trim();
   return /^\d{4}-\d{2}-\d{2}$/.test(x) ? x : '';
 }
 
